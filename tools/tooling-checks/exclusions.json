@@ -1,0 +1,155 @@
+{
+  "comment": "Reviewed exclusions from the tooling gates that tools/quality-gates does not own (CIB-38). typecheck: tracked TypeScript under tools/ that no `typecheck` tsc run compiles. tests: tracked test files under tools/ that the per-PR gate (ci.yml node --test lines, vitest packages) does not run; kind otherWorkflow = only a path-filtered or manual workflow runs them, none = no workflow runs them. bare: reviewed bare-package imports not declared in the tool's (or the root) package.json. Every entry needs a reason; a stale entry or a wrong kind fails the test.",
+  "typecheck": [
+    {
+      "path": "tools/chrome-e2e/swHarness.ts",
+      "reason": "tools/chrome-e2e has no package.json or tsconfig, so no tsc run sees this file. Closing the gap needs a new workspace package (lockfile importer) or a root tsconfig plus a CI script: see docs/engineering/proposals/CIB-38-tools-typecheck-and-test-wiring.md."
+    },
+    {
+      "path": "tools/fixture-preview/",
+      "reason": "Local-only preview of the lazy views (never bundled or shipped); no package.json or tsconfig. Same remedy as chrome-e2e: see the CIB-38 proposal."
+    },
+    {
+      "path": "tools/pyright-browser/overlay/",
+      "reason": "Copied into the pyright source tree at build time and compiled there against pyright's own types; it cannot resolve its imports in this tree (also skipped by tool-boundaries.mjs)."
+    },
+    {
+      "path": "tools/pyright-browser/vitest.config.ts",
+      "reason": "Vitest configuration file only (one timeout setting); not in the package tsconfig include list. Add to the include list with the next tsconfig change."
+    }
+  ],
+  "tests": [
+    {
+      "path": "tools/chrome-e2e/golden/",
+      "kind": "otherWorkflow",
+      "reason": "Run by chrome-e2e.yml, which is path-filtered (tools/chrome-e2e, apps/extension, lockfile); not run on a PR that touches neither."
+    },
+    {
+      "path": "tools/chrome-e2e/harness.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Run by chrome-e2e.yml and pyright-overlay-build.yml, both path-filtered; not run on every PR."
+    },
+    {
+      "path": "tools/chrome-e2e/extras.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Run by pyright-overlay-build.yml (path-filtered via tools/chrome-e2e/**); not run on every PR."
+    },
+    {
+      "path": "tools/chrome-e2e/analyzerIsolation.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/closedPanel.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/coldClickNetlog.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/coldClickSchedule.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/ghLib.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/indexProgress.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/noProxy.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/partialFixture.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/phaseTimeline.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/productPath.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/pyJourney.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/pyLib.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/rowClick.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/shots.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/tarball.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/timingStats.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/extras/",
+      "kind": "none",
+      "reason": "Unit tests of extras (judgeGeometry and similar) in a subdirectory; no workflow glob reaches them (tools/chrome-e2e/*.test.mjs is one level). Wiring needs a workflow edit: see the CIB-38 proposal."
+    },
+    {
+      "path": "tools/chrome-e2e/extras-late/",
+      "kind": "none",
+      "reason": "Same as extras/: subdirectory tests that no workflow glob reaches. Wiring needs a workflow edit: see the CIB-38 proposal."
+    },
+    {
+      "path": "tools/chrome-e2e/live-canary/",
+      "kind": "none",
+      "reason": "Test of the live github.com canary; not run by any workflow. Canary runs are manual tier 2; its offline unit test could be wired (CIB-38 proposal)."
+    },
+    {
+      "path": "tools/tooling-checks/",
+      "kind": "none",
+      "reason": "These checks are new and not yet wired into any workflow; wiring needs a ci.yml edit (CIB-38 proposal, section 1). Remove this entry when the step lands."
+    },
+    {
+      "path": "tools/ticket-id/",
+      "kind": "none",
+      "reason": "Unit test of the ticket-id verifier; no workflow runs it. Wiring needs a workflow edit: see the CIB-38 proposal."
+    }
+  ],
+  "bare": [
+    {
+      "from": "tools/pyright-browser/src/smoke-probes.ts",
+      "spec": "x",
+      "reason": "String fixture: the module-resolution probe feeds the literal specifier \"x\" to a sandboxed import; not a real dependency."
+    },
+    {
+      "from": "tools/quality-gates/builtOutput.test.mjs",
+      "spec": "lightningcss",
+      "reason": "String fixture: a seeded built-bundle containing require('lightningcss'); the gate test never imports it."
+    }
+  ]
+}

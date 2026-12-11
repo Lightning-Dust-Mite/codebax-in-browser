@@ -15,6 +15,7 @@ export const TOOLING_NAMES: readonly string[] = [
   "quality-gates",
   "scorer",
   "ticket-id",
+  "tooling-checks",
 ];
 
 /** Website-only packages (CIB-84, ADR-0015): the Docusaurus site's React and MDX toolchain must never reach the extension. A name matches as a package, not as a word. */
