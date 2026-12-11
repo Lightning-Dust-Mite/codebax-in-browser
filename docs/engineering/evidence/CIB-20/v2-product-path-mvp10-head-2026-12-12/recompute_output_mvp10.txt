@@ -1,0 +1,23 @@
+sha256 ad1a09af629670b5550f02ab69d44843f8d10147b4d7d40e6790a023c484d98b  v2-product-path-session-mvp10-active.json
+sha256 a3af8704f447eb269b46e46bc41557ee1297ee0d8535329566ae7c0450be286e  v2-product-path-session-mvp10-active.growth.json
+harness commit: e4a49fc18e1881a0f9150d705aad92c24171f1bd | control: None | extensionIdle: None | ext tree: 8e509e523d2cc5c8792baa50b62782bc089a2be11f07aa4edfbb4e544c59d316 | browserPid: 6475
+chrome: Google Chrome for Testing 143.0.7499.4 | host: {'arch': 'x64', 'cpu': 'Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz', 'cores': 12, 'memGb': 16, 'os': '15.7.9'} | node: v24.20.0
+outcome: complete | perturbations: 11 | cleanupFailures: 0
+session span (sample clock): 58.5 min
+ledger: {'api': 400, 'page': 100, 'tarball': 100, 'favicon': 1, 'unknown': []} | unknown requests: 0
+tree@pre net (last10 - first10): +10.1 MB (growth.json +10.1) | longest increasing run (growth.json): 5
+growth.json verdict: FAIL | reasons: ['tree@pre: net growth 10.1 MB exceeds 10 MB'] | ratified: False
+  ext@pre: NOT_VERIFIED measured=1 net=None
+  tree@pre: FAIL measured=100 net=10.099999999999994
+  ext@post_+0s: PASS measured=100 net=-1.3000000000000043
+  ext@post_+30s: NOT_VERIFIED measured=0 net=None
+release: {'navigations': 100, 'offscreenObserved': 100, 'releasedWithinLimit': 100, 'releasedLate': 0, 'notReleased': 0, 'limitMs': 30000} | offscreenDocumentsSeen: 100 | aliveAtEnd: 0 | overlaps: 0
+offscreen lifetimes: n=100 median=0.47s max=0.6s
+pre-sample process-count distribution navs 2-N: {8: 99}
+extensionProcessAbsent: {'atBaseline': 99, 'atPlus30s': 100}
+  browser           59.7 ->    71.0  (+11.3)
+  gpu-process       32.8 ->    31.7  (-1.1)
+  renderer          87.5 ->    91.5  (+4.0)
+  renderer+ext       0.0 ->     0.0  (+0.0)
+  utility           35.9 ->    36.3  (+0.4)
+  total            215.9 ->   230.5  (+14.6)
