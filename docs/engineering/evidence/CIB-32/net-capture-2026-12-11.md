@@ -57,3 +57,7 @@ CIB-32: KEEP_OPEN. Idle, host allowlist and credential criteria are PASS on one 
 3. Accept n=1 and the CDP/server-log visibility limits, or request a repeat run.
 
 No Jira transition is made by this PR.
+
+## Note (added with the download-path evidence, 2026-12-11)
+
+This report was produced under the two-phase plan (`idle`, `lookup`). PR #589 made the plan `idle`, `lookup`, `analysis`, `download`, so `node tools/chrome-e2e/netCaptureCheck.mjs net-capture-2026-12-11.json` at `mvp-1.1` after #589 returns exit 1 (`stored outcome complete but the evidence derives incomplete`). A re-check needs the checker from before the analysis phase existed: at `338441e4` (the #540 merge, this report's harness revision) it returns exit 0. The report content is unchanged. The newer run is `net-capture-download-2026-12-11.md`.
