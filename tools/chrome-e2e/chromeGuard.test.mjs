@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   assertPortsFree,
   childRunning,
+  installReaper,
   killOnExit,
   parsePs,
   pidIsSpawnedChrome,
   probePort,
   readPs,
+  removeOwnProfile,
   terminateOwn,
 } from "./chromeGuard.mjs";
 
@@ -309,4 +314,59 @@ test("wiring: the three wrapped globals mark and then delegate unchanged", () =>
     /isSnapshotTarballUrl\(args\[0\]\)\) phaseMarks\.mark\("downloading"\);\s*return Reflect\.apply\(realFetch, this, args\)/,
   );
   assert.match(w, /phaseMarks\.mark\("indexing"\);\s*return Reflect\.apply\(realDigest, this, args\)/);
+});
+
+test("removeOwnProfile: removes a cbx-chrome-profile-* dir directly under the temp dir, nothing else", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-guard-test-"));
+  try {
+    const own = path.join(tmp, "cbx-chrome-profile-abc");
+    const other = path.join(tmp, "chrome-profile-founder");
+    const nested = path.join(tmp, "sub", "cbx-chrome-profile-x");
+    for (const d of [own, other, nested]) fs.mkdirSync(d, { recursive: true });
+    assert.equal(removeOwnProfile(other, { tmp }), false);
+    assert.equal(removeOwnProfile(nested, { tmp }), false);
+    assert.equal(removeOwnProfile("", { tmp }), false);
+    assert.equal(removeOwnProfile(null, { tmp }), false);
+    assert.ok(fs.existsSync(other) && fs.existsSync(nested));
+    assert.equal(removeOwnProfile(own, { tmp }), true);
+    assert.equal(fs.existsSync(own), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("installReaper: exit SIGKILLs only an own running child and removes the profile; signals call onSignal; dispose detaches", () => {
+  const proc = new EventEmitter();
+  const kills = [];
+  const child = { pid: 4242, exitCode: null, signalCode: null, kill: (s) => kills.push(s) };
+  const removed = [];
+  const signals = [];
+  let own = true;
+  const dispose = installReaper(proc, {
+    child,
+    isOwn: () => own,
+    profile: "/nonexistent/cbx-chrome-profile-zzz",
+    onSignal: (n) => signals.push(n),
+    rm: (p) => removed.push(p),
+  });
+  proc.emit("SIGINT");
+  proc.emit("SIGTERM");
+  assert.deepEqual(signals, ["SIGINT", "SIGTERM"]);
+  assert.deepEqual(kills, []);
+  own = false; // identity mismatch (reused pid): no SIGKILL
+  proc.emit("exit");
+  assert.deepEqual(kills, []);
+  own = true;
+  proc.emit("exit");
+  assert.deepEqual(kills, ["SIGKILL"]);
+  dispose();
+  assert.equal(proc.listenerCount("exit") + proc.listenerCount("SIGINT") + proc.listenerCount("SIGTERM"), 0);
+});
+
+test("wiring: run.mjs reaps its Chrome through the guard (no bare chrome.kill) and removes its profile", () => {
+  const src = fs.readFileSync(new URL("./run.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /chrome\??\.kill\(/);
+  assert.match(src, /installReaper\(process,/);
+  assert.match(src, /terminateOwn\(chrome,/);
+  assert.match(src, /removeOwnProfile\(chromeProfile\)/);
 });
