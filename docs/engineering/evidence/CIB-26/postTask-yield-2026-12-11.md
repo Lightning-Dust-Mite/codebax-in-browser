@@ -69,6 +69,12 @@ Both reports: `outcome: complete`, 30 of 30 in phase, `outOfPhaseRuns` 0, `phase
 | Other hardware, headed Chrome, low-end devices, other tarballs, browsers without `scheduler.postTask` | NOT_VERIFIED |
 | Cancel latency repeated at n above 3 per offset | NOT_RUN |
 
-## 6. Provenance
+## 6. Tree identity and recorded decision
+
+- The measured c25 arm is the product source of PR #575 head `b19cafdf5cdc3c1a0d9e62f608b1267208d72dd1` (harness `treeSha` `f6025da4...`). PR #575 later gained one docs-only commit (the `SNAPSHOT-CAPS.md` row update); `git diff b19cafdf <new head> -- apps` is empty, so `apps/extension/src` is unchanged and the measured tree is the tree of the PR head.
+- Recorded coordinator decision (not a measurement result): c25 supersedes the shipped 5 ms tree as the interim yield (cancel worst 101.9 vs 107.9 ms; paired extraction cost 1.221 vs about 1.5 in `interleaved-extraction-cost-2026-12-11.md`). The 10% extraction guard remains FAIL as measured (1.221). The c50 arm is not adopted (one `ack-timeout` at 415.4 ms and an offscreen create call).
+- Further tuning of the interval between 25 and 50 ms with more reps: NOT_RUN.
+
+## 7. Provenance
 
 Raw data: `postTask-yield-2026-12-11/cib26-pt-{base,c25,c50}-{1,2,3}/cancel-load.json`, `cib26-pt-cancel-{c25,c50}/cancel-load.json`, `summary.json` (produced by `analyze.py`, which reads `/tmp/cbx-cib26-cancel/<job>/cancel-load.json` by default or the directory given as its first argument; run with `python3 -I analyze.py [dir]`), `load-samples.log` (uptime every 20 s; home directory replaced by `~`). Original files: `/private/tmp/cbx-cib26-cancel/cib26-pt-*/`. Earlier-session baselines in the CIB-26 evidence notes are not mixed into any ratio here.
