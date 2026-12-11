@@ -1,0 +1,55 @@
+pt-base-1 start 1796949347  8:35  up 4 days, 13:38, 4 users, load averages: 9.59 11.02 9.45
+pt-base-1 sample 1796949367  8:36  up 4 days, 13:39, 4 users, load averages: 8.44 10.66 9.36
+pt-base-1 end 1796949446  8:37  up 4 days, 13:40, 4 users, load averages: 8.88 10.34 9.36
+pt-c25-1 start 1796949446  8:37  up 4 days, 13:40, 4 users, load averages: 8.88 10.34 9.36
+pt-c25-1 sample 1796949466  8:37  up 4 days, 13:40, 4 users, load averages: 7.99 10.05 9.27
+pt-c25-1 end 1796949544  8:39  up 4 days, 13:42, 4 users, load averages: 7.36 9.37 9.08
+pt-c50-1 start 1796949544  8:39  up 4 days, 13:42, 4 users, load averages: 7.36 9.37 9.08
+pt-c50-1 sample 1796949564  8:39  up 4 days, 13:42, 4 users, load averages: 7.02 9.17 9.01
+pt-c50-1 end 1796949642  8:40  up 4 days, 13:43, 4 users, load averages: 7.54 8.90 8.92
+pt-base-2 start 1796949642  8:40  up 4 days, 13:43, 4 users, load averages: 7.54 8.90 8.92
+pt-base-2 sample 1796949662  8:41  up 4 days, 13:43, 4 users, load averages: 7.40 8.78 8.88
+pt-base-2 end 1796949740  8:42  up 4 days, 13:45, 4 users, load averages: 8.07 8.61 8.80
+pt-c25-2 start 1796949740  8:42  up 4 days, 13:45, 4 users, load averages: 8.15 8.62 8.80
+pt-c25-2 sample 1796949760  8:42  up 4 days, 13:45, 4 users, load averages: 7.54 8.45 8.73
+pt-c25-2 end 1796949838  8:43  up 4 days, 13:46, 4 users, load averages: 6.99 8.05 8.56
+pt-c50-2 start 1796949839  8:43  up 4 days, 13:46, 4 users, load averages: 6.99 8.05 8.56
+pt-c50-2 sample 1796949859  8:44  up 4 days, 13:47, 4 users, load averages: 6.82 7.95 8.51
+pt-c50-2 end 1796949936  8:45  up 4 days, 13:48, 4 users, load averages: 7.22 7.79 8.39
+pt-base-3 start 1796949937  8:45  up 4 days, 13:48, 4 users, load averages: 7.22 7.79 8.39
+pt-base-3 sample 1796949957  8:45  up 4 days, 13:48, 4 users, load averages: 8.09 7.95 8.44
+pt-base-3 end 1796950035  8:47  up 4 days, 13:50, 4 users, load averages: 10.15 9.08 8.85
+pt-c25-3 start 1796950035  8:47  up 4 days, 13:50, 4 users, load averages: 10.15 9.08 8.85
+pt-c25-3 sample 1796950055  8:47  up 4 days, 13:50, 4 users, load averages: 8.90 8.86 8.78
+pt-c25-3 end 1796950133  8:48  up 4 days, 13:51, 4 users, load averages: 7.22 8.37 8.60
+pt-c50-3 start 1796950133  8:48  up 4 days, 13:51, 4 users, load averages: 7.22 8.37 8.60
+pt-c50-3 sample 1796950153  8:49  up 4 days, 13:52, 4 users, load averages: 7.57 8.37 8.60
+pt-c50-3 end 1796950231  8:50  up 4 days, 13:53, 4 users, load averages: 7.23 8.06 8.45
+ALLDONE
+pt-cancel-c50 start 1796950268  8:51  up 4 days, 13:54, 4 users, load averages: 7.52 8.04 8.43
+pt-cancel-c50 sample 1796950288  8:51  up 4 days, 13:54, 4 users, load averages: 7.60 8.03 8.41
+pt-cancel-c50 sample 1796950308  8:51  up 4 days, 13:54, 4 users, load averages: 7.45 7.96 8.38
+pt-cancel-c50 sample 1796950328  8:52  up 4 days, 13:55, 4 users, load averages: 6.91 7.80 8.31
+pt-cancel-c50 sample 1796950348  8:52  up 4 days, 13:55, 4 users, load averages: 6.79 7.71 8.27
+pt-cancel-c50 sample 1796950368  8:52  up 4 days, 13:55, 4 users, load averages: 6.27 7.54 8.19
+pt-cancel-c50 sample 1796950388  8:53  up 4 days, 13:56, 4 users, load averages: 5.83 7.35 8.11
+pt-cancel-c50 sample 1796950408  8:53  up 4 days, 13:56, 4 users, load averages: 5.96 7.28 8.07
+pt-cancel-c50 sample 1796950428  8:53  up 4 days, 13:56, 4 users, load averages: 6.09 7.23 8.03
+pt-cancel-c50 sample 1796950448  8:54  up 4 days, 13:57, 4 users, load averages: 6.20 7.18 7.99
+pt-cancel-c50 sample 1796950468  8:54  up 4 days, 13:57, 4 users, load averages: 6.27 7.14 7.96
+pt-cancel-c50 sample 1796950488  8:54  up 4 days, 13:57, 4 users, load averages: 6.10 7.04 7.91
+pt-cancel-c50 end 1796950492  8:54  up 4 days, 13:57, 4 users, load averages: 6.10 7.04 7.91
+pt-cancel-c25 start 1796950493  8:54  up 4 days, 13:57, 4 users, load averages: 6.26 7.06 7.91
+pt-cancel-c25 sample 1796950513  8:55  up 4 days, 13:58, 4 users, load averages: 6.73 7.12 7.91
+pt-cancel-c25 sample 1796950533  8:55  up 4 days, 13:58, 4 users, load averages: 6.96 7.14 7.90
+pt-cancel-c25 sample 1796950553  8:55  up 4 days, 13:58, 4 users, load averages: 8.04 7.36 7.96
+pt-cancel-c25 sample 1796950573  8:56  up 4 days, 13:59, 4 users, load averages: 7.66 7.32 7.93
+pt-cancel-c25 sample 1796950593  8:56  up 4 days, 13:59, 4 users, load averages: 7.47 7.31 7.91
+pt-cancel-c25 sample 1796950613  8:56  up 4 days, 13:59, 4 users, load averages: 6.85 7.18 7.85
+pt-cancel-c25 sample 1796950633  8:57  up 4 days, 14 hrs, 4 users, load averages: 6.98 7.20 7.84
+pt-cancel-c25 sample 1796950653  8:57  up 4 days, 14 hrs, 4 users, load averages: 6.72 7.12 7.79
+pt-cancel-c25 sample 1796950673  8:57  up 4 days, 14 hrs, 4 users, load averages: 6.66 7.08 7.76
+pt-cancel-c25 sample 1796950693  8:58  up 4 days, 14:01, 4 users, load averages: 6.20 6.94 7.70
+pt-cancel-c25 sample 1796950713  8:58  up 4 days, 14:01, 4 users, load averages: 6.55 6.98 7.69
+pt-cancel-c25 end 1796950717  8:58  up 4 days, 14:01, 4 users, load averages: 6.55 6.98 7.69
+ALLDONE
