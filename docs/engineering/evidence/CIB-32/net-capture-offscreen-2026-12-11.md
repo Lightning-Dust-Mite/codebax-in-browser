@@ -52,7 +52,7 @@ These are the offscreen document loading its own HTML and its own bundle from th
 | Only allowlisted hosts on a lookup | PASS | 4 of 4 lookup requests are https to `api.github.com` (allowlist `api.github.com`, `codeload.github.com`); `hostProblems: []`; server log agrees. `codeload.github.com` was not exercised. |
 | Credentials omitted | PASS | Header names only are stored; none is a credential header in any phase. Scope: the requests of this one run. |
 | Download path (codeload tarball) | NOT_RUN | Stated in the report's limitations; the analysis uses the fixture snapshot of `run.mjs`, not a tarball fetch. |
-| Real-browser forged-message run | NOT_RUN | Separate work: PR #566 is merged (mvp-1.1 tip 17fa8a6c at that time) and the job was resumed in the lane, but the run is not complete. Nothing in this report covers it. |
+| Real-browser forged-message run | NOT_RUN in this report | Nothing in this report covers it. The run was later completed as a separate lane job; see `forged-messages-2026-12-11.md`. |
 
 No ticket-level verdict is given here.
 
@@ -73,7 +73,7 @@ Does not prove:
 
 ## Open items
 
-- Real-browser forged-message run: NOT_RUN: #566 is merged, the job is resumed in the lane and has not completed.
+- Real-browser forged-message run: not covered by this report; see `forged-messages-2026-12-11.md` for the separate run.
 - Download path: NOT_RUN.
 - Repeat runs, other fixtures and a cold-worker measurement: not done.
 
