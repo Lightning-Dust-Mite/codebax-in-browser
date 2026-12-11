@@ -3,13 +3,19 @@
 Stdlib only, read-only. Input: ./v2-product-path-session-mvp10-active.json and its .growth.json (unmodified).
 Method as in the mvp-1.1 recompute scripts / productPathCompare.mjs perKindGrowth: per-kind MB summed over status-ok
 processes of each `pre` sample; mean of navigations 2-11 versus mean of the last 10; tree@pre net as in growth.json."""
-import hashlib, json
+import hashlib
+import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 stem = "v2-product-path-session-mvp10-active"
-mean = lambda xs: sum(xs) / len(xs)
+
+
+def mean(xs):
+    return sum(xs) / len(xs)
+
+
 for n in (f"{stem}.json", f"{stem}.growth.json"):
     print(f"sha256 {hashlib.sha256((here / n).read_bytes()).hexdigest()}  {n}")
 s = json.loads((here / f"{stem}.json").read_text())
@@ -51,7 +57,9 @@ print("extensionProcessAbsent:", g["extensionProcessAbsent"])
 window = min(10, (len(cycles) - 1) // 2)
 head, tail = cycles[1:1 + window], cycles[-window:]
 for k in sorted({p["kind"] for c in cycles for p in pre[c]["procs"]}):
-    a = mean([kt(pre[c]).get(k, 0.0) for c in head]); b = mean([kt(pre[c]).get(k, 0.0) for c in tail])
+    a = mean([kt(pre[c]).get(k, 0.0) for c in head])
+    b = mean([kt(pre[c]).get(k, 0.0) for c in tail])
     print(f"  {k:14s} {a:7.1f} -> {b:7.1f}  ({b - a:+.1f})")
-ta = mean([sum(kt(pre[c]).values()) for c in head]); tb = mean([sum(kt(pre[c]).values()) for c in tail])
+ta = mean([sum(kt(pre[c]).values()) for c in head])
+tb = mean([sum(kt(pre[c]).values()) for c in tail])
 print(f"  {'total':14s} {ta:7.1f} -> {tb:7.1f}  ({tb - ta:+.1f})")
