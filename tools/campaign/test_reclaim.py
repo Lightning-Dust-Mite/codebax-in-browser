@@ -629,18 +629,18 @@ class Orphans(unittest.TestCase):
                 ps_line(13, 1, 48, "node --test x.test.mjs"),  # cwd is some other project
                 ps_line(14, 1, 48, "node server.js"),  # not a test run
             ],
-            {13: "/Users/someone/other-project"},
+            {13: "/srv/other-project"},
         )
         self.assertEqual(got, [])
 
     def test_protected_profiles_ports_and_chrome_app_are_never_matched(self) -> None:
         protected = [
-            "/x/chrome --user-data-dir=/Users/b/founder-test/chrome-profile-1",
+            "/x/chrome --user-data-dir=/srv/b/founder-test/chrome-profile-1",
             "/x/chrome --user-data-dir=/tmp/cbx-chrome-profile-q --remote-debugging-port=9333",
             "/x/chrome --user-data-dir=/tmp/cbx-chrome-profile-q --remote-debugging-port=9350",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/tmp/cbx-chrome-profile-q",
             "/x/ms-playwright/chromium/chrome --user-data-dir=/tmp/cbx-chrome-profile-q",
-            "/x/chrome --user-data-dir=/Users/b/other-profile",
+            "/x/chrome --user-data-dir=/srv/b/other-profile",
         ]
         self.assertEqual(self.classify([ps_line(20 + i, 1, 99, c) for i, c in enumerate(protected)]), [])
 
