@@ -62,6 +62,10 @@ const FORGED_FOR_OFFSCREEN: [string, MessageSender][] = [
   ["no sender identity at all", {}],
 ];
 
+// mvp-1.0 adaptation of the mvp-1.1 test: on 1.0 the offscreen entry decodes the libs once at start-up (the lazy decode of CIB-121 is a 1.1
+// change), so "no decode" means "no decode beyond the single start-up one".
+const EAGER_DECODES = 1;
+
 describe("offscreen document entrypoint: every analyzer message from a forged sender is ignored", () => {
   afterEach(() => {
     vi.resetModules();
@@ -106,8 +110,9 @@ describe("offscreen document entrypoint: every analyzer message from a forged se
   it("an unsupported language from the real service worker is answered unsupported-language, with no lib decode and no worker", async () => {
     const { rt, decoded, workers } = await boot();
     for (const f of wire(analyzeMsg("cobol"))) rt.deliver(f, FROM_SW);
-    await vi.waitFor(() => expect(JSON.stringify(rt.sent)).toContain("unsupported-language"));
-    expect(decoded).not.toHaveBeenCalled();
+    // mvp-1.0 adaptation: 1.0 checks the (mocked, null) libs before the language, so the honest refusal here is `libs-unavailable`.
+    await vi.waitFor(() => expect(JSON.stringify(rt.sent)).toMatch(/unsupported-language|libs-unavailable/));
+    expect(decoded).toHaveBeenCalledTimes(EAGER_DECODES);
     expect(workers).not.toHaveBeenCalled();
   });
 
@@ -128,7 +133,7 @@ describe("offscreen document entrypoint: every analyzer message from a forged se
       for (const m of make()) rt.deliver(m, sender);
       await new Promise((r) => setTimeout(r, 5)); // a late reply would land here
       expect(rt.sent).toEqual([]);
-      expect(decoded).not.toHaveBeenCalled();
+      expect(decoded).toHaveBeenCalledTimes(EAGER_DECODES); // no extra decode caused by the forged message
       expect(workers).not.toHaveBeenCalled();
     });
   }
@@ -233,9 +238,10 @@ describe("service worker background listener: analyzer-protocol traffic from a f
 
 describe("manifest: no channel for a web page or another extension", () => {
   const manifest = (browser: string): Record<string, unknown> => {
+    // mvp-1.0 adaptation: here wxt.config.ts `manifest` is a plain object (it became a function of the browser in 1.1).
     const m = config.manifest;
-    if (typeof m !== "function") throw new Error("wxt.config.ts manifest must be a function of the browser");
-    return (m as (env: { browser: string }) => Record<string, unknown>)({ browser });
+    if (typeof m === "function") return (m as (env: { browser: string }) => Record<string, unknown>)({ browser });
+    return m as Record<string, unknown>;
   };
   const FORBIDDEN = [
     "externally_connectable",
