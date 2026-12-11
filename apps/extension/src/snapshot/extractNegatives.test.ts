@@ -206,3 +206,25 @@ describe("extractSnapshot: gzip container negatives", () => {
     expect(await extractSnapshot(bytes, id)).toMatchObject({ status: "refused", reason: "corrupt-archive" });
   });
 });
+
+describe("extractSnapshot: the 1M-token line under the production line cap", () => {
+  it("drops a one-million-character line as long-line with default limits and keeps its neighbours", async () => {
+    const out = kept(
+      await extractSnapshot(archive(dir(), file("huge.js", "x".repeat(1_000_000)), file("ok.js", "1\n")), id),
+    );
+    expect(out.files.has("huge.js")).toBe(false);
+    expect([...out.files.keys()]).toEqual(["ok.js"]);
+    expect(out.coverage.droppedByReason).toEqual({ "long-line": 1 });
+  });
+
+  it("keeps a line of exactly 100 000 bytes and drops one of 100 001", async () => {
+    const out = kept(
+      await extractSnapshot(
+        archive(dir(), file("edge.js", "y".repeat(100_000)), file("over.js", "y".repeat(100_001))),
+        id,
+      ),
+    );
+    expect([...out.files.keys()]).toEqual(["edge.js"]);
+    expect(out.coverage.droppedByReason).toEqual({ "long-line": 1 });
+  });
+});
