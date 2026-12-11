@@ -648,7 +648,7 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
   });
 
   it("does not yield while the clock advance stays under the yield interval", async () => {
-    const r = run(0.001); // 300 entries take far fewer than 25 000 clock reads, so the total advance stays under the interval
+    const r = run(0.001); // 300 entries take far fewer than 40 000 clock reads, so the total advance stays under the interval
     const out = await r.result;
     expect(out.complete).toBe(true);
     expect(r.cancelled()).toBe(false);
