@@ -1,0 +1,31 @@
+{
+ "schema": 1,
+ "startedAt": "2026-12-10T18:55:58.695Z",
+ "phases": {
+  "cancelLoad": {
+   "outcome": "incomplete",
+   "invariants": {
+    "allEndedCancelled": true,
+    "allSlotsFree": true,
+    "offscreenNeverCreated": true,
+    "ok": true
+   },
+   "file": "/tmp/cbx-cib26-cancel/cib26-cancel-before-yield/cancel-load.json",
+   "measured": 14,
+   "served": {
+    "download": 15,
+    "extract": 16
+   }
+  }
+ },
+ "build": {
+  "extensionTreeSha256": "8703454b6ec330171477e29feefabb532af74dec7326b508d18650f5eefa4095",
+  "fileCount": 10,
+  "background": "79cb0745fea736abeefd3c31ff0b15e71914bd39217e67cf2afd34af0083f4b7",
+  "lazy": "13f34dcc19f2f29ed6d5fa040809d46a9563b5078ee210b27b3f6c2b5e4179d3"
+ },
+ "requested": [
+  "cancelLoad"
+ ],
+ "finishedAt": "2026-12-10T18:59:44.450Z"
+}

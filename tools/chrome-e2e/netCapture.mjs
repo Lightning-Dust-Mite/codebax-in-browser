@@ -1,6 +1,8 @@
 // Pure helpers of the network-capture security evidence (CIB-32): in a real Chrome with the BUILT extension, (1) idle for a fixed window the
 // extension makes ZERO requests from any context, (2) one lookup makes requests only to the extension's declared hosts, with credentials
-// omitted (no Authorization / Cookie header) and none from the analyzer / offscreen context. The driver (netCaptureRun.mjs) records CDP
+// omitted (no Authorization / Cookie header) and none from the analyzer / offscreen context, (3) one real analysis driven through the
+// service worker into the offscreen document (the exact drive path of chrome-e2e run.mjs) makes the same promises with the offscreen
+// document (and any analyzer worker) observed attached. The driver (netCaptureRun.mjs) records CDP
 // `Network` events of every target and the requests that reach the loopback fixture server; this file normalises, attributes, judges and
 // reports them, and can be tested without a browser. Tooling only; it imports nothing from the extension (tool-boundaries).
 //
@@ -9,7 +11,7 @@
 // never stored, only header names, so a report cannot leak a credential.
 import crypto from "node:crypto";
 
-export const PLANNED_PHASES = ["idle", "lookup"];
+export const PLANNED_PHASES = ["idle", "lookup", "analysis"];
 /** A complete idle phase lasted at least this long (the ticket's example window). */
 export const MIN_IDLE_MS = 60_000;
 export const CREDENTIAL_HEADERS = ["authorization", "cookie", "proxy-authorization"];
@@ -18,10 +20,71 @@ export const ANALYZER_CONTEXTS = ["offscreen", "analyzer_worker"];
 export const LIMITATIONS = [
   "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
   "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
-  "the lookup phase runs the production `shard` message once against a fixture; paths that need a real index (download, analyze) are not exercised here",
+  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path; the download path (codeload tarball) is not exercised here",
+  "an analyzer worker is judged only if the product spawned one during the run; the TypeScript analyzer runs in the offscreen document itself, so no worker is expected for it",
 ];
 
 const OWN_SCHEMES = ["data:", "blob:", "about:"];
+
+// ---- phase clock ---------------------------------------------------------------------------------------------------------------------
+
+/** Minimum gap the driver leaves between one phase's end stamp and the next phase's start stamp. */
+export const PHASE_GAP_MS = 5;
+export const HOLD_POLL_MS = 100;
+export const MIN_HOLD_POLL_MS = 10;
+export const HOLD_SLACK_MS = 5000;
+/** A stamped idle window whose independent monotonic elapsed time is shorter than planned by more than this was not really waited out. */
+export const MONOTONIC_TOLERANCE_MS = 250;
+
+/**
+ * The driver's phase-boundary stamper (CIB-32). Every stamp comes from ONE clock (`now`, the epoch clock request times are also taken
+ * from) and is forced strictly greater than the previous stamp, so two stamps can never be equal even when `Date.now()` returns the same
+ * millisecond twice. `boundary()` closes one phase and opens the next: end stamp, a real wait of `gapMs`, start stamp. The judge keeps its
+ * strict `end < next start` rule; this makes the driver satisfy it by construction.
+ */
+export function makePhaseClock({
+  now = () => Date.now(),
+  mono = () => performance.now(),
+  sleep,
+  gapMs = PHASE_GAP_MS,
+}) {
+  let last = Number.NEGATIVE_INFINITY;
+  const stamp = () => {
+    last = Math.max(now(), last + 1);
+    return last;
+  };
+  return {
+    stamp,
+    /**
+     * Wait until the stamping clock shows `plannedMs` elapsed since `startedAt` (a value from `stamp()`). A single timer is not trusted: it
+     * can fire early relative to the stamping clock (a 59902 ms window for a planned 60000 ms in the second real-browser run). The loop
+     * re-reads the clock, so the later end stamp is >= startedAt + plannedMs by construction. It never hangs: a deadline measured on an
+     * independent monotonic clock (`mono`, performance.now) ends the wait with `{ ok: false, reason }` when the stamping clock stalls or steps
+     * back. Both clocks' elapsed times come back as data; a wall-clock step forward shows as monotonicElapsedMs < plannedMs.
+     */
+    async holdFor(startedAt, plannedMs, { pollMs = HOLD_POLL_MS, slackMs = HOLD_SLACK_MS } = {}) {
+      const m0 = mono();
+      for (;;) {
+        const monotonicElapsedMs = mono() - m0;
+        const remaining = startedAt + plannedMs - now();
+        if (!(remaining > 0)) return { ok: true, monotonicElapsedMs, wallElapsedMs: now() - startedAt };
+        if (monotonicElapsedMs > plannedMs + slackMs)
+          return {
+            ok: false,
+            reason: `idle hold exceeded deadline: clock stalled or stepped back (${Math.round(monotonicElapsedMs)} ms monotonic, ${Math.round(remaining)} ms still remaining on the stamping clock)`,
+            monotonicElapsedMs,
+            wallElapsedMs: now() - startedAt,
+          };
+        await sleep(Math.max(MIN_HOLD_POLL_MS, Math.min(pollMs, Math.ceil(remaining))));
+      }
+    },
+    async boundary() {
+      const endedAt = stamp();
+      await sleep(gapMs);
+      return { endedAt, startedAt: stamp() };
+    },
+  };
+}
 
 // ---- targets and requests ------------------------------------------------------------------------------------------------------------
 
@@ -58,6 +121,7 @@ export function normalizeRequest(raw, target, extensionId) {
   return {
     t: raw.t,
     context: target === undefined ? "unknown" : classifyTarget(target, extensionId),
+    targetId: target === undefined ? null : String(target.targetId ?? ""),
     targetUrl: target === undefined ? null : String(target.url ?? "").slice(0, 120),
     method: String(raw.method ?? ""),
     type: String(raw.type ?? ""),
@@ -84,6 +148,16 @@ export class NetRecorder {
 
   registerSession(sessionId, targetInfo) {
     this.#targets.set(sessionId, { ...targetInfo });
+  }
+
+  /**
+   * A target's info changed after its session was registered (a freshly created document attaches with an EMPTY url, then navigates to
+   * chrome-extension://<id>/offscreen.html): every session of that target is re-described, so the requests it made are attributed by the
+   * target's actual url, not the placeholder it attached with.
+   */
+  updateTarget(targetInfo) {
+    for (const [sid, t] of this.#targets)
+      if (t.targetId === targetInfo.targetId) this.#targets.set(sid, { ...t, ...targetInfo });
   }
 
   setExtensionId(id) {
@@ -181,6 +255,52 @@ const v = (kind, phase, r, extra = {}) => ({
 
 const networkOnly = (requests) => requests.filter((r) => r.local !== true);
 
+/**
+ * Requests the DRIVER itself makes to the loopback server inside a phase window (none today: the fixture page is opened and settled before
+ * the idle window). Each entry is `{ host, path, reason }` and is excused from the server-vs-capture match; keep it explicit and attributed.
+ * A CORS preflight (OPTIONS) is made by the browser for a captured request and is excused only when a captured request to the same host and
+ * path exists in the same phase, and at most once per captured request.
+ */
+export const DRIVER_SERVER_REQUESTS = [];
+
+/** A timestamp is a finite number; a string such as "9" is never one (it would compare lexicographically). */
+const isNum = (x) => typeof x === "number" && Number.isFinite(x);
+/** An attach stamp is a finite, non-negative number (epoch ms of the recorder clock). */
+const isStamp = (x) => isNum(x) && x >= 0;
+
+const pathOfUrl = (r) => {
+  try {
+    return new URL(r.url).pathname;
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The second view: every request the loopback server logged in the phase must be matched (one-to-one) by a captured request of the same
+ * host, method and path whose time lies in the phase window; an unmatched server request is one the capture was blind to. A captured request
+ * with no server entry (a host the resolver does not map, a blocked request) is NOT flagged here: it is judged by the other rules.
+ */
+export function judgeServerView(phase) {
+  const out = [];
+  const captured = networkOnly(phase.requests ?? []).map((r) => ({ r, used: false, preflight: false }));
+  for (const s of phase.serverRequests ?? []) {
+    if (DRIVER_SERVER_REQUESTS.some((d) => d.host === s.host && d.path === s.path)) continue;
+    const inWindow = isNum(s.t) && s.t >= phase.startedAt && s.t <= phase.endedAt;
+    const same = (c) => c.r.host === s.host && pathOfUrl(c.r) === s.path;
+    const hit = inWindow
+      ? s.method === "OPTIONS"
+        ? captured.find((c) => same(c) && !c.preflight)
+        : captured.find((c) => !c.used && same(c) && c.r.method === s.method)
+      : undefined;
+    if (hit === undefined)
+      out.push(v("capture-server-disagreement", phase.name, s, { method: s.method, path: s.path }));
+    else if (s.method === "OPTIONS") hit.preflight = true;
+    else hit.used = true;
+  }
+  return out;
+}
+
 /** Idle: no request from any context at all, and none reached the loopback server. Analyzer / offscreen requests are additionally named. */
 export function judgeIdle(phase) {
   const out = [];
@@ -206,19 +326,97 @@ export function judgeLookup(phase, allowed) {
   }
   for (const s of phase.serverRequests ?? [])
     if (!ok.has(s.host)) out.push(v("server-host-not-allowlisted", phase.name, s));
+  out.push(...judgeServerView(phase));
   return out;
 }
 
+/**
+ * Analysis: the lookup promises over a window in which the production analyzer runs in the offscreen document. Every request of any context
+ * goes to an allowlisted host over https without credentials, none comes from the offscreen / analyzer context, and the loopback server log
+ * (a second view) must not hold a request the capture never saw.
+ */
+export function judgeAnalysis(phase, allowed) {
+  return judgeLookup(phase, allowed);
+}
+
+export const ATTACH_MODES = ["paused-before-resume", "sweep-after-the-fact"];
+
+const wellFormedAttach = (a) =>
+  a !== null &&
+  typeof a === "object" &&
+  typeof a.targetId === "string" &&
+  a.targetId !== "" &&
+  typeof a.context === "string" &&
+  ATTACH_MODES.includes(a.attachMode) &&
+  isStamp(a.attachedAt) &&
+  isStamp(a.networkEnabledAt) &&
+  (a.attachMode === "paused-before-resume" ? isStamp(a.resumedAt) : a.resumedAt === null);
+
+/** attachedAt <= networkEnabledAt <= resumedAt (a paused attach resumes only after Network.enable was acknowledged). */
+const orderedAttach = (a) =>
+  a.attachedAt <= a.networkEnabledAt && (a.resumedAt === null || a.networkEnabledAt <= a.resumedAt);
+
+/**
+ * The attach timing of the contexts that must be silent (offscreen, analyzer workers), cross-checked against the requests themselves. FAIL
+ * CLOSED: a missing or malformed record list, a required context with no record, a record that is not a paused-before-resume attach
+ * (Network.enable acknowledged before the target was resumed), and any request of such a context that has no record or is stamped before the
+ * target was resumed are each an incomplete reason. There is no default for a missing record.
+ */
+export function attachProblems(phase, { enabledContexts, observedContexts, attach }) {
+  const out = new Set();
+  const judged = (r) => ANALYZER_CONTEXTS.includes(r.context) || r.context === "other";
+  const requests = (phase.requests ?? []).filter(judged);
+  if (!Array.isArray(attach)) {
+    if (phase.name === "analysis" || requests.length > 0) out.add("attach records are missing or malformed");
+    return [...out];
+  }
+  if (!attach.every(wellFormedAttach))
+    out.add("an attach record is malformed (ids, mode and finite non-negative timestamps are required)");
+  const formed = attach.filter(wellFormedAttach);
+  if (!formed.every(orderedAttach))
+    out.add("an attach record has timestamps out of order (attachedAt <= networkEnabledAt <= resumedAt required)");
+  const good = formed.filter(orderedAttach);
+  if (phase.name === "analysis") {
+    const required = ANALYZER_CONTEXTS.filter(
+      (c) => c === "offscreen" || observedContexts.includes(c) || enabledContexts.includes(c),
+    );
+    for (const c of required) {
+      const recs = good.filter((a) => a.context === c);
+      if (recs.length === 0) out.add(`no attach record for the ${c} context`);
+      for (const a of recs) {
+        if (a.attachMode !== "paused-before-resume")
+          out.add(
+            `Network was enabled on the ${c} context only after it could already have made requests (late attach, ${a.attachMode}): its earliest requests are not covered`,
+          );
+      }
+    }
+  }
+  for (const r of requests) {
+    const rec = good.find((a) => a.targetId === r.targetId);
+    if (rec === undefined) out.add(`a request of the ${r.context} context has no attach record for its target`);
+    else if (rec.attachMode !== "paused-before-resume" || !(r.t >= rec.resumedAt))
+      out.add(`a request of the ${r.context} context is stamped before its target was attached with Network enabled`);
+  }
+  return [...out];
+}
+
 /** Was this phase actually exercised, so that "no violations" is not vacuous? Returns the reasons it was not (empty = in phase). */
-export function phaseProblems(phase, { allowed, canary, enabledContexts }) {
+export function phaseProblems(phase, { allowed, canary, enabledContexts, observedContexts = [], attach = null }) {
   const p = [];
   const dur = phase.endedAt - phase.startedAt;
-  if (!Number.isFinite(dur) || dur < 0) p.push("window has no valid start and end");
+  if (!isNum(phase.startedAt) || !isNum(phase.endedAt) || !(dur >= 0)) p.push("window has no valid start and end");
   if (!enabledContexts.includes("service_worker")) p.push("Network was never enabled on the service worker");
   if (canary.pageNavigationSeen !== true) p.push("capture canary: the fixture page navigation was not seen");
   if (phase.name === "idle") {
-    if (!(phase.plannedMs >= MIN_IDLE_MS)) p.push(`planned idle window ${phase.plannedMs} ms is below ${MIN_IDLE_MS}`);
+    if (!isNum(phase.plannedMs) || !(phase.plannedMs >= MIN_IDLE_MS))
+      p.push(`planned idle window ${phase.plannedMs} ms is below ${MIN_IDLE_MS}`);
     if (!(dur >= phase.plannedMs)) p.push(`idle window ran ${dur} ms, planned ${phase.plannedMs}`);
+    const hold = phase.idleHold;
+    if (hold?.ok === false) p.push(typeof hold.reason === "string" ? hold.reason : "idle hold did not complete");
+    if (isNum(hold?.monotonicElapsedMs) && hold.monotonicElapsedMs < phase.plannedMs - MONOTONIC_TOLERANCE_MS)
+      p.push(
+        `idle window stamped ${dur} ms but only ${Math.round(hold.monotonicElapsedMs)} ms elapsed on the monotonic clock (planned ${phase.plannedMs})`,
+      );
   } else if (phase.name === "lookup") {
     if (phase.lookup?.replyReceived !== true) p.push("the lookup message got no reply");
     const sw = networkOnly(phase.requests ?? []).filter(
@@ -226,9 +424,24 @@ export function phaseProblems(phase, { allowed, canary, enabledContexts }) {
     );
     if (sw.length === 0)
       p.push("no allowlisted request from the service worker during the lookup (capture would be vacuous)");
+  } else if (phase.name === "analysis") {
+    const a = phase.analysis;
+    if (a?.status !== "complete" || a?.cached !== true || a?.storeEntries !== 1)
+      p.push("the analysis did not complete through the extension (status, cached and one store entry expected)");
+    if (!(a?.offscreenBefore === 0 && a?.offscreenDuring === 1))
+      p.push("the offscreen document was not created by this phase (0 before, 1 during expected)");
+    if (!enabledContexts.includes("offscreen")) p.push("Network was never enabled on the offscreen document");
+    for (const c of ANALYZER_CONTEXTS)
+      if (observedContexts.includes(c) && !enabledContexts.includes(c))
+        p.push(`a ${c} context was observed but Network was never enabled on it`);
   } else p.push(`unknown phase ${phase.name}`);
+  p.push(...attachProblems(phase, { enabledContexts, observedContexts, attach }));
+  if (enabledContexts.includes("offscreen") && (phase.requests ?? []).some((r) => r.context === "other"))
+    p.push(
+      "a request is attributed to an unclassified (other) context while the offscreen context is enabled: it could be hidden offscreen traffic",
+    );
   for (const r of phase.requests ?? [])
-    if (!(r.t >= phase.startedAt && r.t <= phase.endedAt)) {
+    if (!(isNum(r.t) && r.t >= phase.startedAt && r.t <= phase.endedAt)) {
       p.push("a request is stamped outside its phase window");
       break;
     }
@@ -244,6 +457,8 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
     hostProblems,
     setup: {
       enabledContexts: setup?.enabledContexts ?? [],
+      observedContexts: setup?.observedContexts ?? [],
+      attach: Array.isArray(setup?.attach) ? setup.attach : null,
       pageNavigationSeen: setup?.pageNavigationSeen === true,
     },
     phases: phases.map((p) => ({
@@ -252,6 +467,8 @@ function evidenceOf({ allowedHosts, hostProblems, setup, phases, captureErrors }
       startedAt: p.startedAt,
       endedAt: p.endedAt,
       lookup: p.lookup ?? null,
+      analysis: p.analysis ?? null,
+      idleHold: p.idleHold ?? null,
       requests: p.requests ?? [],
       serverRequests: p.serverRequests ?? [],
     })),
@@ -265,14 +482,37 @@ export function evaluate(evidence) {
   const canary = { pageNavigationSeen: setup.pageNavigationSeen === true };
   const names = evidence.phases.map((p) => p.name);
   const missing = PLANNED_PHASES.filter((n) => !names.includes(n));
+  const ordered = PLANNED_PHASES.every((n, i) => names[i] === n) && names.length === PLANNED_PHASES.length;
+  const overlap = evidence.phases.some(
+    (p, i) =>
+      i > 0 &&
+      !(isNum(evidence.phases[i - 1].endedAt) && isNum(p.startedAt) && evidence.phases[i - 1].endedAt < p.startedAt),
+  );
   const extra = names.filter((n, i) => !PLANNED_PHASES.includes(n) || names.indexOf(n) !== i);
   const phases = evidence.phases.map((p) => {
-    const notInPhase = phaseProblems(p, { allowed, canary, enabledContexts: setup.enabledContexts });
-    const violations = p.name === "idle" ? judgeIdle(p) : p.name === "lookup" ? judgeLookup(p, allowed) : [];
+    const notInPhase = phaseProblems(p, {
+      allowed,
+      canary,
+      enabledContexts: setup.enabledContexts ?? [],
+      observedContexts: setup.observedContexts ?? [],
+      attach: setup.attach ?? null,
+    });
+    const violations =
+      p.name === "idle"
+        ? judgeIdle(p)
+        : p.name === "lookup"
+          ? judgeLookup(p, allowed)
+          : p.name === "analysis"
+            ? judgeAnalysis(p, allowed)
+            : [];
     return { name: p.name, inPhase: notInPhase.length === 0, notInPhase, violations };
   });
   const incompleteReasons = [
     ...missing.map((n) => `phase ${n} missing`),
+    ...(missing.length === 0 && extra.length === 0 && !ordered
+      ? [`phases are not in the planned order ${PLANNED_PHASES.join(", ")}`]
+      : []),
+    ...(ordered && overlap ? ["phase windows overlap or are not strictly increasing"] : []),
     ...extra.map((n) => `unexpected or duplicate phase ${n}`),
     ...phases.flatMap((p) => p.notInPhase.map((r) => `${p.name}: ${r}`)),
     ...evidence.hostProblems,
