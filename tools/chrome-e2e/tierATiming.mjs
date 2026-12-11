@@ -16,7 +16,7 @@
 //               interrupt could hide starvation). Also recorded per run: the job ended `cancelled`, the registry slot is free again (the next
 //               `index` is not `busy`), and, for runs that cancelled inside their intended phase only, no offscreen document was created
 //               (`offscreenCreateCalls` 0; a run that reached `indexing` is out of phase and legitimately creates one). Output: OUT_DIR/cancel-load.json (schema in cancelLoad.mjs;
-//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: fired in the intended phase and ended
+//               `outcome` is `complete` only when every planned offset has CANCEL_REPS measured runs: due in the intended phase and ended
 //               `cancelled`; out-of-phase runs stay in the report with their reason). Exit code 3 = outcome `incomplete` (any cause; the report
 //               lists `unmeasurableOffsets`), 0 = `complete`, 1 = crash / setup failure. The measurement is cancel-to-ACK (`indexCancel` sent until the
 //               worker acknowledged) plus a SEPARATELY checked ended-cancelled; it is NOT a cancel-to-stopped time. Offsets and counts: CANCEL_DOWNLOAD_OFFSETS,
@@ -24,6 +24,10 @@
 //               CANCEL_PACE_MS (6000: the worker's per-tab call budget is 12 per minute). TLS_PORT (a free port) serves the fixture;
 //               TLS_DIR is optional here (a throwaway certificate is made with openssl when unset). A/B against a build from BEFORE the tar
 //               yield (9e9f21f6): point EXT_DIR at that build and pass --before-yield (a label in the report; nothing else changes).
+//               The phase of a run comes from PHASE MARKS (phaseMarks.mjs, swHarness `watchPhases`): three worker globals (the tarball fetch,
+//               DecompressionStream, crypto.subtle.digest) are wrapped so each registry phase change is paired with a stamped call in the same
+//               synchronous run. The run is judged in phase at its DUE time (the cancel intent), not at the fire: a build that blocks the event
+//               loop fires late, after the job moved on, and judging at the fire would make the before-yield build exit 3 by construction.
 //   MODE=live    one real github.com page of sindresorhus/ky@3541888, production `index` message, real download: index time, tier A count,
 //                JS heap before / after. At most ONE run per invocation (the unauthenticated GitHub API is 60 requests per hour, shared).
 //
@@ -44,9 +48,13 @@ import {
   manyFilesTarball,
   offsetSchedule,
   parseOffsets,
+  phaseFields,
   reportProblems,
+  splitOf,
+  withFinalSlot,
 } from "./cancelLoad.mjs";
 import { Cdp } from "./cdp.mjs";
+import { assertPortsFree, killOnExit, pidIsSpawnedChrome, readPs, terminateOwn } from "./chromeGuard.mjs";
 import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { decodeShard } from "./lib.mjs";
 import { createTail, redactLog, withRetry } from "./setupRetry.mjs";
@@ -94,6 +102,8 @@ function treeSha(dir) {
 }
 
 async function launch({ offline }) {
+  // Fail fast, before a profile directory or a Chrome exists, when the debug port is already bound (typically an orphaned Chrome).
+  await assertPortsFree({ PORT });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-timing-profile-"));
   const args = [
     `--user-data-dir=${profile}`,
@@ -118,6 +128,11 @@ async function launch({ offline }) {
     "about:blank",
   ];
   const child = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
+  const spawnedAtMs = Date.now();
+  // Read-only identity check (ps) that this PID is still the Chrome spawned here, before any SIGKILL: a reused PID must never be signalled.
+  const isOwn = () => pidIsSpawnedChrome(child.pid, { profile, spawnedAtMs }, readPs);
+  const onExit = () => killOnExit(child, isOwn);
+  process.once("exit", onExit);
   const stderrTail = createTail(4000);
   child.stderr.on("data", (d) => stderrTail.push(d));
   let exited = false;
@@ -149,7 +164,12 @@ async function launch({ offline }) {
       }
       cdp.close();
       await sleep(500);
-      if (!exited) child.kill("SIGTERM");
+      // Only the Chrome this process spawned, through its handle; it must be gone afterwards (throws when it is not).
+      try {
+        await terminateOwn(child, { isOwn, sleep });
+      } finally {
+        process.removeListener("exit", onExit);
+      }
     },
   };
 }
@@ -656,13 +676,23 @@ const cancelRepExpr = (href) => `(async () => {
   const send = (m) => chrome.runtime.sendMessage(m);
   let fire = null;
   const fired = new Promise((r) => { fire = r; });
-  const onMsg = (m) => { if (m && m.kind === "cbx-fire") fire({ rxAt: now(), dueAt: m.dueAt, firedAt: m.firedAt }); };
+  let jobId = null;
+  // On the worker's fire message: FIRST ask the production status handler for the job phase (answered back to the worker, which stamps it
+  // into its fire record), THEN let the cancel go; both messages leave in this order, so the status is the phase the cancel meets.
+  const onMsg = (m, _sender, reply) => {
+    if (!m || m.kind !== "cbx-fire") return undefined;
+    const rxAt = now();
+    const ask = jobId === null ? Promise.resolve({ phase: null }) : send({ kind: "indexStatus", jobId }).then((st) => ({ phase: (st && st.phase) || null }), () => ({ phase: null }));
+    fire({ rxAt, dueAt: m.dueAt, firedAt: m.firedAt });
+    ask.then(reply);
+    return true;
+  };
   chrome.runtime.onMessage.addListener(onMsg);
   try {
     const startedAt = now();
     const start = await send({ kind: "index", href: ${JSON.stringify(href)}, observed: ${JSON.stringify(CL_SHA)} });
     if (!(start && start.ok === true && start.jobId)) return { startReply: JSON.stringify(start).slice(0, 200), startedAt };
-    const jobId = start.jobId;
+    jobId = start.jobId;
     let cancel = null;
     const cancelled = fired.then(async (f) => {
       const reply = await send({ kind: "indexCancel", jobId });
@@ -713,6 +743,8 @@ async function phaseCancelLoad({ beforeYield }) {
   let incompleteExit = 0;
   for (const k of ["TLS_PORT"])
     if (RESERVED_PORTS.includes(Number(need(k)))) throw new Error(`${k} reserved for another session`);
+  // Before the fixture server binds TLS_PORT or Chrome binds PORT: an occupied port is a setup error with a clear message.
+  await assertPortsFree({ PORT, TLS_PORT: Number(need("TLS_PORT")) });
   const offsets = {
     download: parseOffsets(process.env.CANCEL_DOWNLOAD_OFFSETS, DEFAULT_OFFSETS.download),
     extract: parseOffsets(process.env.CANCEL_EXTRACT_OFFSETS, DEFAULT_OFFSETS.extract),
@@ -766,6 +798,8 @@ async function phaseCancelLoad({ beforeYield }) {
   };
   try {
     await ev(sw.sessionId, "globalThis.__cbx.watchOffscreen()");
+    await ev(sw.sessionId, "globalThis.__cbx.watchPhases()");
+    await ev(sw.sessionId, "globalThis.__cbx.watchAborts()");
     let page = null;
     let pageMode = null;
     let prev = null;
@@ -798,13 +832,31 @@ async function phaseCancelLoad({ beforeYield }) {
       const tr = x.rec.transitions ?? [];
       const firedAt = x.fire?.firedAt ?? c?.firedAt ?? null;
       const seen = tr.filter((t) => firedAt !== null && t.at <= firedAt).at(-1)?.phase ?? null;
+      const phase = phaseFields({
+        polled: seen,
+        atDue: x.fire?.phaseAtDue ?? null,
+        atFire: x.fire?.phaseAtFire ?? null,
+        roundtrip: x.fire?.roundtripPhase ?? null,
+        source: x.fire?.phaseSource,
+      });
       const lat = latenciesOf({ dueAt: x.armed.dueAt, firedAt, rxAt: c?.rxAt, ackAt: c?.ackAt });
+      const split = splitOf({ firedAt, abortAts: x.fire?.abortAts ?? null, ackAt: c?.ackAt });
       return {
         ...item,
         jobId: x.rec.jobId ?? null,
         startReply: x.rec.startReply,
         armToStartMs: Math.round((x.rec.startedAt - x.armed.armedAt) * 100) / 100,
-        phaseAtFire: seen,
+        ...phase,
+        workerFire:
+          x.fire === null
+            ? null
+            : {
+                firedAtEpochMs: x.fire.firedAt,
+                firedPerfMs: x.fire.firedPerfMs,
+                offscreenCreatesAtFire: x.fire.offscreenCreatesAtFire,
+                markCounts: x.fire.markCounts,
+                marks: x.fire.marks,
+              },
         cancelDelivered: c?.ok === true,
         ackOutcome: c?.outcome ?? null,
         finishedBeforeCancel:
@@ -812,11 +864,14 @@ async function phaseCancelLoad({ beforeYield }) {
           (tr.some((t) => TERMINAL.includes(t.phase) && c !== null && t.at <= c.rxAt) &&
             x.rec.final?.phase !== "cancelled"),
         endedPhase: x.rec.final?.phase ?? null,
-        slotFree: null,
+        slotFree: null, // set from the NEXT run's start; the last run's by withFinalSlot below
         offscreenCreateCalls: x.createCalls,
         offscreenContexts: x.contexts,
         servedTarballRequests: { ...served },
         ...lat,
+        split,
+        stampErrors: x.fire?.stampErrors ?? null,
+        schedulerProbe: x.fire?.schedulerProbe ?? null,
         transitions: tr.map((t) => ({ phase: t.phase, atMs: Math.round(t.at - x.armed.armedAt) })),
       };
     };
@@ -828,15 +883,21 @@ async function phaseCancelLoad({ beforeYield }) {
       prev = run;
       write(null);
       console.log(
-        `cancelLoad ${item.phase} +${item.afterMs}ms rep ${item.rep}: ack ${run.dueToAckMs} ms, phase at fire ${run.phaseAtFire}, ended ${run.endedPhase}`,
+        `cancelLoad ${item.phase} +${item.afterMs}ms rep ${item.rep}: ack ${run.dueToAckMs} ms, phase due ${run.phaseAtDue}, at fire ${run.phaseAtFire} (polled ${run.phaseAtFirePolled}${run.phaseDisagrees ? ", DISAGREES" : ""}), ended ${run.endedPhase}`,
       );
       await sleep(paceMs);
     }
     if (prev) {
-      // The slot of the last run is proven free by one more start that is not `busy`, cancelled at once and not recorded as a run.
+      // The slot of the last run is proven free by one more start that is not `busy`, cancelled at once and not recorded as a run. A probe
+      // that throws or is refused is `false`, never left null (null would read as an unproven slot).
       const last = schedule.at(-1);
-      const x = await runOne({ ...last, afterMs: 300 });
-      prev.slotFree = x.rec.startReply === "started";
+      let reply = null;
+      try {
+        reply = (await runOne({ ...last, afterMs: 300 })).rec.startReply;
+      } catch (e) {
+        console.error(`final slot probe failed: ${redact(e.message)}`);
+      }
+      runs.splice(0, runs.length, ...withFinalSlot(runs, reply));
     }
     const finalReport = write(new Date().toISOString());
     const problems = reportProblems(finalReport);
