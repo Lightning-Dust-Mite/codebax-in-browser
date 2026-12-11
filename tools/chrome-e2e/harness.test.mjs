@@ -9,6 +9,7 @@ import "./live-canary/canary.test.mjs"; // the live canary's pure checks ride al
 import "./noProxy.test.mjs"; // launch-arg hardening pin rides along (no workflow edit needed)
 import "./productPath.test.mjs"; // CIB-20 product-path runner core rides along (no workflow edit needed)
 import "./shots.test.mjs";
+import "./storeQuota.test.mjs"; // CIB-30 quota-run helpers ride along (no workflow edit needed)
 import "./extras-late/altClickLatency.test.mjs";
 import "./extras-late/idleCost.test.mjs";
 import "./extras-late/softNavFailClosed.test.mjs";
