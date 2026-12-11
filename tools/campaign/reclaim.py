@@ -5,6 +5,7 @@ leaves one git worktree per ticket (each with its own, really unshared node_modu
 are pure waste. This module classifies the worktrees and removes only the provably safe ones, oldest first, inside a time budget.
 
     python3 reclaim.py classify [--json]                 read-only (the default)
+    python3 reclaim.py orphans [--execute] [--min-age-hours H] [--grace-s S]   read-only unless --execute (processes, not worktrees)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
 Classes: KEEP_ACTIVE (a process cwd inside it, a protected name, locked, a not-done lane job uses it, a `.lane-keep` marker),
@@ -38,6 +39,8 @@ import argparse
 import fnmatch
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
 import time
@@ -418,6 +421,202 @@ def apply(
     return summary
 
 
+# ---- orphaned processes -------------------------------------------------------------------------------------------------------------
+# A killed e2e run leaves its `Chrome for Testing` (profile `cbx-chrome-profile-*`) and a `node --test` runner behind, re-parented to
+# pid 1, sometimes spinning a CPU for hours; they skew every later measurement. This only LISTS them unless --execute, and then ends
+# each by its exact PID after re-reading `ps` (start time + command line + ppid must be unchanged: a reused PID is never signalled).
+CHROME_PROFILE_MARK = "cbx-chrome-profile-"
+PROTECTED_PORTS = frozenset({9333, 9339, 9340, 3333, 9350})
+NEVER_MATCH = ("founder-test", "chrome-profile-founder", "Google Chrome.app/", "ms-playwright", "playwright-mcp", "mcp-chrome")
+DEFAULT_MIN_AGE_HOURS = 6.0
+DEFAULT_GRACE_S = 5.0
+_PS_RE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} \w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2} \d{4})\s+(.+?)\s*$", re.S)
+PsRows = Callable[[], str]
+PsOne = Callable[[int], str]
+CwdOf = Callable[[int], str | None]
+
+
+@dataclass
+class Proc:
+    pid: int
+    ppid: int
+    started: str  # the C-locale lstart text, the identity of this process incarnation
+    started_ts: float
+    command: str
+
+
+@dataclass
+class Orphan:
+    pid: int
+    kind: str  # "chrome-profile" or "node-test"
+    started: str
+    age_hours: float
+    command: str
+    cwd: str | None = None
+
+
+def _c_locale_env() -> dict[str, str]:
+    return {**os.environ, "LC_ALL": "C"}
+
+
+def ps_rows() -> str:
+    cmd = ["ps", "-axo", "pid=,ppid=,lstart=,command="]
+    r = subprocess.run(cmd, capture_output=True, text=True, env=_c_locale_env(), timeout=60, check=False)
+    if r.returncode != 0:
+        raise OSError("ps failed")
+    return r.stdout
+
+
+def ps_one(pid: int) -> str:
+    cmd = ["ps", "-o", "pid=,ppid=,lstart=,command=", "-p", str(pid)]
+    r = subprocess.run(cmd, capture_output=True, text=True, env=_c_locale_env(), timeout=30, check=False)
+    return r.stdout if r.returncode == 0 else ""
+
+
+def parse_proc(line: str) -> Proc | None:
+    m = _PS_RE.match(line)
+    if m is None:
+        return None
+    try:
+        ts = time.mktime(time.strptime(re.sub(r"\s+", " ", m.group(3)), "%a %b %d %H:%M:%S %Y"))
+    except ValueError:
+        return None
+    return Proc(int(m.group(1)), int(m.group(2)), re.sub(r"\s+", " ", m.group(3)), ts, m.group(4))
+
+
+def process_cwd(pid: int) -> str | None:
+    try:
+        cmd = ["lsof", "-a", "-d", "cwd", "-p", str(pid), "-Fn"]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for ln in r.stdout.splitlines():
+        if ln.startswith("n"):
+            return ln[1:]
+    return None
+
+
+def _debug_port(command: str) -> int | None:
+    m = re.search(r"--remote-debugging-port=(\d+)", command)
+    return int(m.group(1)) if m else None
+
+
+def _is_node_test(command: str) -> bool:
+    toks = command.split()
+    return bool(toks) and Path(toks[0]).name in ("node", "nodejs") and "--test" in toks
+
+
+def _scope_dirs(root: Path) -> list[str]:
+    import tempfile
+
+    tmps = {tempfile.gettempdir(), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"}
+    return [_norm(str(t)) for t in tmps] + [_norm(str(root))]
+
+
+def cwd_in_campaign_scope(cwd: str | None, root: Path) -> bool:
+    """cwd is inside a campaign worktree (a `cbx-*` child of root, never a protected one) or under a tmp dir."""
+    if not cwd:
+        return False
+    c = _norm(cwd)
+    r = _norm(str(root))
+    if c.startswith(r + "/"):
+        top = Path(r) / c[len(r) + 1 :].split("/", 1)[0]
+        return in_scope(str(top), Path(r)) and not is_protected(str(top))
+    return any(c == t or c.startswith(t + "/") for t in _scope_dirs(root) if t != r)
+
+
+def classify_orphans(
+    ps_text: str,
+    root: Path,
+    *,
+    now: float,
+    min_age_hours: float = DEFAULT_MIN_AGE_HOURS,
+    cwd_of: CwdOf = process_cwd,
+    self_pid: int | None = None,
+) -> list[Orphan]:
+    found: list[Orphan] = []
+    me = os.getpid() if self_pid is None else self_pid
+    for line in ps_text.splitlines():
+        pr = parse_proc(line)
+        if pr is None or pr.ppid != 1 or pr.pid <= 1 or pr.pid == me:
+            continue
+        age_h = (now - pr.started_ts) / 3600.0
+        if age_h < min_age_hours:
+            continue
+        if any(n in pr.command for n in NEVER_MATCH) or _debug_port(pr.command) in PROTECTED_PORTS:
+            continue
+        if "--user-data-dir=" in pr.command and re.search(r"--user-data-dir=\S*" + re.escape(CHROME_PROFILE_MARK), pr.command):
+            found.append(Orphan(pr.pid, "chrome-profile", pr.started, round(age_h, 2), pr.command))
+        elif _is_node_test(pr.command):
+            cwd = cwd_of(pr.pid)
+            if cwd_in_campaign_scope(cwd, root):
+                found.append(Orphan(pr.pid, "node-test", pr.started, round(age_h, 2), pr.command, cwd))
+    return found
+
+
+def reap_orphan(
+    o: Orphan,
+    *,
+    ps_one_fn: PsOne = ps_one,
+    kill: Callable[[int, int], None] = os.kill,
+    sleep: Callable[[float], None] = time.sleep,
+    grace_s: float = DEFAULT_GRACE_S,
+    step_s: float = 0.25,
+) -> str:
+    """End exactly `o.pid`: SIGTERM, then SIGKILL after the grace, each only after `ps` shows the SAME start time, command, ppid 1."""
+
+    def same() -> bool | None:
+        pr = parse_proc(ps_one_fn(o.pid).strip())
+        if pr is None:
+            return None  # gone
+        return pr.started == o.started and pr.command == o.command and pr.ppid == 1
+
+    st = same()
+    if st is None:
+        return "already_gone"
+    if not st:
+        return "refused_identity_mismatch"
+    kill(o.pid, signal.SIGTERM)
+    waited = 0.0
+    while waited < grace_s:
+        sleep(step_s)
+        waited += step_s
+        if same() is None:
+            return "terminated"
+    st = same()
+    if st is None:
+        return "terminated"
+    if not st:
+        return "refused_identity_mismatch_before_sigkill"
+    kill(o.pid, signal.SIGKILL)
+    sleep(step_s)
+    return "killed" if same() is None else "still_running"
+
+
+def orphans(
+    root: Path,
+    *,
+    execute: bool = False,
+    min_age_hours: float = DEFAULT_MIN_AGE_HOURS,
+    grace_s: float = DEFAULT_GRACE_S,
+    audit_log: Path | None = None,
+    ps_rows_fn: PsRows = ps_rows,
+    now: float | None = None,
+    cwd_of: CwdOf = process_cwd,
+    **reap_kw: Any,
+) -> dict[str, Any]:
+    t = time.time() if now is None else now
+    found = classify_orphans(ps_rows_fn(), root, now=t, min_age_hours=min_age_hours, cwd_of=cwd_of)
+    out: dict[str, Any] = {"execute": execute, "min_age_hours": min_age_hours, "orphans": [asdict(o) for o in found], "results": {}}
+    if execute:
+        for o in found:
+            res = reap_orphan(o, grace_s=grace_s, **reap_kw)
+            out["results"][str(o.pid)] = res
+            if audit_log is not None:
+                append_audit(audit_log, {"event": "orphan_" + res, "pid": o.pid, "kind": o.kind, "started": o.started, "ts": t})
+    return out
+
+
 def due(state: Path, now: float, min_interval_s: float = MIN_INTERVAL_S) -> bool:
     try:
         last = float(json.loads(state.read_text(encoding="utf-8")).get("last_run", 0))
@@ -470,9 +669,21 @@ def main(argv: Iterable[str] | None = None) -> int:
     a.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
     a.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
     a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    o = sub.add_parser("orphans", help="orphaned e2e Chrome / node --test processes; read-only unless --execute")
+    o.add_argument("--execute", action="store_true")
+    o.add_argument("--min-age-hours", type=float, default=DEFAULT_MIN_AGE_HOURS)
+    o.add_argument("--grace-s", type=float, default=DEFAULT_GRACE_S)
+    o.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     args = p.parse_args(list(argv) if argv is not None else None)
     repo, root = Path(args.repo).expanduser(), Path(args.root).expanduser()
     try:
+        if args.cmd == "orphans":
+            out = orphans(
+                root, execute=args.execute, min_age_hours=args.min_age_hours, grace_s=args.grace_s,
+                audit_log=Path(args.audit_log).expanduser(),
+            )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
         if args.cmd == "apply":
             out = apply(
                 repo, root, execute=args.execute, target_bytes=int(args.target_gib * GIB), budget_s=args.budget_s,

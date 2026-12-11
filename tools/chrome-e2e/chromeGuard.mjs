@@ -1,7 +1,10 @@
 // Process hygiene of the Chrome that tierATiming.mjs spawns (CIB-26): refuse to start on ports that are already bound, and end ONLY the
 // Chrome this process spawned, by its exact PID, then prove it is gone. Pure helpers with injected effects; no browser here.
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 
 /** The loopback addresses Chrome and the fixture server bind: an orphan on either one makes the next bind fail. */
 export const LOOPBACK_HOSTS = ["127.0.0.1", "::1"];
@@ -98,4 +101,52 @@ export async function terminateOwn(child, { isOwn, sleep, graceMs = 3000, stepMs
 /** The synchronous last resort at process exit: SIGKILL through the handle, only while the child runs and is verifiably ours. */
 export function killOnExit(child, isOwn) {
   if (Number.isInteger(child?.pid) && child.pid > 1 && childRunning(child) && isOwn()) child.kill("SIGKILL");
+}
+
+export const PROFILE_PREFIX = "cbx-chrome-profile-";
+
+/**
+ * Remove the temp Chrome profile this process created. Refuses anything that is not a direct child of the OS temp dir named
+ * `cbx-chrome-profile-*` (never a founder-test or other profile). Best effort: returns true when the directory is gone afterwards.
+ * `rm` and `tmp` are injectable for tests.
+ */
+export function removeOwnProfile(profile, { rm = fs.rmSync, tmp = os.tmpdir() } = {}) {
+  if (typeof profile !== "string" || profile === "") return false;
+  const resolved = path.resolve(profile);
+  const parent = path.resolve(tmp);
+  const realParent = (() => {
+    try {
+      return fs.realpathSync(parent);
+    } catch {
+      return parent;
+    }
+  })();
+  const dirOk = (d) => d === parent || d === realParent;
+  if (!dirOk(path.dirname(resolved)) || !path.basename(resolved).startsWith(PROFILE_PREFIX)) return false;
+  try {
+    rm(resolved, { recursive: true, force: true, maxRetries: 3 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Wire the last-resort cleanup of a spawned Chrome onto `proc` (the process): on "exit" SIGKILL the child (only while it is verifiably ours)
+ * and remove its profile; on SIGINT/SIGTERM call `onSignal(name)` so the caller can run its orderly shutdown (a registered handler stops
+ * Node's default exit, so the caller MUST end the process). Returns a function that removes the listeners.
+ */
+export function installReaper(proc, { child, isOwn, profile, onSignal, rm }) {
+  const onExit = () => {
+    killOnExit(child, isOwn);
+    removeOwnProfile(profile, rm === undefined ? undefined : { rm });
+  };
+  const signals = ["SIGINT", "SIGTERM"];
+  const handlers = signals.map((name) => [name, () => onSignal(name)]);
+  proc.on("exit", onExit);
+  for (const [name, h] of handlers) proc.on(name, h);
+  return () => {
+    proc.removeListener("exit", onExit);
+    for (const [name, h] of handlers) proc.removeListener(name, h);
+  };
 }

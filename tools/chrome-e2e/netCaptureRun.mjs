@@ -1,13 +1,16 @@
 // Network-capture driver (CIB-32): a real Chrome for Testing, the BUILT extension loaded unpacked (read-only input), a throwaway profile under
 // /private/tmp, and a loopback HTTPS server standing in for the GitHub hosts (host-resolver MAP; every other name fails to resolve).
 // CDP `Network` is enabled on every target (netCaptureSession.mjs, Target.setAutoAttach flatten, Network.enable before resume) and the
-// server logs what reaches it. Three phases:
+// server logs what reaches it. Four phases:
 //   idle    the extension installed, one fixture github.com page open, nothing triggered, IDLE_MS (default 60000): zero requests from any context
 //   lookup  one production `shard` message from the content-script world: only declared hosts, no credential header, none from the
 //           offscreen / analyzer context
 //   analysis  the fixture snapshot of run.mjs analysed through the production path (the service-worker harness of swHarness.ts, bundled by
 //           bundle.mjs: lifecycle -> offscreen document via chrome.offscreen -> real analyzer -> store), with the offscreen document (and any
 //           analyzer worker) attached: it makes 0 requests; every request of any context is to a declared host, no credential header
+//   download  one production `index` job from the content-script world on a COLD offscreen document: the tarball GET to codeload (answered
+//           by the loopback server from a small fixture commit), verified extraction, analysis and the store write. Every request comes from
+//           the service worker, to a declared host, no credential header; the new offscreen document is attached paused-before-resume
 // Output: OUT_DIR/net-capture.json (schema in netCapture.mjs). Exit 0 only when the report is `complete` with zero violations.
 // HEAVY (a real browser, ~3 min): register it on the lane (tools/campaign/lane.py); do not run it ad hoc.
 //
@@ -27,6 +30,7 @@ import { buildBlobPage, fixtureApiAnswer } from "./ghLib.mjs";
 import { evalIn, findIsolatedContext } from "./isolated.mjs";
 import { buildReport, declaredHosts, MIN_IDLE_MS, makePhaseClock, NetRecorder } from "./netCapture.mjs";
 import { CaptureSession } from "./netCaptureSession.mjs";
+import { tarGz } from "./tarball.mjs";
 
 const need = (k) => {
   const v = process.env[k];
@@ -42,6 +46,14 @@ const KY = {
   sha: "3541888878c4d303a8bc2ad61815f4e048f55a5d",
   repoId: 311385786,
 };
+
+/** The file the fixture page shows, and the commit tarball the loopback server answers the codeload GET with (a small self-contained project). */
+const PAGE_PATH = "source/core/Ky.ts";
+const PAGE_SOURCE = "// net capture fixture\nexport {};\n";
+const TARBALL_PATH = `/${KY.owner}/${KY.repo}/tar.gz/${KY.sha}`;
+const tarballBody = () => tarGz(`${KY.repo}-${KY.sha}`, { ...FILES, [PAGE_PATH]: PAGE_SOURCE });
+const TERMINAL = ["complete", "partial", "cancelled", "failed"];
+const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 function treeSha(dir) {
   const lines = [];
@@ -84,6 +96,7 @@ function makeCert() {
 /** One local HTTPS server for github.com, api.github.com and codeload.github.com; every request is logged (host header, no values). */
 async function startServer({ tlsDir, port, page, spec, serverLog }) {
   const https = await import("node:https");
+  const tarball = tarballBody();
   const srv = https.createServer(
     { key: fs.readFileSync(path.join(tlsDir, "tls.key")), cert: fs.readFileSync(path.join(tlsDir, "tls.crt")) },
     (req, res) => {
@@ -92,6 +105,11 @@ async function startServer({ tlsDir, port, page, spec, serverLog }) {
         .toLowerCase();
       serverLog.push({ t: Date.now(), host, method: req.method, path: String(req.url).split("?")[0] });
       const url = `https://${host}${req.url}`;
+      if (host === "codeload.github.com" && req.method === "GET" && String(req.url).split("?")[0] === TARBALL_PATH) {
+        res.writeHead(200, { "content-type": "application/x-gzip", "access-control-allow-origin": "*" });
+        res.end(tarball);
+        return;
+      }
       if (url === page.url) {
         res.writeHead(200, Object.fromEntries(page.headers.map((h) => [h.name, h.value])));
         res.end(page.html);
@@ -142,7 +160,7 @@ async function main() {
     build.head = null;
   }
 
-  const page = buildBlobPage({ ...KY, path: "source/core/Ky.ts", source: "// net capture fixture\nexport {};\n" });
+  const page = buildBlobPage({ ...KY, path: PAGE_PATH, source: PAGE_SOURCE });
   const serverLog = [];
   const tlsDir = makeCert();
   const profile = fs.mkdtempSync("/private/tmp/cbx-netcap-profile-");
@@ -332,7 +350,15 @@ async function main() {
     await sleep(1000);
     await session.settle();
     await session.sweep();
-    const analysisEnd = clock.stamp();
+    // The download phase must start cold: the analysis released its offscreen document; wait (bounded) until none exists.
+    let offscreenBeforeDownload = await evalSw("globalThis.__cbx.contexts()");
+    for (let i = 0; i < 50 && offscreenBeforeDownload !== 0; i++) {
+      await sleep(200);
+      offscreenBeforeDownload = await evalSw("globalThis.__cbx.contexts()");
+    }
+    await session.settle();
+    const sDownload = serverLog.length;
+    const { endedAt: analysisEnd, startedAt: downloadStart } = await clock.boundary();
     phases.push({
       name: "analysis",
       plannedMs: analysisEnd - analysisStart,
@@ -346,7 +372,44 @@ async function main() {
         offscreenDuring,
       },
       requests: recorder.requests().filter((r) => r.t >= analysisStart && r.t <= analysisEnd),
-      serverRequests: serverLog.slice(sAnalysis).filter((s) => s.t <= analysisEnd),
+      serverRequests: serverLog.slice(sAnalysis, sDownload).filter((s) => s.t <= analysisEnd),
+    });
+
+    // ---- phase 4: one cold download + extract + index job (production `index` message from the content-script world, polled with `indexStatus`)
+    const send = (msg) =>
+      evalIn(
+        { cdp, pageSession },
+        iso.id,
+        `(async () => { const r = await chrome.runtime.sendMessage(${JSON.stringify(msg)}); return r === undefined ? null : r; })()`,
+      );
+    const started = await send({ kind: "index", href: page.url, observed: KY.sha });
+    const jobId = started?.ok === true && started.status === "started" ? started.jobId : null;
+    let terminal = null;
+    const deadline = Date.now() + DOWNLOAD_TIMEOUT_MS;
+    while (jobId !== null && terminal === null && Date.now() < deadline) {
+      const st = await send({ kind: "indexStatus", jobId });
+      if (st?.ok === true && st.status === "job" && TERMINAL.includes(st.phase)) terminal = st.phase;
+      else await sleep(500);
+    }
+    await sleep(3000); // late requests of the same job
+    await session.settle();
+    await sleep(1000); // the offscreen document closing
+    await session.settle();
+    await session.sweep();
+    const downloadEnd = clock.stamp();
+    phases.push({
+      name: "download",
+      plannedMs: downloadEnd - downloadStart,
+      startedAt: downloadStart,
+      endedAt: downloadEnd,
+      download: {
+        started: jobId !== null,
+        terminal,
+        reason: jobId === null ? String(started?.reason ?? started?.status ?? "no reply").slice(0, 80) : null,
+        offscreenBefore: offscreenBeforeDownload,
+      },
+      requests: recorder.requests().filter((r) => r.t >= downloadStart && r.t <= downloadEnd),
+      serverRequests: serverLog.slice(sDownload).filter((s) => s.t <= downloadEnd),
     });
     setup.enabledContexts = session.enabledContexts();
     setup.observedContexts = recorder.observedContexts();

@@ -3,8 +3,10 @@ injected process table, free-space counter and clock. Nothing here touches ~/lig
 
 import json
 import os
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -583,6 +585,134 @@ class LaneProtection(Fixture):
         self.run_apply(busy=busy)
         self.assertTrue(a.is_dir())
         self.assertEqual([r["reason"] for r in self.audit_records() if r["event"] == "skip"], ["keep-marker"])
+
+
+NOW = 1_800_000_000.0
+
+
+def ps_line(pid: int, ppid: int, age_h: float, command: str) -> str:
+    started = time.strftime("%a %b %d %H:%M:%S %Y", time.localtime(NOW - age_h * 3600))
+    return f"{pid:>6} {ppid:>5} {started} {command}"
+
+
+CHROME = (
+    "/x/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing "
+    "--user-data-dir=/var/folders/a/cbx-chrome-profile-AbC1 about:blank"
+)
+
+
+class Orphans(unittest.TestCase):
+    root = Path("/nonexistent-root/ldm")
+
+    def classify(self, lines: list[str], cwd: dict[int, str] | None = None, min_age: float = 6.0) -> list[reclaim.Orphan]:
+        cwds = cwd or {}
+        return reclaim.classify_orphans(
+            "\n".join(lines), self.root, now=NOW, min_age_hours=min_age, cwd_of=lambda pid: cwds.get(pid), self_pid=-5
+        )
+
+    def test_old_reparented_chrome_profile_and_scoped_node_test_are_listed(self) -> None:
+        got = self.classify(
+            [
+                ps_line(10, 1, 48, CHROME),
+                ps_line(11, 1, 16, "/usr/local/bin/node --test --test-timeout=1000 a.test.mjs"),
+            ],
+            {11: "/private/tmp/rev-abc"},
+        )
+        self.assertEqual([(o.pid, o.kind) for o in got], [(10, "chrome-profile"), (11, "node-test")])
+
+    def test_young_or_not_reparented_or_out_of_scope_are_not_listed(self) -> None:
+        got = self.classify(
+            [
+                ps_line(10, 1, 1, CHROME),  # too young
+                ps_line(11, 4242, 48, CHROME),  # has a live parent
+                ps_line(12, 1, 48, "node --test x.test.mjs"),  # cwd unknown
+                ps_line(13, 1, 48, "node --test x.test.mjs"),  # cwd is some other project
+                ps_line(14, 1, 48, "node server.js"),  # not a test run
+            ],
+            {13: "/srv/other-project"},
+        )
+        self.assertEqual(got, [])
+
+    def test_protected_profiles_ports_and_chrome_app_are_never_matched(self) -> None:
+        protected = [
+            "/x/chrome --user-data-dir=/srv/b/founder-test/chrome-profile-1",
+            "/x/chrome --user-data-dir=/tmp/cbx-chrome-profile-q --remote-debugging-port=9333",
+            "/x/chrome --user-data-dir=/tmp/cbx-chrome-profile-q --remote-debugging-port=9350",
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/tmp/cbx-chrome-profile-q",
+            "/x/ms-playwright/chromium/chrome --user-data-dir=/tmp/cbx-chrome-profile-q",
+            "/x/chrome --user-data-dir=/srv/b/other-profile",
+        ]
+        self.assertEqual(self.classify([ps_line(20 + i, 1, 99, c) for i, c in enumerate(protected)]), [])
+
+    def test_node_test_in_a_campaign_worktree_is_listed_but_main_checkout_and_protected_are_not(self) -> None:
+        r = reclaim._norm(str(self.root))
+        lines = [ps_line(30 + i, 1, 20, "node --test t.mjs") for i in range(3)]
+        cwds = {30: f"{r}/cbx-CIB-1-x/tools", 31: f"{r}/codebax-in-browser-repo/tools", 32: f"{r}/cbx-tick"}
+        self.assertEqual([o.pid for o in self.classify(lines, cwds)], [30])
+
+
+class ReapOrphan(unittest.TestCase):
+    def setUp(self) -> None:
+        self.line = ps_line(10, 1, 48, CHROME)
+        pr = reclaim.parse_proc(self.line)
+        assert pr is not None
+        self.orphan = reclaim.Orphan(10, "chrome-profile", pr.started, 48.0, pr.command)
+        self.sent: list[tuple[int, int]] = []
+
+    def reap(self, ps_seq: list[str]) -> str:
+        it = iter(ps_seq)
+        last = {"v": ""}
+
+        def ps_one(_pid: int) -> str:
+            last["v"] = next(it, last["v"])
+            return last["v"]
+
+        return reclaim.reap_orphan(
+            self.orphan,
+            ps_one_fn=ps_one,
+            kill=lambda pid, sig: self.sent.append((pid, sig)),
+            sleep=lambda _s: None,
+            grace_s=0.5,
+            step_s=0.25,
+        )
+
+    def test_identity_mismatch_refuses_to_signal(self) -> None:
+        reused = ps_line(10, 1, 0.1, "/usr/bin/vim notes.txt")  # pid reused by another command
+        self.assertEqual(self.reap([reused]), "refused_identity_mismatch")
+        self.assertEqual(self.sent, [])
+        reparented = ps_line(10, 777, 48, CHROME)
+        self.assertEqual(self.reap([reparented]), "refused_identity_mismatch")
+        self.assertEqual(self.sent, [])
+
+    def test_gone_process_is_not_signalled(self) -> None:
+        self.assertEqual(self.reap([""]), "already_gone")
+        self.assertEqual(self.sent, [])
+
+    def test_sigterm_then_exit(self) -> None:
+        self.assertEqual(self.reap([self.line, self.line, ""]), "terminated")
+        self.assertEqual(self.sent, [(10, signal.SIGTERM)])
+
+    def test_sigkill_after_grace_only_while_identity_holds(self) -> None:
+        self.assertEqual(self.reap([self.line] * 4 + [""]), "killed")
+        self.assertEqual(self.sent, [(10, signal.SIGTERM), (10, signal.SIGKILL)])
+        self.sent.clear()
+        reused = ps_line(10, 1, 0.1, "/usr/bin/vim")
+        self.assertEqual(self.reap([self.line, self.line, reused]), "refused_identity_mismatch_before_sigkill")
+        self.assertEqual(self.sent, [(10, signal.SIGTERM)])
+
+    def test_dry_run_signals_nothing_and_execute_audits(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "a.jsonl"
+            rows = lambda: self.line  # noqa: E731
+            out = reclaim.orphans(Path("/nonexistent-root/ldm"), ps_rows_fn=rows, now=NOW, audit_log=log)
+            self.assertEqual([o["pid"] for o in out["orphans"]], [10])
+            self.assertFalse(log.exists())
+            out = reclaim.orphans(
+                Path("/nonexistent-root/ldm"), execute=True, ps_rows_fn=rows, now=NOW, audit_log=log,
+                ps_one_fn=lambda _p: "", kill=lambda *_a: None, sleep=lambda _s: None,
+            )  # fmt: skip
+            self.assertEqual(out["results"], {"10": "already_gone"})
+            self.assertEqual(json.loads(log.read_text().splitlines()[0])["pid"], 10)
 
 
 class DiskGateText(unittest.TestCase):
