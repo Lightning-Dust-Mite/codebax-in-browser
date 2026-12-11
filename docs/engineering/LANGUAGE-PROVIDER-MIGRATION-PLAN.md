@@ -27,6 +27,24 @@ One production change: the offscreen handler now refuses an id outside the TypeS
 2. M2: point routing guards and analyzer ternaries at the table; `providerContract.test.ts` routing and key tests are the equivalence gate.
 3. New language: one descriptor, one adapter, one `registered` entry that passes every rule, plus whatever the open decisions require.
 
+## Which open decision blocks which step (PROPOSED)
+
+"None" means the step needs no open ADR-0018 decision (F1 to F5), no policy item (N1 to N6) and no C4 outcome, and only the gates named. Anything not listed as "None" is blocked until that decision is recorded by its owner; this plan does not assume any outcome.
+
+| Step | Blocked by open decisions | Other gates |
+|---|---|---|
+| M1 descriptor table and invariant tests | None | Built service worker passes `check-built` on hosted CI (quote-sensitive residue lint, ADR-0018 gap G8) |
+| M2 routing guards use the table | None | Existing contract tests unchanged and green; snapshot allowlist output identical (golden test) |
+| M3 honest unsupported-language UX | None for the decision set; owner and trigger are NOT recorded here | Measured lazy-chunk bytes and the size gate; a change to `src/gates/**` needs an owner ASK |
+| M4 offscreen fail-closed before `getLibFiles()` | None; already merged | None |
+| M5 per-language Gate B claim record | F1 (statistical stringency) for any new language's claim; F2 for the JavaScript claim scope | Scorer stays frozen |
+| Real Pyright conformance column | C4 (Python engine decision) | Heavy lane admission, CIB-103 engine lane |
+| Uniform deadline rule at the dispatcher | None for the decision set, but it changes existing Python and TypeScript timeout behaviour, so it is a versioned change with its own ticket | Backward compatibility of current wire answers |
+| New language descriptor and adapter | F4 (runtime surface per engine); F3 if any syntax-only tier is proposed; F5 only if per-language storage is proposed | CIB-119 GO, CIB-121 lifecycle |
+| Any WebAssembly engine, per-language alpha, shared store change | F4, F1, F5 respectively | Not started; out of scope here |
+
+ADR-0018 acceptance itself is DEFERRED to the founder decisions and to independent review; this table does not accept it.
+
 ## Risks
 
 - The Python column uses a fake engine; it proves the adapter and dispatcher contract, not Pyright behaviour.
