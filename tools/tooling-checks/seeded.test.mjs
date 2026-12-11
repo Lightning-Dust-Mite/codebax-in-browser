@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { ROOT } from "./lib.mjs";
+
+// Seeded-error checks (CIB-38 acceptance: "CI fails on a seeded lint/type error in tools"). They prove the tool configuration
+// rejects a seeded error in each maintained tools/ directory locally; they do not prove that the hosted CI step runs it.
+
+// Probe files are written into the real tree (the configs only apply there). They are removed in `finally`, and also on exit and
+// on SIGINT/SIGTERM. Residual risk: SIGKILL or a power loss can leave an untracked seeded*Probe.* file behind.
+const probes = new Set();
+const cleanup = () => {
+  for (const p of probes) rmSync(p, { force: true });
+};
+process.on("exit", cleanup);
+for (const sig of ["SIGINT", "SIGTERM"])
+  process.on(sig, () => {
+    cleanup();
+    process.exit(130);
+  });
+
+const biome = path.join(ROOT, "node_modules/.bin/biome");
+const tsc = path.join(ROOT, "node_modules/.bin/tsc");
+const needsTools = !existsSync(biome) || !existsSync(tsc);
+
+const biomeDirs = JSON.parse(readFileSync(path.join(ROOT, "biome.json"), "utf8"))
+  .files.includes.filter((i) => /^tools\/[^/]+\/\*\*$/.test(i))
+  .map((i) => i.slice(0, -3));
+
+test("the Biome include list keeps every maintained tools directory", () => {
+  const expected = [
+    "bench",
+    "chrome-e2e",
+    "fixture-preview",
+    "panel-driver",
+    "pyright-browser",
+    "quality-gates",
+    "scorer",
+    "ticket-id",
+  ];
+  for (const t of expected) assert.ok(biomeDirs.includes(`tools/${t}`), `biome.json no longer includes tools/${t}`);
+});
+
+const lint = (file) => spawnSync(biome, ["check", "--error-on-warnings", file], { cwd: ROOT, encoding: "utf8" });
+
+for (const dir of biomeDirs) {
+  test(`biome rejects a seeded lint error and accepts a clean control in ${dir}`, { skip: needsTools }, () => {
+    const probe = path.join(ROOT, dir, "seededLintProbe.mjs");
+    probes.add(probe);
+    try {
+      writeFileSync(probe, "export const a = 1;\n");
+      assert.equal(lint(probe).status, 0, "clean control must pass");
+      writeFileSync(probe, "debugger;\nexport const a = 1;\n");
+      const r = lint(probe);
+      assert.notEqual(r.status, 0, "seeded `debugger` must fail");
+      assert.match(r.stdout + r.stderr, /noDebugger/);
+    } finally {
+      rmSync(probe, { force: true });
+    }
+  });
+}
+
+const typedPackages = ["tools/bench/src", "tools/pyright-browser/src", "tools/scorer"];
+for (const dir of typedPackages) {
+  test(`tsc rejects a seeded type error in ${dir}`, { skip: needsTools }, () => {
+    const probe = path.join(ROOT, dir, "seededTypeProbe.ts");
+    probes.add(probe);
+    const pkg = path.join(ROOT, dir.replace(/\/src$/, ""));
+    const check = () => spawnSync(tsc, ["--noEmit"], { cwd: pkg, encoding: "utf8" });
+    try {
+      writeFileSync(probe, "export const n: number = 1;\n");
+      assert.equal(check().status, 0, "clean control must pass");
+      writeFileSync(probe, 'export const n: number = "not a number";\n');
+      const r = check();
+      assert.notEqual(r.status, 0, "seeded type error must fail");
+      assert.match(r.stdout, /seededTypeProbe\.ts/);
+    } finally {
+      rmSync(probe, { force: true });
+    }
+  });
+}
+
+test("the seeded probes leave no file behind", () => {
+  const out = execFileSync("git", ["status", "--porcelain", "--", "tools"], { cwd: ROOT, encoding: "utf8" });
+  assert.doesNotMatch(out, /seeded(?:Lint|Type)Probe/);
+});
