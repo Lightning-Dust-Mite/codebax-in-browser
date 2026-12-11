@@ -53,7 +53,7 @@ Both reports: `outcome: complete`, 30 of 30 `acked`, 0 out of phase, `phaseDisag
 | extract +750 | 82.6 / 118.6 / 120.1 | 55.2 / 66.6 / 153.5 |
 | extract +1000 | 80.8 / 127.1 / 130.2 | 63.1 / 99.9 / 149.1 |
 
-Worst extract cancel: c40 131.0 ms, c50 160.5 ms (8 of 25 c50 extract cancels were above the 150 ms target worst, none above 250 ms). The earlier `ack-timeout` at c50 extract +1000 (415.4 ms, offscreen created) did not recur in these 25 c50 extract cancels (with the earlier 15 c50 extract cancels, 1 of 40 was an ack-timeout; the cause was not investigated).
+Worst extract cancel: c40 131.0 ms, c50 160.5 ms (6 of 25 c50 extract cancels were above the 150 ms target worst, none above 250 ms). The earlier `ack-timeout` at c50 extract +1000 (415.4 ms, offscreen created) did not recur in these 25 c50 extract cancels (with the earlier 15 c50 extract cancels, 1 of 40 was an ack-timeout; the cause was not investigated).
 
 ## 5. Statuses
 
