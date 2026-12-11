@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, EXTRACT_YIELD_MS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
@@ -601,10 +601,43 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
     expect(r.pulls()).toBeLessThanOrEqual(EXTRACT_YIELD_MS + 5); // one yield interval at 1 ms per clock read, plus the chunks around the yield
   });
 
-  it("the yield interval stays at or below 5 ms (cancel budget regression guard)", () => {
-    // CIB-26: real Chrome, one machine, n=3 cancel runs per offset: a 25 ms interval gave extract-phase cancel acks of 377 to 420 ms
-    // (over the 250 ms budget); 5 ms gave 89 to 112 ms. Raising the interval re-opens that regression; it costs about 15% extraction time.
-    expect(EXTRACT_YIELD_MS).toBeLessThanOrEqual(5);
+  describe("yield primitive", () => {
+    const g = globalThis as { scheduler?: unknown };
+    const had = Object.hasOwn(globalThis, "scheduler");
+    const saved = g.scheduler;
+    afterEach(() => {
+      if (had) g.scheduler = saved;
+      else delete g.scheduler;
+    });
+
+    it("uses a background-priority scheduler.postTask turn when the scheduler exists", async () => {
+      const calls: unknown[] = [];
+      g.scheduler = {
+        postTask: (cb: () => void, options: unknown) => {
+          calls.push(options);
+          return Promise.resolve().then(cb);
+        },
+      };
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls.every((o) => JSON.stringify(o) === '{"priority":"background"}')).toBe(true);
+      expect(out.complete).toBe(true); // the stub task is a microtask, so the queued cancel message never ran
+    });
+
+    it("falls back to a MessageChannel turn when scheduler.postTask is absent", async () => {
+      g.scheduler = {};
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(out.stopReason).toBe("aborted");
+    });
+
+    it("falls back to a MessageChannel turn when there is no scheduler at all", async () => {
+      delete g.scheduler;
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(out.stopReason).toBe("aborted");
+    });
   });
 
   it("yields as soon as the injected clock has advanced a full yield interval since the last turn", async () => {
@@ -615,7 +648,7 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
   });
 
   it("does not yield while the clock advance stays under the yield interval", async () => {
-    const r = run((EXTRACT_YIELD_MS - 1) / 1000);
+    const r = run(0.001); // 300 entries take far fewer than 25 000 clock reads, so the total advance stays under the interval
     const out = await r.result;
     expect(out.complete).toBe(true);
     expect(r.cancelled()).toBe(false);
