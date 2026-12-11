@@ -9,6 +9,7 @@ import {
   HOLD_POLL_MS,
   HOLD_SLACK_MS,
   judgeAnalysis,
+  judgeDownload,
   judgeIdle,
   judgeLookup,
   judgeServerView,
@@ -112,9 +113,7 @@ const SETUP = {
 };
 // Most tests below vary one of the first three phases: an array of exactly idle, lookup, analysis gets the clean download phase appended.
 const withDownload = (phases) =>
-  phases.length === 3 && phases.map((p) => p.name).join() === "idle,lookup,analysis"
-    ? [...phases, download()]
-    : phases;
+  phases.length === 3 && phases.map((p) => p.name).join() === "idle,lookup,analysis" ? [...phases, download()] : phases;
 const report = ({ phases = [idle(), lookup(), analysis()], ...over } = {}) =>
   buildReport({
     build: {},
@@ -718,7 +717,9 @@ test("phases must run in the planned order: every other permutation is incomplet
   const A = analysis();
   const D = download();
   const permutations = (xs) =>
-    xs.length <= 1 ? [xs] : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
+    xs.length <= 1
+      ? [xs]
+      : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]));
   const all = permutations([I, L, A, D]);
   assert.equal(all.length, 24);
   for (const phases of all) {
@@ -896,7 +897,10 @@ test("phase clock: equal-millisecond Date.now() readings still give strictly inc
     ],
     setup: {
       ...SETUP,
-      attach: [attachRec({ attachedAt: second.startedAt, networkEnabledAt: second.startedAt, resumedAt: second.startedAt }), attachRecDl({ attachedAt: third.startedAt, networkEnabledAt: third.startedAt, resumedAt: third.startedAt })],
+      attach: [
+        attachRec({ attachedAt: second.startedAt, networkEnabledAt: second.startedAt, resumedAt: second.startedAt }),
+        attachRecDl({ attachedAt: third.startedAt, networkEnabledAt: third.startedAt, resumedAt: third.startedAt }),
+      ],
     },
   });
   assert.equal(ok.outcome, "complete", JSON.stringify(ok.incompleteReasons));
@@ -1537,4 +1541,286 @@ test("CaptureSession: a failed Network.enable leaves no attach record", async ()
   });
   await s.settle();
   assert.deepEqual(s.attachRecords(), []);
+});
+
+// ---- the download phase: a cold index job (tarball fetch, extraction, analysis) ---------------------------------------------------------
+
+const dlReasons = (r) => r.incompleteReasons.filter((x) => x.startsWith("download:")).join("|");
+const dlReport = (over = {}, setup = SETUP) =>
+  report({ phases: [idle(), lookup(), analysis(), download(over)], setup });
+const dlAttach = (...recs) => ({ ...SETUP, attach: [attachRec(), ...recs] });
+
+test("download: the clean phase is complete, has no violations, and the planned order names it last", () => {
+  const r = dlReport();
+  assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
+  assert.deepEqual(r.violations, []);
+  assert.deepEqual(r.planned, ["idle", "lookup", "analysis", "download"]);
+  assert.equal(reportPasses(r), true);
+  assert.deepEqual(judgeDownload(download(), ALLOWED), []);
+});
+
+test("download: a report without the download phase is incomplete and never passes", () => {
+  const r = buildReport({
+    build: {},
+    params: {},
+    env: {},
+    phases: [idle(), lookup(), analysis()],
+    setup: SETUP,
+    allowedHosts: ALLOWED,
+    startedAt: "a",
+    finishedAt: "b",
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.ok(r.incompleteReasons.includes("phase download missing"));
+  assert.equal(reportPasses(r), false);
+});
+
+test("download: windows must be strictly increasing after the analysis window", () => {
+  for (const startedAt of [89_000, 88_000]) {
+    const r = report({ phases: [idle(), lookup(), analysis(), download({ startedAt })] });
+    assert.equal(r.outcome, "incomplete", String(startedAt));
+    assert.ok(r.incompleteReasons.some((x) => /overlap/.test(x)));
+  }
+});
+
+test("download judge: every lookup rule applies (host, scheme, credential header, offscreen / analyzer, unattributed, server host, server view)", () => {
+  const sw = (over) => download({ requests: [download().requests[0], req({ t: 102_000, ...over })] });
+  const cases = [
+    ["host-not-allowlisted", sw({ host: "evil.test", url: "https://evil.test/x" }), "capture-server-disagreement"],
+    ["insecure-scheme", sw({ scheme: "http:" })],
+    ["credential-header", sw({ headerNames: ["accept", "authorization"] })],
+    ["credential-header", sw({ headerNames: ["cookie"] })],
+    ["credential-header", sw({ headerNames: ["proxy-authorization"] })],
+    ["analyzer-request", sw({ context: "offscreen" })],
+    ["analyzer-request", sw({ context: "analyzer_worker" })],
+    ["unattributed-request", sw({ context: "unknown" })],
+  ];
+  for (const [kind, ph] of cases) {
+    const got = judgeDownload(ph, ALLOWED).map((x) => x.kind);
+    assert.ok(got.includes(kind), `${kind}: ${got.join()}`);
+  }
+  const ph = download({ serverRequests: [...download().serverRequests, server({ t: 102_000, host: "evil.test" })] });
+  assert.ok(judgeDownload(ph, ALLOWED).some((x) => x.kind === "server-host-not-allowlisted"));
+  const unmatched = download({
+    serverRequests: [...download().serverRequests, server({ t: 102_000, host: "api.github.com", path: "/repos/a/b" })],
+  });
+  assert.deepEqual(kinds(judgeDownload(unmatched, ALLOWED)), ["capture-server-disagreement"]);
+  const blind = download({ requests: [] });
+  assert.deepEqual(kinds(judgeDownload(blind, ALLOWED)), ["capture-server-disagreement"]);
+});
+
+test("download judge: a request from any context other than the service worker is an unexpected-context violation", () => {
+  for (const context of ["page", "extension_page", "other"]) {
+    const ph = download({ requests: [...download().requests, req({ t: 102_000, context })] });
+    const got = judgeDownload(ph, ALLOWED).filter((x) => x.kind === "unexpected-context");
+    assert.equal(got.length, 1, context);
+    assert.equal(got[0].context, context);
+  }
+  // the offscreen / analyzer contexts are named `analyzer-request`, not double counted
+  const off = download({ requests: [...download().requests, req({ t: 102_000, context: "offscreen" })] });
+  assert.equal(judgeDownload(off, ALLOWED).filter((x) => x.kind === "unexpected-context").length, 0);
+  // a request that never leaves the browser is not a network request
+  const local = download({
+    requests: [
+      ...download().requests,
+      req({ t: 102_000, context: "offscreen", local: true, scheme: "chrome-extension:" }),
+    ],
+  });
+  assert.deepEqual(judgeDownload(local, ALLOWED), []);
+  // a violation never changes the outcome, it blocks the done-check
+  const r = dlReport({ requests: [...download().requests, req({ t: 102_000, context: "page" })] });
+  assert.equal(
+    r.violations.some((x) => x.kind === "unexpected-context" && x.phase === "download"),
+    true,
+  );
+  assert.equal(reportPasses(r), false);
+});
+
+test("download: an offscreen / analyzer request in the window is a violation even to an allowed host, and needs its attach record", () => {
+  const offDl = req({ t: 101_500, context: "offscreen", targetId: "T-off-dl" });
+  const r = dlReport({ requests: [...download().requests, offDl] });
+  assert.equal(r.outcome, "complete", r.incompleteReasons.join("|"));
+  assert.ok(r.violations.some((x) => x.kind === "analyzer-request" && x.phase === "download"));
+  assert.equal(reportPasses(r), false);
+  const early = dlReport({ requests: [...download().requests, { ...offDl, t: 100_501 }] });
+  assert.ok(/stamped before its target was attached/.test(early.incompleteReasons.join("|")));
+  const ghost = dlReport({ requests: [...download().requests, { ...offDl, targetId: "T-ghost" }] });
+  assert.ok(/has no attach record for its target/.test(ghost.incompleteReasons.join("|")));
+});
+
+test("download: the job must have started and completed (a partial, failed, cancelled or missing job is not in phase)", () => {
+  for (const d of [
+    { started: false, terminal: null, offscreenBefore: 0 },
+    { started: true, terminal: null, offscreenBefore: 0 },
+    { started: true, terminal: "failed", offscreenBefore: 0 },
+    { started: true, terminal: "cancelled", offscreenBefore: 0 },
+    { started: true, terminal: "partial", offscreenBefore: 0 },
+  ]) {
+    const r = dlReport({ download: d });
+    assert.equal(r.outcome, "incomplete", JSON.stringify(d));
+    assert.ok(/index job/.test(dlReasons(r)), dlReasons(r));
+    assert.equal(reportPasses(r), false);
+  }
+  assert.equal(dlReport({ download: null }).outcome, "incomplete");
+});
+
+test("download: the offscreen document must be absent before the phase (a warm start is not a cold download)", () => {
+  for (const offscreenBefore of [1, 2, null, undefined, "0"]) {
+    const r = dlReport({ download: { started: true, terminal: "complete", offscreenBefore } });
+    assert.equal(r.outcome, "incomplete", String(offscreenBefore));
+    assert.ok(/not absent before/.test(dlReasons(r)), dlReasons(r));
+  }
+});
+
+test("download: without a captured tarball GET from the service worker to codeload the capture is vacuous", () => {
+  const tar = download().requests[0];
+  const apiOnly = { ...tar, host: "api.github.com", url: "https://api.github.com/repos/x/y" };
+  for (const requests of [
+    [],
+    [apiOnly],
+    [{ ...tar, context: "page" }],
+    [{ ...tar, method: "POST" }],
+    [{ ...tar, url: "https://codeload.github.com/o/r/legacy.tar.gz/main" }],
+    [{ ...tar, local: true }],
+  ]) {
+    const r = dlReport({ requests, serverRequests: [] });
+    assert.equal(r.outcome, "incomplete", JSON.stringify(requests));
+    assert.ok(/no tarball GET from the service worker/.test(dlReasons(r)), dlReasons(r));
+  }
+});
+
+test("download: without a tarball request in the loopback server log the phase is not in phase", () => {
+  const tarSrv = download().serverRequests[0];
+  for (const serverRequests of [
+    [],
+    [{ ...tarSrv, host: "api.github.com" }],
+    [{ ...tarSrv, method: "OPTIONS" }],
+    [{ ...tarSrv, path: "/o/r/legacy.tar.gz/main" }],
+  ]) {
+    const r = dlReport({ serverRequests });
+    assert.equal(r.outcome, "incomplete", JSON.stringify(serverRequests));
+    assert.ok(/server log holds no tarball request/.test(dlReasons(r)), dlReasons(r));
+  }
+});
+
+test("download: Network must have been enabled on the offscreen document and on any observed analyzer worker", () => {
+  const noOff = dlReport({}, { ...SETUP, enabledContexts: ["page", "service_worker"] });
+  assert.ok(/never enabled on the offscreen/.test(dlReasons(noOff)), dlReasons(noOff));
+  const noWorker = dlReport({}, { ...SETUP, observedContexts: [...SETUP.observedContexts, "analyzer_worker"] });
+  assert.ok(/analyzer_worker context was observed but Network was never enabled/.test(dlReasons(noWorker)));
+});
+
+test("download: a paused-before-resume offscreen attach record INSIDE the window is required (none, early, late or after the window is incomplete)", () => {
+  assert.equal(report({ setup: dlAttach(attachRecDl()) }).outcome, "complete");
+  const missing = report({ setup: dlAttach() });
+  assert.ok(/no attach record for the offscreen context created in this phase/.test(dlReasons(missing)));
+  for (const at of [99_000, 109_001]) {
+    const r = report({
+      setup: dlAttach(attachRecDl({ attachedAt: at, networkEnabledAt: at, resumedAt: at })),
+    });
+    assert.ok(/created in this phase/.test(dlReasons(r)), String(at));
+    assert.equal(reportPasses(r), false);
+  }
+  const lateAttach = report({
+    setup: dlAttach(attachRecDl({ attachMode: "sweep-after-the-fact", resumedAt: null })),
+  });
+  assert.equal(lateAttach.outcome, "incomplete");
+  assert.ok(/offscreen context only after it could already have made requests/.test(dlReasons(lateAttach)));
+  const malformed = report({ setup: dlAttach(attachRecDl({ attachMode: "whenever" })) });
+  assert.ok(/malformed/.test(malformed.incompleteReasons.join("|")));
+  const unordered = report({ setup: dlAttach(attachRecDl({ networkEnabledAt: 100_503, resumedAt: 100_502 })) });
+  assert.ok(/out of order/.test(unordered.incompleteReasons.join("|")));
+});
+
+test("download: an analyzer worker attached late inside the window is incomplete; a paused one passes; one outside the window is not judged here", () => {
+  const worker = (over) => attachRec({ targetId: "T-w", context: "analyzer_worker", type: "worker", ...over });
+  const setup = (rec) => ({
+    ...SETUP,
+    enabledContexts: [...SETUP.enabledContexts, "analyzer_worker"],
+    observedContexts: [...SETUP.observedContexts, "analyzer_worker"],
+    attach: [
+      attachRec(),
+      attachRecDl(),
+      worker({ attachedAt: 79_000, networkEnabledAt: 79_000, resumedAt: 79_000 }),
+      rec,
+    ],
+  });
+  const ok = report({
+    setup: setup(worker({ targetId: "T-w2", attachedAt: 100_600, networkEnabledAt: 100_601, resumedAt: 100_602 })),
+  });
+  assert.equal(ok.outcome, "complete", ok.incompleteReasons.join("|"));
+  const late = report({
+    setup: setup(
+      worker({
+        targetId: "T-w2",
+        attachMode: "sweep-after-the-fact",
+        resumedAt: null,
+        attachedAt: 100_600,
+        networkEnabledAt: 100_601,
+      }),
+    ),
+  });
+  assert.ok(
+    /analyzer_worker context only after it could already have made requests/.test(dlReasons(late)),
+    dlReasons(late),
+  );
+});
+
+test("download: the analysis phase's offscreen record is not satisfied by the download phase's record", () => {
+  const r = report({ setup: { ...SETUP, attach: [attachRecDl()] } });
+  assert.equal(r.outcome, "incomplete");
+  assert.ok(
+    /^analysis: no attach record for the offscreen context/m.test(
+      r.incompleteReasons.filter((x) => x.startsWith("analysis")).join("\n"),
+    ),
+  );
+});
+
+test("download: with no attach record list the phase is incomplete (no default)", () => {
+  for (const attach of [null, undefined, "x", {}]) {
+    const r = report({ setup: { ...SETUP, attach } });
+    assert.equal(r.outcome, "incomplete", String(attach));
+    assert.ok(/download: attach records are missing or malformed/.test(r.incompleteReasons.join("|")));
+  }
+});
+
+test("download: a request stamped outside the window, and one in a gap, is not in phase", () => {
+  for (const t of [99_999, 109_001]) {
+    const requests = [...download().requests, req({ t })];
+    const r = dlReport({ requests });
+    assert.ok(/stamped outside its phase window/.test(dlReasons(r)), String(t));
+  }
+});
+
+test("download: a forged download phase is caught by the digest; deleting or emptying it does not pass", () => {
+  const r = dlReport();
+  const noReq = structuredClone(r);
+  noReq.evidence.phases[3].requests = [];
+  assert.equal(reportPasses(noReq), false);
+  assert.ok(reportProblems(noReq).some((x) => /digest/.test(x)));
+  const dropped = structuredClone(r);
+  dropped.evidence.phases = dropped.evidence.phases.slice(0, 3);
+  assert.equal(reportPasses(dropped), false);
+  const bad = dlReport({
+    requests: [...download().requests, req({ t: 102_000, host: "evil.test", url: "https://evil.test/x" })],
+  });
+  const hidden = structuredClone(bad);
+  hidden.evidence.phases[3].requests = hidden.evidence.phases[3].requests.slice(0, 1);
+  hidden.violations = [];
+  assert.equal(reportPasses(hidden), false);
+  hidden.digest = bad.digest;
+  assert.ok(reportProblems(hidden).some((x) => /stored violations|digest/.test(x)));
+});
+
+test("download: the driver stamps the phase from one clock boundary, serves the tarball from the loopback server and sends only the production index messages", () => {
+  const src = fs.readFileSync(new URL("./netCaptureRun.mjs", import.meta.url), "utf8");
+  assert.match(src, /const \{ endedAt: analysisEnd, startedAt: downloadStart \} = await clock\.boundary\(\)/);
+  assert.match(src, /name: "download",[\s\S]*?download: \{[\s\S]*?offscreenBefore: offscreenBeforeDownload/);
+  assert.match(src, /host === "codeload\.github\.com" && req\.method === "GET"/);
+  assert.match(src, /kind: "index", href: page\.url, observed: KY\.sha/);
+  assert.match(src, /kind: "indexStatus", jobId/);
+  assert.match(src, /serverLog\.slice\(sDownload\)/);
+  assert.match(src, /serverLog\.slice\(sAnalysis, sDownload\)/);
+  // the allowlist is still read from the sources, never listed in the driver
+  assert.doesNotMatch(src, /ALLOWED_HOSTS\s*=/);
 });
