@@ -14,9 +14,15 @@ import {
   manyFilesTarball,
   offsetSchedule,
   parseOffsets,
+  phaseFields,
   reportProblems,
+  schedulerProbeProblems,
+  splitOf,
+  splitProblems,
   summarizeOffsets,
+  summarizeSchedulerProbe,
   unmeasurableOffsets,
+  withFinalSlot,
 } from "./cancelLoad.mjs";
 
 const SHA = "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00";
@@ -121,7 +127,8 @@ test("latenciesOf: the three differences from the stamps, rounded to 0.01, null 
 
 const good = {
   phase: "download",
-  phaseAtFire: "downloading",
+  phaseAtDue: "downloading",
+  phaseSource: "worker-at-fire",
   cancelDelivered: true,
   dueToAckMs: 40,
   endedPhase: "cancelled",
@@ -138,6 +145,7 @@ test("judgeRun: measured needs a delivered cancel to a running job and a non-neg
     endedCancelled: true,
     slotFree: true,
     offscreenNeverCreated: true,
+    phaseDisagrees: false,
   });
   assert.equal(judgeRun({ ...good, cancelDelivered: false }).measured, false);
   assert.equal(judgeRun({ ...good, finishedBeforeCancel: true }).measured, false);
@@ -163,14 +171,14 @@ test("summarizeOffsets: max and P95 per (phase, offset) over measured runs only,
     dueToAckMs,
     fireLateMs: 1,
     cancelCallMs: dueToAckMs - 1,
-    phaseAtFire: phase === "download" ? "downloading" : "extracting",
+    phaseAtDue: phase === "download" ? "downloading" : "extracting",
     ...extra,
   });
   const out = summarizeOffsets([
     run("download", 100, 30),
     run("download", 100, 300),
     run("download", 100, 9999, { finishedBeforeCancel: true }),
-    run("extract", 500, 80, { phaseAtFire: "downloading" }),
+    run("extract", 500, 80, { phaseAtDue: "downloading" }),
     run("download", 250, 250),
     run("download", 250, 250.01),
   ]);
@@ -206,7 +214,8 @@ const mk = (phase, afterMs, over = {}) => ({
   rep: 0,
   fireLateMs: 2,
   cancelCallMs: 20,
-  phaseAtFire: phase === "download" ? "downloading" : "extracting",
+  phaseAtDue: phase === "download" ? "downloading" : "extracting",
+  phaseSource: "worker-at-fire",
   ...over,
 });
 const meta = { build: { label: "x" }, params: { reps: 1 }, env: {}, startedAt: "t0", finishedAt: "t1" };
@@ -297,27 +306,27 @@ test("reportProblems: names each broken part of the schema and accepts a well-fo
 
 // ---- the phase gate (CIB-26 review): only in-phase, cancelled runs count -------------------------------------------------------------------
 test("judgeRun: a run is in phase only when it fired in the intended phase of its own driver phase", () => {
-  const ex = { ...good, phase: "extract", phaseAtFire: "extracting" };
+  const ex = { ...good, phase: "extract", phaseAtDue: "extracting" };
   assert.deepEqual(
     [judgeRun(good).inPhase, judgeRun(good).measured, judgeRun(good).outOfPhaseReason],
     [true, true, null],
   );
   assert.deepEqual([judgeRun(ex).inPhase, judgeRun(ex).measured], [true, true]);
-  const wrong = judgeRun({ ...good, phaseAtFire: "extracting" });
+  const wrong = judgeRun({ ...good, phaseAtDue: "extracting" });
   assert.deepEqual(
     [wrong.inPhase, wrong.measured],
     [false, false],
     "an extract-phase fire does not count for a download offset",
   );
   assert.match(wrong.outOfPhaseReason, /extracting.*downloading/);
-  const early = judgeRun({ ...ex, phaseAtFire: "downloading" });
+  const early = judgeRun({ ...ex, phaseAtDue: "downloading" });
   assert.deepEqual(
     [early.inPhase, early.measured],
     [false, false],
     "an extract offset that fired while still downloading",
   );
   for (const nul of [null, undefined]) {
-    const j = judgeRun({ ...good, phaseAtFire: nul });
+    const j = judgeRun({ ...good, phaseAtDue: nul });
     assert.deepEqual([j.inPhase, j.measured], [false, false], "a null phase at fire is out of phase");
     assert.match(j.outOfPhaseReason, /unknown/);
   }
@@ -330,15 +339,15 @@ test("summarizeOffsets: out_of_phase counts every run outside the intended phase
   const r = (afterMs, dueToAckMs, extra = {}) => ({
     ...good,
     phase: "extract",
-    phaseAtFire: "extracting",
+    phaseAtDue: "extracting",
     afterMs,
     dueToAckMs,
     ...extra,
   });
   const [o] = summarizeOffsets([
     r(500, 40),
-    r(500, 900, { phaseAtFire: "downloading" }),
-    r(500, 800, { phaseAtFire: null }),
+    r(500, 900, { phaseAtDue: "downloading" }),
+    r(500, 800, { phaseAtDue: null }),
     r(500, 700, { endedPhase: "failed" }),
   ]);
   assert.deepEqual([o.scheduled, o.measured, o.out_of_phase], [4, 1, 2]);
@@ -362,7 +371,7 @@ const full = () => [
   mk("extract", 500),
   mk("extract", 500, { rep: 1 }),
 ];
-const wrongPhase = (runs, i, phaseAtFire) => runs.map((r, j) => (j === i ? { ...r, phaseAtFire } : r));
+const wrongPhase = (runs, i, phaseAtDue) => runs.map((r, j) => (j === i ? { ...r, phaseAtDue } : r));
 
 test("buildReport: complete needs the planned number of in-phase measured runs at EVERY offset", () => {
   assert.equal(buildReport({ ...planned2, runs: full(), planned: 4 }).outcome, "complete");
@@ -407,7 +416,7 @@ test("buildReport: complete needs the planned number of in-phase measured runs a
 });
 
 test("buildReport: all runs out of phase is incomplete, and every run is kept with its reason", () => {
-  const bad = full().map((r) => ({ ...r, phaseAtFire: r.phase === "download" ? "extracting" : null }));
+  const bad = full().map((r) => ({ ...r, phaseAtDue: r.phase === "download" ? "extracting" : null }));
   const r = buildReport({ ...planned2, runs: bad, planned: 4 });
   assert.equal(r.outcome, "incomplete");
   assert.deepEqual(
@@ -459,13 +468,13 @@ test("judgeRun: a document created in a run that reached indexing is out of phas
   const late = judgeRun({
     ...good,
     phase: "extract",
-    phaseAtFire: "indexing",
+    phaseAtDue: "indexing",
     offscreenCreateCalls: 1,
     offscreenContexts: 1,
   });
   assert.equal(late.inPhase, false);
   assert.equal(late.offscreenNeverCreated, null, "not applicable out of phase");
-  const inPhaseCreate = judgeRun({ ...good, phase: "extract", phaseAtFire: "extracting", offscreenCreateCalls: 1 });
+  const inPhaseCreate = judgeRun({ ...good, phase: "extract", phaseAtDue: "extracting", offscreenCreateCalls: 1 });
   assert.equal(inPhaseCreate.offscreenNeverCreated, false, "created in phase is a violation");
 });
 
@@ -475,7 +484,7 @@ test("judgeRun: a stale context from an earlier run is not a creation (creates d
 
 test("buildReport: seeded out-of-phase create keeps the invariant, counts out_of_phase; in-phase create fails it", () => {
   const outOfPhase = mk("extract", 500, {
-    phaseAtFire: "indexing",
+    phaseAtDue: "indexing",
     offscreenCreateCalls: 1,
     offscreenContexts: 1,
   });
@@ -496,8 +505,8 @@ test("buildReport: a planned offset with 0 measured stays in the report, makes t
     mk("download", 100, { rep: 1 }),
     mk("extract", 500),
     mk("extract", 500, { rep: 1 }),
-    mk("extract", 4000, { phaseAtFire: "indexing" }),
-    mk("extract", 4000, { phaseAtFire: "indexing", rep: 1 }),
+    mk("extract", 4000, { phaseAtDue: "indexing" }),
+    mk("extract", 4000, { phaseAtDue: "indexing", rep: 1 }),
   ];
   const r = buildReport({ ...meta, params, runs, planned: 6 });
   assert.equal(r.outcome, "incomplete");
@@ -520,9 +529,9 @@ test("exitCodeFor: only a complete report exits 0; every incomplete cause exits 
   const done = at((r) => r);
   assert.equal(done.outcome, "complete");
   assert.equal(exitCodeFor(done), 0);
-  const partialOutOfPhase = at((r) => r.map((x, i) => (i === 3 ? { ...x, phaseAtFire: "indexing" } : x)));
+  const partialOutOfPhase = at((r) => r.map((x, i) => (i === 3 ? { ...x, phaseAtDue: "indexing" } : x)));
   const notCancelled = at((r) => r.map((x, i) => (i === 0 ? { ...x, endedPhase: "failed" } : x)));
-  const allOutOfPhase = at((r) => r.map((x, i) => (i >= 2 ? { ...x, phaseAtFire: "indexing" } : x)));
+  const allOutOfPhase = at((r) => r.map((x, i) => (i >= 2 ? { ...x, phaseAtDue: "indexing" } : x)));
   const offsetWithoutRuns = buildReport({ ...meta, params, runs: runs().slice(0, 2), planned: 4 });
   for (const r of [partialOutOfPhase, notCancelled, allOutOfPhase, offsetWithoutRuns]) {
     assert.equal(r.outcome, "incomplete");
@@ -539,4 +548,358 @@ test("unmeasurableOffsets: only offsets with scheduled runs, none measured and a
     { phase: "extract", afterMs: 4, scheduled: 0, measured: 0, out_of_phase: 0 },
   ];
   assert.deepEqual(unmeasurableOffsets(offs), [{ phase: "extract", afterMs: 1, scheduled: 3 }]);
+});
+
+// ---- the worker's own phase marks (CIB-26): judged at the due time, fire phase / poll / round trip are data ----------------------------
+test("phaseFields: the marks give the phase at due and at fire; poll and round trip are kept apart; disagreement is fire vs poll only", () => {
+  assert.deepEqual(
+    phaseFields({
+      polled: "downloading",
+      atDue: "downloading",
+      atFire: "extracting",
+      roundtrip: "indexing",
+      source: "worker-at-fire",
+    }),
+    {
+      phaseAtDue: "downloading",
+      phaseAtFire: "extracting",
+      phaseAtFirePolled: "downloading",
+      phaseRoundtrip: "indexing",
+      phaseSource: "worker-at-fire",
+      phaseDisagrees: true,
+    },
+  );
+  const noPoll = phaseFields({ polled: null, atDue: "extracting", atFire: "extracting", source: "worker-at-fire" });
+  assert.deepEqual(
+    [noPoll.phaseAtDue, noPoll.phaseDisagrees],
+    ["extracting", false],
+    "an unseen poll is not a disagreement",
+  );
+  const noMarks = phaseFields({ polled: "extracting", atDue: null, atFire: null, source: "worker-at-fire" });
+  assert.deepEqual(
+    [noMarks.phaseAtDue, noMarks.phaseAtFire, noMarks.phaseSource, noMarks.phaseDisagrees],
+    [null, null, "worker-at-fire", false],
+    "without a mark the poll never becomes the phase",
+  );
+  assert.equal(phaseFields({ polled: 5, atDue: 7, atFire: undefined }).phaseAtDue, null);
+});
+
+test("blocked worker: due in extracting, fired after the job moved on to indexing -> in phase at due, measured, fire phase kept as data", () => {
+  const run = mk("extract", 500, {
+    ...phaseFields({
+      polled: "extracting",
+      atDue: "extracting",
+      atFire: "indexing",
+      roundtrip: "indexing",
+      source: "worker-at-fire",
+    }),
+  });
+  const j = judgeRun(run);
+  assert.deepEqual([j.inPhase, j.measured, j.phaseDisagrees, j.outOfPhaseReason], [true, true, true, null]);
+  assert.equal(run.phaseAtFire, "indexing");
+  const r = buildReport({ ...meta, runs: [mk("download", 100), run], planned: 2 });
+  assert.equal(r.outcome, "complete");
+  assert.equal(r.phaseDisagreementRuns, 1);
+});
+
+test("judgeRun judges the phase at DUE: the phase at fire, the poll and the round trip can neither rescue nor sink a run", () => {
+  // Mutation guards: judging at firedAt (phaseAtFire) or from the poll or the round trip would flip both of these.
+  const rescued = judgeRun(
+    mk("extract", 500, {
+      phaseAtDue: "indexing",
+      phaseAtFire: "extracting",
+      phaseAtFirePolled: "extracting",
+      phaseRoundtrip: "extracting",
+    }),
+  );
+  assert.deepEqual([rescued.inPhase, rescued.measured], [false, false]);
+  assert.match(rescued.outOfPhaseReason, /due while indexing \(wanted extracting\)/);
+  const sunk = judgeRun(
+    mk("extract", 500, {
+      phaseAtDue: "extracting",
+      phaseAtFire: "indexing",
+      phaseAtFirePolled: "downloading",
+      phaseRoundtrip: "indexing",
+    }),
+  );
+  assert.deepEqual([sunk.inPhase, sunk.measured], [true, true]);
+  const pollOnly = judgeRun(
+    mk("extract", 500, {
+      phaseAtDue: null,
+      phaseAtFire: "extracting",
+      phaseAtFirePolled: "extracting",
+      phaseRoundtrip: "extracting",
+    }),
+  );
+  assert.deepEqual([pollOnly.inPhase, pollOnly.measured], [false, false]);
+  assert.match(pollOnly.outOfPhaseReason, /phase at due unknown/);
+  const none = judgeRun(mk("extract", 500, { ...phaseFields({ polled: "extracting", atDue: null, atFire: null }) }));
+  assert.deepEqual([none.inPhase, none.measured], [false, false]);
+});
+
+test("a build that starves the worker (fires late, after the phase moved on) is still measured, not exit 3 by construction", () => {
+  const late = (phase, afterMs) => mk(phase, afterMs, { phaseAtFire: "indexing", fireLateMs: 4000, dueToAckMs: 4300 });
+  const r = buildReport({ ...meta, runs: [late("download", 100), late("extract", 500)], planned: 2 });
+  assert.equal(r.outcome, "complete");
+  assert.equal(exitCodeFor(r), 0);
+  assert.equal(r.offsets[0].overBudget, 1, "the late ack shows as over budget instead of out of phase");
+});
+
+test("withFinalSlot: the last run's null slotFree is resolved from the probe; a failed probe is false, never null; earlier runs untouched", () => {
+  const runs = [mk("download", 100, { slotFree: true }), mk("extract", 500, { slotFree: null })];
+  const ok = withFinalSlot(runs, "started");
+  assert.deepEqual(
+    ok.map((r) => r.slotFree),
+    [true, true],
+  );
+  assert.equal(runs[1].slotFree, null, "the input is not mutated");
+  for (const reply of ["busy", null, undefined, "x"])
+    assert.equal(withFinalSlot(runs, reply).at(-1).slotFree, false, `reply ${reply}`);
+  assert.deepEqual(withFinalSlot([], "started"), []);
+  const r = buildReport({ ...meta, runs: ok, planned: 2 });
+  assert.equal(r.invariants.allSlotsFree, true);
+  const unresolved = buildReport({ ...meta, runs, planned: 2 });
+  assert.equal(unresolved.invariants.allSlotsFree, false, "this is the failure the final probe prevents");
+  assert.ok(reportProblems(unresolved).some((p) => /slotFree unresolved/.test(p)));
+  assert.deepEqual(reportProblems(r), []);
+});
+
+test("budget and exit code are unchanged by the phase stamp", () => {
+  assert.equal(BUDGET_MS, 250);
+  const r = buildReport({ ...meta, runs: [mk("download", 100)], planned: 1 });
+  assert.equal(exitCodeFor(r), 0);
+  assert.equal(exitCodeFor({ ...r, outcome: "incomplete" }), 3);
+});
+
+test("phaseSource gate: a phase that was not read at fire (roundtrip, none, missing) can never be in phase, even when it matches the target", () => {
+  for (const phaseSource of ["roundtrip", "none", undefined, "worker-fire-stamp", "page-poll"]) {
+    const j = judgeRun(mk("extract", 500, { phaseAtDue: "extracting", phaseSource }));
+    assert.deepEqual([j.inPhase, j.measured], [false, false], `source ${phaseSource}`);
+    assert.match(j.outOfPhaseReason, /not read at fire/);
+  }
+  const ok = judgeRun(mk("extract", 500, { phaseAtDue: "extracting", phaseSource: "worker-at-fire" }));
+  assert.deepEqual([ok.inPhase, ok.measured], [true, true]);
+  const r = buildReport({
+    ...meta,
+    runs: [mk("download", 100), mk("extract", 500, { phaseSource: "roundtrip" })],
+    planned: 2,
+  });
+  assert.equal(r.outcome, "incomplete");
+  assert.equal(exitCodeFor(r), EXIT_INCOMPLETE);
+});
+
+test("phaseFields: any source other than worker-at-fire is recorded as none, never passed through", () => {
+  for (const source of ["page-poll", "roundtrip", "worker-fire-stamp", "", undefined, null])
+    assert.equal(
+      phaseFields({ polled: null, atDue: "extracting", atFire: "extracting", source }).phaseSource,
+      "none",
+      String(source),
+    );
+  assert.equal(
+    phaseFields({ polled: null, atDue: "extracting", atFire: "extracting", source: "worker-at-fire" }).phaseSource,
+    "worker-at-fire",
+  );
+});
+
+// ---- the inbound / unwind / outbound split and the scheduler probe (CIB-26, data only) -----------------------------------------------------
+test("splitOf: inbound = first abort - fire, unwind = second - first, outbound = ack - second; rounded to 0.01", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1120.456, 1200], ackAt: 1210.5 });
+  assert.deepEqual(s, {
+    inboundMs: 120.46,
+    unwindMs: 79.54,
+    outboundMs: 10.5,
+    reasons: { inboundMs: null, unwindMs: null, outboundMs: null },
+    abortCount: 2,
+    outboundFrom: "abort2",
+  });
+});
+
+test("splitOf: a missing stamp gives null with a reason, never a guess", () => {
+  const noAbort = splitOf({ firedAt: 1000, abortAts: [], ackAt: 1100 });
+  assert.deepEqual([noAbort.inboundMs, noAbort.unwindMs, noAbort.outboundMs], [null, null, null]);
+  assert.equal(noAbort.reasons.inboundMs, "no abort stamped after the fire");
+  assert.equal(noAbort.outboundFrom, null);
+  assert.equal(
+    splitOf({ firedAt: 1000, abortAts: null, ackAt: 1100 }).reasons.inboundMs,
+    "no abort stamped after the fire",
+  );
+  const noFire = splitOf({ firedAt: undefined, abortAts: [1100, 1150], ackAt: 1200 });
+  assert.equal(noFire.inboundMs, null);
+  assert.equal(noFire.reasons.inboundMs, "no fire stamp");
+  assert.equal(noFire.unwindMs, 50);
+  const noAck = splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: null });
+  assert.equal(noAck.outboundMs, null);
+  assert.equal(noAck.reasons.outboundMs, "no ack stamp");
+  assert.equal(noAck.inboundMs, 100);
+});
+
+test("splitOf: a single abort gives inbound and outbound-from-abort1 but no unwind", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1100], ackAt: 1130 });
+  assert.deepEqual([s.inboundMs, s.unwindMs, s.outboundMs, s.outboundFrom], [100, null, 30, "abort1"]);
+  assert.equal(s.reasons.unwindMs, "no second abort stamped");
+});
+
+test("splitOf: only the first two aborts are used (a third is unrelated noise); an outbound before the second abort is negative data", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [1100, 1150, 9999], ackAt: 1140 });
+  assert.deepEqual([s.inboundMs, s.unwindMs, s.outboundMs, s.abortCount], [100, 50, -10, 3]);
+});
+
+test("splitOf: an abort stamped before the fire (a gating fault) is refused, not turned into a negative inbound", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [990, 1100], ackAt: 1200 });
+  assert.equal(s.inboundMs, null);
+  assert.equal(s.reasons.inboundMs, "first abort stamped before the fire");
+  assert.deepEqual(splitProblems(s), []);
+  const t = splitOf({ firedAt: 1000, abortAts: [1100, 1050], ackAt: 1200 });
+  assert.equal(t.unwindMs, null);
+  assert.equal(t.reasons.unwindMs, "second abort stamped before the first");
+});
+
+test("splitOf ignores non-finite stamps", () => {
+  const s = splitOf({ firedAt: 1000, abortAts: [Number.NaN, 1100], ackAt: 1130 });
+  assert.deepEqual([s.inboundMs, s.abortCount], [100, 1]);
+});
+
+test("splitProblems: accepts a well-formed or absent split, names every malformed part", () => {
+  const ok = splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: 1200 });
+  assert.deepEqual(splitProblems(ok), []);
+  assert.deepEqual(splitProblems(undefined), []);
+  assert.deepEqual(splitProblems(splitOf({ firedAt: 1000, abortAts: [], ackAt: 1200 })), []);
+  assert.deepEqual(splitProblems(null), ["split must be an object"]);
+  assert.deepEqual(splitProblems([]), ["split must be an object"]);
+  assert.ok(splitProblems({ ...ok, inboundMs: "5" }).includes("split.inboundMs must be a finite number or null"));
+  assert.ok(splitProblems({ ...ok, unwindMs: Number.NaN }).includes("split.unwindMs must be a finite number or null"));
+  assert.ok(splitProblems({ ...ok, inboundMs: -1 }).includes("split.inboundMs must not be negative"));
+  assert.ok(splitProblems({ ...ok, unwindMs: -1 }).includes("split.unwindMs must not be negative"));
+  assert.deepEqual(splitProblems({ ...ok, outboundMs: -4 }), [], "a negative outbound is data");
+  assert.ok(splitProblems({ ...ok, inboundMs: null }).includes("split.inboundMs is null without a reason"));
+  assert.ok(
+    splitProblems({ ...ok, inboundMs: null, reasons: { ...ok.reasons, inboundMs: "" } }).includes(
+      "split.inboundMs is null without a reason",
+    ),
+  );
+  assert.ok(
+    splitProblems({ ...ok, reasons: { ...ok.reasons, unwindMs: "x" } }).includes(
+      "split.unwindMs has a value and a reason",
+    ),
+  );
+  assert.ok(splitProblems({ ...ok, reasons: null }).includes("split.reasons must be an object"));
+  assert.ok(splitProblems({ ...ok, abortCount: -1 }).includes("split.abortCount must be a non-negative integer"));
+  assert.ok(splitProblems({ ...ok, abortCount: 1.5 }).includes("split.abortCount must be a non-negative integer"));
+  assert.ok(
+    splitProblems({ ...ok, outboundFrom: "abort3" }).includes("split.outboundFrom must be null, abort1 or abort2"),
+  );
+});
+
+test("schedulerProbeProblems and summarizeSchedulerProbe: counts per typeof, malformed or missing probes are not counted", () => {
+  const f = { scheduler: "object", postTask: "function", yield: "function" };
+  const u = { scheduler: "undefined", postTask: "undefined", yield: "undefined" };
+  assert.deepEqual(schedulerProbeProblems(f), []);
+  assert.deepEqual(schedulerProbeProblems(null), []);
+  assert.deepEqual(schedulerProbeProblems(undefined), []);
+  assert.deepEqual(schedulerProbeProblems("x"), ["schedulerProbe must be an object or null"]);
+  assert.deepEqual(schedulerProbeProblems({ ...f, yield: "maybe" }), ["schedulerProbe.yield must be a typeof string"]);
+  assert.deepEqual(schedulerProbeProblems({ scheduler: "object" }), [
+    "schedulerProbe.postTask must be a typeof string",
+    "schedulerProbe.yield must be a typeof string",
+  ]);
+  const sum = summarizeSchedulerProbe([
+    { schedulerProbe: f },
+    { schedulerProbe: f },
+    { schedulerProbe: u },
+    { schedulerProbe: null },
+    {},
+    { schedulerProbe: { ...f, yield: "bad" } },
+  ]);
+  assert.deepEqual(sum, {
+    runsProbed: 3,
+    runsNotProbed: 3,
+    scheduler: { object: 2, undefined: 1 },
+    postTask: { function: 2, undefined: 1 },
+    yield: { function: 2, undefined: 1 },
+  });
+});
+
+test("split and probe are data only: a run with any split (even malformed) or probe has the same judgement, outcome, exit code and budget", () => {
+  const plain = mk("extract", 300, { dueToAckMs: 400 });
+  const withSplit = {
+    ...plain,
+    split: splitOf({ firedAt: 1000, abortAts: [1100, 1150], ackAt: 1200 }),
+    schedulerProbe: { scheduler: "object", postTask: "function", yield: "function" },
+  };
+  const broken = { ...plain, split: { inboundMs: "x" }, schedulerProbe: 5 };
+  assert.deepEqual(judgeRun(withSplit), judgeRun(plain));
+  assert.deepEqual(judgeRun(broken), judgeRun(plain));
+  const a = buildReport({ ...meta, runs: [plain], planned: 1 });
+  const b = buildReport({ ...meta, runs: [withSplit], planned: 1 });
+  const c = buildReport({ ...meta, runs: [broken], planned: 1 });
+  assert.equal(a.outcome, "complete");
+  assert.deepEqual([b.outcome, c.outcome, b.budgetMs], ["complete", "complete", 250]);
+  assert.deepEqual(b.offsets, a.offsets);
+  assert.equal(b.offsets[0].overBudget, 1, "judged on dueToAckMs, not on the split");
+  assert.equal(exitCodeFor(c), 0, "a malformed split does not change the exit code of buildReport");
+  assert.deepEqual(reportProblems(a), []);
+  assert.deepEqual(reportProblems(b), []);
+});
+
+test("reportProblems: a malformed split or probe in a run is named with the run index and no other rule changes", () => {
+  const plain = mk("download", 100);
+  const ok = buildReport({
+    ...meta,
+    runs: [{ ...plain, split: splitOf({ firedAt: 1000, abortAts: [1100], ackAt: 1130 }) }],
+    planned: 1,
+  });
+  assert.deepEqual(reportProblems(ok), []);
+  const bad = buildReport({
+    ...meta,
+    runs: [{ ...plain, split: { ...ok.runs[0].split, inboundMs: -3 }, schedulerProbe: { scheduler: "object" } }],
+    planned: 1,
+  });
+  assert.deepEqual(reportProblems(bad), [
+    "run 0 split.inboundMs must not be negative",
+    "run 0 schedulerProbe.postTask must be a typeof string",
+    "run 0 schedulerProbe.yield must be a typeof string",
+  ]);
+  assert.equal(bad.outcome, "complete");
+  assert.ok(reportProblems({ ...ok, runs: [{ ...ok.runs[0], split: 7 }] }).includes("run 0 split must be an object"));
+  assert.equal(ok.schedulerProbe.runsNotProbed, 1);
+});
+
+test("extreme or forged split values (1e9, NaN, null, array, strings) never change judgeRun, outcome, offsets or exit code", () => {
+  const plain = mk("extract", 300, { dueToAckMs: 400 });
+  const base = buildReport({ ...meta, runs: [plain], planned: 1 });
+  for (const split of [
+    { inboundMs: 1e9, unwindMs: 1e9, outboundMs: 1e9 },
+    { inboundMs: Number.NaN, unwindMs: Number.NaN, outboundMs: Number.NaN },
+    { inboundMs: null, unwindMs: null, outboundMs: null },
+    { inboundMs: -1e9, unwindMs: -1, outboundMs: -1e9 },
+    [1e9],
+    "x",
+    null,
+    1e9,
+  ]) {
+    const forged = { ...plain, split, stampErrors: 1e9, schedulerProbe: [1e9] };
+    assert.deepEqual(judgeRun(forged), judgeRun(plain));
+    const r = buildReport({ ...meta, runs: [forged], planned: 1 });
+    assert.equal(r.outcome, base.outcome);
+    assert.deepEqual(r.offsets, base.offsets);
+    assert.deepEqual(r.invariants, base.invariants);
+    assert.equal(exitCodeFor(r), exitCodeFor(base));
+  }
+  const incomplete = buildReport({
+    ...meta,
+    runs: [mk("extract", 300, { cancelDelivered: false, split: { inboundMs: 0 } })],
+    planned: 1,
+  });
+  assert.equal(exitCodeFor(incomplete), EXIT_INCOMPLETE);
+});
+
+test("reportProblems: stampErrors must be a non-negative integer or null, and is data only", () => {
+  const plain = mk("download", 100);
+  const mkR = (v) => buildReport({ ...meta, runs: [{ ...plain, stampErrors: v }], planned: 1 });
+  assert.deepEqual(reportProblems(mkR(0)), []);
+  assert.deepEqual(reportProblems(mkR(null)), []);
+  assert.deepEqual(reportProblems(mkR(3)), []);
+  for (const bad of [-1, 1.5, "1", Number.NaN])
+    assert.deepEqual(reportProblems(mkR(bad)), ["run 0 stampErrors must be a non-negative integer or null"]);
+  assert.equal(mkR(3).outcome, "complete");
 });

@@ -1,0 +1,14 @@
+[
+  {
+    "t": 13503,
+    "method": "GET",
+    "url": "/egress/page-control",
+    "origin": null
+  },
+  {
+    "t": 13575,
+    "method": "GET",
+    "url": "/egress/selftest",
+    "origin": null
+  }
+]
