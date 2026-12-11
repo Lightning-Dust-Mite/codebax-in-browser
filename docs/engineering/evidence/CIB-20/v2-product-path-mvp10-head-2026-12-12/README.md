@@ -32,31 +32,31 @@ Host not idle: other Chrome processes unrelated to this run (the founder's) were
 
 Per-kind figures: mean of navigations 2-11 versus mean of the last 10, summed `pre`-sample MB. Reproduced by `recompute_mvp10.py` (output `recompute_output_mvp10.txt`). The 1.1 values are copied from `../current-build-arms-idle-storage-2026-12-11.md`; they are different builds, separate sessions, not interleaved.
 
-| Arm | n | growth.json verdict as printed | tree@pre net | browser | gpu | renderer | utility | total |
-|---|---|---|---|---|---|---|---|---|
-| **mvp-1.0 head, extension active (this record)** | 1 | FAIL (10.1 MB vs 10 MB bound) | +10.1 | +11.3 | -1.1 | +4.0 | +0.4 | +14.6 |
-| mvp-1.1 older build, active | 2 | FAIL, FAIL | +18.7 / +15.6 | +12.2 / +10.9 | +8.1 / +6.2 | +4.4 / +3.8 | about 0 | +24.6 / +20.9 |
-| mvp-1.1 current build, active | 3 | PASS (+0.1), FAIL (10.4), FAIL (14.0) | +0.1 / +10.4 / +14.0 | +10.4 / +12.2 / +11.9 | -7.7 / +0.2 / +3.6 | +3.3 / +3.8 / +4.2 | about 0 | +5.9 / +16.1 / +19.7 |
+| Arm | n | growth.json verdict as printed | tree@pre net | browser | gpu | renderer | utility | total | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| **mvp-1.0 head, extension active (this record)** | 1 | FAIL | +10.1 | +11.3 | -1.1 | +4.0 | +0.4 | +14.6 | +10.1 MB exceeds the 10 MB bound |
+| mvp-1.1 older build, active | 2 | FAIL, FAIL | +18.7 / +15.6 | +12.2 / +10.9 | +8.1 / +6.2 | +4.4 / +3.8 | about 0 | +24.6 / +20.9 | both exceed the 10 MB bound |
+| mvp-1.1 current build, active | 3 | PASS, FAIL, FAIL | +0.1 / +10.4 / +14.0 | +10.4 / +12.2 / +11.9 | -7.7 / +0.2 / +3.6 | +3.3 / +3.8 / +4.2 | about 0 | +5.9 / +16.1 / +19.7 | verdicts in run order; the two FAILs exceed the 10 MB bound |
 
 Other facts for this run: `ext@post_+0s` PASS (-1.3 MB); `ext@pre` and `ext@post_+30s` NOT_VERIFIED (extension process absent at baseline in 99/100 navigations and at +30 s in 100/100); longest increasing run 5; release observed 100/100, all within 30 s, 0 late, 0 not released; offscreen lifetime median 0.47 s, max 0.6 s; 8 processes at `pre` in navigations 2-100; ledger 400 api / 100 tarball / 100 page / 1 favicon, 0 unknown.
 
 ## Reading (descriptive; attribution NOT_VERIFIED)
 
-- The printed tree@pre net of +10.1 MB sits at the 10 MB bound (reason printed: "exceeds 10 MB") and inside the range of the 1.1 active arms (+0.1 to +18.7). With n = 1 and run-to-run spread of this size in the 1.1 controls (+4.6 to +10.2 total), it is not distinguishable from them; no effect is claimed.
+- The printed tree@pre net of +10.1 MB exceeds the 10 MB bound (reason printed: "exceeds 10 MB") and inside the range of the 1.1 active arms (+0.1 to +18.7). With n = 1 and run-to-run spread of this size in the 1.1 controls (+4.6 to +10.2 total), it is not distinguishable from them; no effect is claimed.
 - The growth is mainly in the browser kind (+11.3), as in the 1.1 active arms (+10.4 to +12.2); the 1.1 idle and control arms had about +2 to +3 there. There is no 1.0 control or idle arm, so this cannot be attributed to the product.
 - Detection limits as in `docs/engineering/V2-PRODUCT-PATH-RUNNER.md`: 10 MB floor over 100 navigations, one platform, local fixture, sequential runs.
 - Not done: any 1.0 control, idle, storage arm or replicate; independent review (C6).
 
 ## Requirement status
 
-| Requirement | Status |
-|---|---|
-| 100 navigations, no monotonic growth, product path, on a 1.0 head | NOT_VERIFIED (single run printed FAIL under unratified parameters, +10.1 MB) |
-| Analyzer reclaimed within 30 s (release observed) | PASS (100/100 in this run; not a V2 verdict) |
-| Attribution of growth to the product | NOT_VERIFIED |
-| Control / idle / storage / A5-A7 arms on 1.0 | NOT_RUN |
-| Independent review (C6) | NOT_RUN |
-| Product-level V2 | NOT_VERIFIED |
+| Requirement | Status | Notes |
+|---|---|---|
+| 100 navigations, no monotonic growth, product path, on a 1.0 head | NOT_VERIFIED | single run printed FAIL under unratified parameters; +10.1 MB exceeds the 10 MB bound |
+| Analyzer reclaimed within 30 s (release observed) | PASS | 100/100 in this run; not a V2 verdict |
+| Attribution of growth to the product | NOT_VERIFIED | |
+| Control / idle / storage / A5-A7 arms on 1.0 | NOT_RUN | 1.0 runner lacks them |
+| Independent review (C6) | NOT_RUN | |
+| Product-level V2 | NOT_VERIFIED | |
 
 ## Files
 
