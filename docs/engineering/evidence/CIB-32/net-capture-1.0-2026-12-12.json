@@ -1,0 +1,454 @@
+{
+ "schema": 1,
+ "kind": "netCapture",
+ "outcome": "complete",
+ "incompleteReasons": [],
+ "violations": [],
+ "startedAt": "2026-12-11T16:22:23.188Z",
+ "finishedAt": "2026-12-11T16:23:44.402Z",
+ "build": {
+  "dir": "~/lightning-dust-mite/cbx-CIB-32-m10/apps/extension/.output/chrome-mv3",
+  "name": "Codebax in Browser",
+  "extensionTreeSha256": "8e509e523d2cc5c8792baa50b62782bc089a2be11f07aa4edfbb4e544c59d316",
+  "fileCount": 10,
+  "head": "6e284d147f6f594ef47ef8d0777a01fdcc1bf7fc"
+ },
+ "params": {
+  "job": "cib32-10-net",
+  "idleMs": 60000,
+  "fixture": "sindresorhus/ky@35418888",
+  "ports": {
+   "PORT": 9691,
+   "TLS_PORT": 9692
+  }
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "debugPort": 9691,
+  "tlsPort": 9692,
+  "extensionId": "iinocmkdpbmgfojcbaablfkjajfcikik"
+ },
+ "planned": [
+  "idle",
+  "lookup",
+  "analysis",
+  "download"
+ ],
+ "limitations": [
+  "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
+  "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
+  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path from an already-held file set; the download phase runs one production `index` job against the loopback fixture (codeload tarball fetch, verified extraction, analysis, store write) on a cold offscreen document",
+  "the download phase sends a loopback tarball of a small fixture commit, not the real GitHub CDN: it proves which hosts, headers and contexts the product uses on that path, not the throughput or the bytes of a real repository",
+  "an analyzer worker is judged only if the product spawned one during the run; the TypeScript analyzer runs in the offscreen document itself, so no worker is expected for it"
+ ],
+ "evidence": {
+  "allowedHosts": [
+   "api.github.com",
+   "codeload.github.com"
+  ],
+  "hostProblems": [],
+  "setup": {
+   "enabledContexts": [
+    "offscreen",
+    "other",
+    "page",
+    "service_worker"
+   ],
+   "observedContexts": [
+    "offscreen",
+    "other",
+    "page",
+    "service_worker"
+   ],
+   "attach": [
+    {
+     "targetId": "38C06A324F1CB1ECB91D1AE8115728E8",
+     "type": "page",
+     "url": "about:blank",
+     "attachMode": "sweep-after-the-fact",
+     "attachedAt": 1797006144185,
+     "networkEnabledAt": 1797006144206,
+     "resumedAt": null,
+     "context": "page"
+    },
+    {
+     "targetId": "965831BA076B79B09435CF782BC6535C",
+     "type": "service_worker",
+     "url": "chrome-extension://nkeimhogjdpnpccoofpliimaahmaaome/thunk.js",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1797006144361,
+     "networkEnabledAt": 1797006144478,
+     "resumedAt": 1797006144478,
+     "context": "other"
+    },
+    {
+     "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+     "type": "service_worker",
+     "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1797006144474,
+     "networkEnabledAt": 1797006144576,
+     "resumedAt": 1797006144577,
+     "context": "service_worker"
+    },
+    {
+     "targetId": "FDE2DBBF3CB8D5C3EA731F0914F05E0C",
+     "type": "page",
+     "url": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/core/Ky.ts",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1797006144803,
+     "networkEnabledAt": 1797006144839,
+     "resumedAt": 1797006144844,
+     "context": "page"
+    },
+    {
+     "targetId": "F499CA603463B7B993790FDDBB6D6994",
+     "type": "other",
+     "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1797006214111,
+     "networkEnabledAt": 1797006214221,
+     "resumedAt": 1797006214222,
+     "context": "offscreen"
+    },
+    {
+     "targetId": "F714B4A490CE885416617D316E219FBF",
+     "type": "other",
+     "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1797006218861,
+     "networkEnabledAt": 1797006218964,
+     "resumedAt": 1797006218965,
+     "context": "offscreen"
+    }
+   ],
+   "pageNavigationSeen": true
+  },
+  "phases": [
+   {
+    "name": "idle",
+    "plannedMs": 60000,
+    "startedAt": 1797006151028,
+    "endedAt": 1797006211029,
+    "lookup": null,
+    "analysis": null,
+    "download": null,
+    "idleHold": {
+     "ok": true,
+     "monotonicElapsedMs": 59999.144897000006,
+     "wallElapsedMs": 60001
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "name": "lookup",
+    "plannedMs": 3043,
+    "startedAt": 1797006211034,
+    "endedAt": 1797006214077,
+    "lookup": {
+     "replyReceived": true,
+     "status": "unindexed",
+     "reason": null,
+     "ok": true
+    },
+    "analysis": null,
+    "download": null,
+    "idleHold": null,
+    "requests": [
+     {
+      "t": 1797006211055,
+      "context": "service_worker",
+      "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repos/sindresorhus/ky",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006211063,
+      "context": "service_worker",
+      "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006211063,
+      "context": "service_worker",
+      "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006211066,
+      "context": "service_worker",
+      "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     }
+    ],
+    "serverRequests": [
+     {
+      "t": 1797006211056,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repos/sindresorhus/ky"
+     },
+     {
+      "t": 1797006211060,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1797006211062,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1797006211064,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     }
+    ]
+   },
+   {
+    "name": "analysis",
+    "plannedMs": 4736,
+    "startedAt": 1797006214084,
+    "endedAt": 1797006218820,
+    "lookup": null,
+    "analysis": {
+     "status": "complete",
+     "cached": true,
+     "storeEntries": 1,
+     "offscreenBefore": 0,
+     "offscreenDuring": 1
+    },
+    "download": null,
+    "idleHold": null,
+    "requests": [
+     {
+      "t": 1797006214222,
+      "context": "offscreen",
+      "targetId": "F499CA603463B7B993790FDDBB6D6994",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "method": "GET",
+      "type": "Document",
+      "scheme": "chrome-extension:",
+      "host": "iinocmkdpbmgfojcbaablfkjajfcikik",
+      "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "headerNames": [
+       "sec-ch-ua",
+       "sec-ch-ua-mobile",
+       "sec-ch-ua-platform"
+      ],
+      "local": true
+     },
+     {
+      "t": 1797006214232,
+      "context": "offscreen",
+      "targetId": "F499CA603463B7B993790FDDBB6D6994",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "method": "GET",
+      "type": "Script",
+      "scheme": "chrome-extension:",
+      "host": "iinocmkdpbmgfojcbaablfkjajfcikik",
+      "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/chunks/offscreen-DjWaQ5nA.js",
+      "headerNames": [
+       "origin",
+       "referer",
+       "user-agent"
+      ],
+      "local": true
+     }
+    ],
+    "serverRequests": []
+   },
+   {
+    "name": "download",
+    "plannedMs": 5037,
+    "startedAt": 1797006218826,
+    "endedAt": 1797006223863,
+    "lookup": null,
+    "analysis": null,
+    "download": {
+     "started": true,
+     "terminal": "complete",
+     "reason": null,
+     "offscreenBefore": 0
+    },
+    "idleHold": null,
+    "requests": [
+     {
+      "t": 1797006218851,
+      "context": "service_worker",
+      "targetId": "E9E1E3B9148EF1DF604856CD85689DA9",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "codeload.github.com",
+      "url": "https://codeload.github.com/sindresorhus/ky/tar.gz/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006218965,
+      "context": "offscreen",
+      "targetId": "F714B4A490CE885416617D316E219FBF",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "method": "GET",
+      "type": "Document",
+      "scheme": "chrome-extension:",
+      "host": "iinocmkdpbmgfojcbaablfkjajfcikik",
+      "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "headerNames": [
+       "sec-ch-ua",
+       "sec-ch-ua-mobile",
+       "sec-ch-ua-platform"
+      ],
+      "local": true
+     },
+     {
+      "t": 1797006218971,
+      "context": "offscreen",
+      "targetId": "F714B4A490CE885416617D316E219FBF",
+      "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/offscreen.html",
+      "method": "GET",
+      "type": "Script",
+      "scheme": "chrome-extension:",
+      "host": "iinocmkdpbmgfojcbaablfkjajfcikik",
+      "url": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/chunks/offscreen-DjWaQ5nA.js",
+      "headerNames": [
+       "origin",
+       "referer",
+       "user-agent"
+      ],
+      "local": true
+     }
+    ],
+    "serverRequests": [
+     {
+      "t": 1797006218854,
+      "host": "codeload.github.com",
+      "method": "GET",
+      "path": "/sindresorhus/ky/tar.gz/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     }
+    ]
+   }
+  ],
+  "captureErrors": []
+ },
+ "verdicts": [
+  {
+   "name": "idle",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "lookup",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "analysis",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "download",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  }
+ ],
+ "digest": "0ba6e95fefa408f139d184ae23e4ac4f6fcc771788fea9189b9d4fecccbbca1b"
+}
