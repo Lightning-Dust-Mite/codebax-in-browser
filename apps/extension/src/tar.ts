@@ -110,7 +110,7 @@ export type TarOptions = {
 
 const BLOCK = 512;
 /** Elapsed ms on the injected clock between event-loop turns while reading chunks; time-based so the overhead stays small. */
-export const EXTRACT_YIELD_MS = 25;
+export const EXTRACT_YIELD_MS = 40;
 export const MAX_SKIPPED_DETAIL = 200;
 
 class Stop extends Error {
