@@ -1,0 +1,2666 @@
+{
+ "schema": 1,
+ "kind": "cancelLoad",
+ "outcome": "incomplete",
+ "startedAt": "2026-12-10T22:25:07.029Z",
+ "finishedAt": "2026-12-10T22:29:01.184Z",
+ "budgetMs": 250,
+ "build": {
+  "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+  "fileCount": 10,
+  "background": "99a9d7911937da0a3031b9415e51edf1627605c5146b58e1cf6044b8fa065627",
+  "lazy": "13f34dcc19f2f29ed6d5fa040809d46a9563b5078ee210b27b3f6c2b5e4179d3",
+  "label": "as-built"
+ },
+ "params": {
+  "offsets": {
+   "download": [
+    100
+   ],
+   "extract": [
+    3000
+   ]
+  },
+  "reps": 15,
+  "paceMs": 6000,
+  "files": 20000,
+  "fileBytes": 1024,
+  "tarballBytes": {
+   "download": 816142,
+   "extract": 8157094
+  },
+  "extractTarballSha256": "404ccc14ae93c1ff725fe80a5e1f859b6273936d64787ca37b4141bea0d8c766",
+  "offsetReference": "ms after the service worker timer was armed (the job starts a few ms later: see armToStartMs)"
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+  "os": "Darwin 24.6.0 x64",
+  "machine": {
+   "cpus": 12,
+   "model": "Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz",
+   "memGiB": 16
+  },
+  "extensionId": "begneggcbajiaokbohfcbopilecegfjn",
+  "debugPort": 9611,
+  "offline": true
+ },
+ "planned": 30,
+ "executed": 30,
+ "offsets": [
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "scheduled": 15,
+   "measured": 15,
+   "out_of_phase": 0,
+   "dueToAckMs": {
+    "n": 15,
+    "min": 3.6,
+    "median": 17.3,
+    "p95": 27.1,
+    "max": 27.1,
+    "mean": 15.13
+   },
+   "fireLateMs": {
+    "n": 15,
+    "min": 0.6,
+    "median": 14.7,
+    "p95": 23,
+    "max": 23,
+    "mean": 12.25
+   },
+   "cancelCallMs": {
+    "n": 15,
+    "min": 1,
+    "median": 1.3,
+    "p95": 2.2,
+    "max": 2.2,
+    "mean": 1.36
+   },
+   "overBudget": 0
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "scheduled": 15,
+   "measured": 0,
+   "out_of_phase": 15,
+   "dueToAckMs": {
+    "n": 0
+   },
+   "fireLateMs": {
+    "n": 0
+   },
+   "cancelCallMs": {
+    "n": 0
+   },
+   "overBudget": 0
+  }
+ ],
+ "invariants": {
+  "allEndedCancelled": true,
+  "allSlotsFree": true,
+  "offscreenNeverCreated": true,
+  "ok": true
+ },
+ "outOfPhaseRuns": 15,
+ "phaseDisagreementRuns": 0,
+ "unmeasurableOffsets": [
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "scheduled": 15
+  }
+ ],
+ "schedulerProbe": {
+  "runsProbed": 30,
+  "runsNotProbed": 0,
+  "scheduler": {
+   "object": 30
+  },
+  "postTask": {
+   "function": 30
+  },
+  "yield": {
+   "function": 30
+  }
+ },
+ "runs": [
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 0,
+   "jobId": "70f835ac-805f-4eda-aafe-36c58f94ec1a",
+   "startReply": "started",
+   "armToStartMs": 1.5,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941509751.1,
+    "firedPerfMs": 2867,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 0,
+      "phase": "downloading",
+      "perfMs": 2793.5,
+      "epochMs": 1796941509677.6
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 1
+   },
+   "fireLateMs": 23,
+   "cancelCallMs": 2.2,
+   "dueToAckMs": 27.1,
+   "split": {
+    "inboundMs": 2.9,
+    "unwindMs": null,
+    "outboundMs": 1.2,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 52
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 152
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 1,
+   "jobId": "a7636a9a-1ba5-4b90-bb75-c9c53b646009",
+   "startReply": "started",
+   "armToStartMs": 1.1,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941515896.7002,
+    "firedPerfMs": 9012.599999964237,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 1,
+      "phase": "downloading",
+      "perfMs": 8940.5,
+      "epochMs": 1796941515824.6
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 2
+   },
+   "fireLateMs": 7.3,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 10.2,
+   "split": {
+    "inboundMs": 2.5,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 37
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 137
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 2,
+   "jobId": "53ac3b82-5504-4786-9358-c2af5988d3f8",
+   "startReply": "started",
+   "armToStartMs": 0.9,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941522033.7002,
+    "firedPerfMs": 15149.599999964237,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 2,
+      "phase": "downloading",
+      "perfMs": 15051.099999964237,
+      "epochMs": 1796941521935.2002
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 3
+   },
+   "fireLateMs": 0.6,
+   "cancelCallMs": 1.7,
+   "dueToAckMs": 4.5,
+   "split": {
+    "inboundMs": 3.4,
+    "unwindMs": null,
+    "outboundMs": 0.5,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 4
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 142
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 3,
+   "jobId": "6758ebd0-4dd3-45d8-aca6-c0e46b443966",
+   "startReply": "started",
+   "armToStartMs": 1.2,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941528202.7002,
+    "firedPerfMs": 21318.69999998808,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 3,
+      "phase": "downloading",
+      "perfMs": 21204.69999998808,
+      "epochMs": 1796941528088.8
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 4
+   },
+   "fireLateMs": 17.2,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 20,
+   "split": {
+    "inboundMs": 2.4,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 5
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 146
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 4,
+   "jobId": "86f6f9f2-3ad2-4f71-8c0e-fd97066ab7d6",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941534345.6,
+    "firedPerfMs": 27461.5,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 4,
+      "phase": "downloading",
+      "perfMs": 27390.5,
+      "epochMs": 1796941534274.6
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 5
+   },
+   "fireLateMs": 5.7,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 8.5,
+   "split": {
+    "inboundMs": 2.3,
+    "unwindMs": null,
+    "outboundMs": 0.5,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 37
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 135
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 5,
+   "jobId": "376d2939-f87f-44c3-b951-c4c05f39abdf",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941540498.7002,
+    "firedPerfMs": 33614.59999996424,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 5,
+      "phase": "downloading",
+      "perfMs": 33500.5,
+      "epochMs": 1796941540384.6
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 6
+   },
+   "fireLateMs": 16.1,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 18.6,
+   "split": {
+    "inboundMs": 2.1,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 6
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 144
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 6,
+   "jobId": "c5506c8f-8795-47b3-a546-3ed6fe69e550",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941546650.9001,
+    "firedPerfMs": 39766.89999997616,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 6,
+      "phase": "downloading",
+      "perfMs": 39652.39999997616,
+      "epochMs": 1796941546536.5
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 7
+   },
+   "fireLateMs": 16.3,
+   "cancelCallMs": 1,
+   "dueToAckMs": 18.7,
+   "split": {
+    "inboundMs": 2.1,
+    "unwindMs": null,
+    "outboundMs": 0.3,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 4
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 146
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 7,
+   "jobId": "6a5b7387-b947-4095-bda8-85e363f7ab5a",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941552788.4001,
+    "firedPerfMs": 45904.299999952316,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 7,
+      "phase": "downloading",
+      "perfMs": 45805.299999952316,
+      "epochMs": 1796941552689.4001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 8
+   },
+   "fireLateMs": 0.7,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 3.6,
+   "split": {
+    "inboundMs": 2.5,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 37
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 137
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 8,
+   "jobId": "1681c84f-3daa-4bc1-afd7-b64e3655c9b6",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941558947.8,
+    "firedPerfMs": 52063.69999998808,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 8,
+      "phase": "downloading",
+      "perfMs": 51950.299999952316,
+      "epochMs": 1796941558834.4001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 9
+   },
+   "fireLateMs": 15.2,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 18,
+   "split": {
+    "inboundMs": 2.3,
+    "unwindMs": null,
+    "outboundMs": 0.5,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 3
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 143
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 9,
+   "jobId": "ead1f84f-1138-4ba4-a98f-d7fadca75192",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941565100.9001,
+    "firedPerfMs": 58216.799999952316,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 9,
+      "phase": "downloading",
+      "perfMs": 58102.299999952316,
+      "epochMs": 1796941564986.4001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 10
+   },
+   "fireLateMs": 16.4,
+   "cancelCallMs": 1.2,
+   "dueToAckMs": 19.2,
+   "split": {
+    "inboundMs": 2.4,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 4
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 145
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 10,
+   "jobId": "ffd6e0dc-c0e7-4807-a90f-62a88a27a5ca",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941571251.9001,
+    "firedPerfMs": 64367.799999952316,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 10,
+      "phase": "downloading",
+      "perfMs": 64295.89999997616,
+      "epochMs": 1796941571180
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 11
+   },
+   "fireLateMs": 13.7,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 16.3,
+   "split": {
+    "inboundMs": 2.2,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 44
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 142
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 11,
+   "jobId": "69220b2c-5590-4191-9efb-d40096d72b30",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941577401.9001,
+    "firedPerfMs": 70517.79999995232,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 11,
+      "phase": "downloading",
+      "perfMs": 70404.79999995232,
+      "epochMs": 1796941577288.9001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 12
+   },
+   "fireLateMs": 14.7,
+   "cancelCallMs": 1.4,
+   "dueToAckMs": 17.3,
+   "split": {
+    "inboundMs": 2.1,
+    "unwindMs": null,
+    "outboundMs": 0.5,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 3
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 144
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 12,
+   "jobId": "c3af00a3-88fb-4cfe-b659-f5bea4102aa7",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941583547.5,
+    "firedPerfMs": 76663.39999997616,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 12,
+      "phase": "downloading",
+      "perfMs": 76590.79999995232,
+      "epochMs": 1796941583474.9001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 13
+   },
+   "fireLateMs": 8.6,
+   "cancelCallMs": 1.5,
+   "dueToAckMs": 11.8,
+   "split": {
+    "inboundMs": 2.6,
+    "unwindMs": null,
+    "outboundMs": 0.6,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 38
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 138
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 13,
+   "jobId": "caf0a458-b66e-4cad-bd49-e8374444c3da",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941589698.8,
+    "firedPerfMs": 82814.69999998808,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 13,
+      "phase": "downloading",
+      "perfMs": 82703.29999995232,
+      "epochMs": 1796941589587.4001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 14
+   },
+   "fireLateMs": 13.1,
+   "cancelCallMs": 1.3,
+   "dueToAckMs": 15.7,
+   "split": {
+    "inboundMs": 2,
+    "unwindMs": null,
+    "outboundMs": 0.6,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 3
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 141
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "download",
+   "afterMs": 100,
+   "rep": 14,
+   "jobId": "aeab8ae6-18e8-4ee3-a05a-ffc8d68b17b5",
+   "startReply": "started",
+   "armToStartMs": 0.8,
+   "phaseAtDue": "downloading",
+   "phaseAtFire": "downloading",
+   "phaseAtFirePolled": "downloading",
+   "phaseRoundtrip": "downloading",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941595850.1,
+    "firedPerfMs": 88966,
+    "offscreenCreatesAtFire": 0,
+    "markCounts": {
+     "downloading": 1
+    },
+    "marks": [
+     {
+      "seq": 14,
+      "phase": "downloading",
+      "perfMs": 88852.59999996424,
+      "epochMs": 1796941595736.7002
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 0,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15
+   },
+   "fireLateMs": 15.1,
+   "cancelCallMs": 1.1,
+   "dueToAckMs": 17.5,
+   "split": {
+    "inboundMs": 2,
+    "unwindMs": null,
+    "outboundMs": 0.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 4
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 144
+    }
+   ],
+   "outOfPhase": false,
+   "outOfPhaseReason": null
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 0,
+   "jobId": "232c5ce8-a6d8-49a2-84ab-4eb4bac5a929",
+   "startReply": "started",
+   "armToStartMs": 15.1,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941607476.4001,
+    "firedPerfMs": 100592.29999995232,
+    "offscreenCreatesAtFire": 1,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 15,
+      "phase": "downloading",
+      "perfMs": 97604.19999998808,
+      "epochMs": 1796941604488.3
+     },
+     {
+      "seq": 16,
+      "phase": "extracting",
+      "perfMs": 97656.5,
+      "epochMs": 1796941604540.6
+     },
+     {
+      "seq": 17,
+      "phase": "indexing",
+      "perfMs": 98909.79999995232,
+      "epochMs": 1796941605793.9001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 1
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 4.8,
+   "dueToAckMs": 20.3,
+   "split": {
+    "inboundMs": 3.2,
+    "unwindMs": null,
+    "outboundMs": 17,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 28
+    },
+    {
+     "phase": "extracting",
+     "atMs": 169
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1464
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3063
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 1,
+   "jobId": "6f8b7c23-5e74-450f-90eb-fef75e42ce67",
+   "startReply": "started",
+   "armToStartMs": 14.8,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941616534.2002,
+    "firedPerfMs": 109650.09999996424,
+    "offscreenCreatesAtFire": 2,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 18,
+      "phase": "downloading",
+      "perfMs": 106652,
+      "epochMs": 1796941613536.1
+     },
+     {
+      "seq": 19,
+      "phase": "extracting",
+      "perfMs": 106726.29999995232,
+      "epochMs": 1796941613610.4001
+     },
+     {
+      "seq": 20,
+      "phase": "indexing",
+      "perfMs": 108012,
+      "epochMs": 1796941614896.1
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 2
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 4.1,
+   "dueToAckMs": 19.8,
+   "split": {
+    "inboundMs": 3.6,
+    "unwindMs": null,
+    "outboundMs": 16.1,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 205
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1512
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3040
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 2,
+   "jobId": "0968ab02-0d68-43a2-bbef-1d3987a23b73",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941625586.6,
+    "firedPerfMs": 118702.5,
+    "offscreenCreatesAtFire": 3,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 21,
+      "phase": "downloading",
+      "perfMs": 115700.89999997616,
+      "epochMs": 1796941622585
+     },
+     {
+      "seq": 22,
+      "phase": "extracting",
+      "perfMs": 115744.19999998808,
+      "epochMs": 1796941622628.3
+     },
+     {
+      "seq": 23,
+      "phase": "indexing",
+      "perfMs": 117075.79999995232,
+      "epochMs": 1796941623959.9001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 3
+   },
+   "fireLateMs": 3.6,
+   "cancelCallMs": 3.7,
+   "dueToAckMs": 22.5,
+   "split": {
+    "inboundMs": 2.9,
+    "unwindMs": null,
+    "outboundMs": 16,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 156
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1483
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3038
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 3,
+   "jobId": "44ecc937-c4d5-47f9-adbb-33255dd4e7b3",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941634632,
+    "firedPerfMs": 127747.89999997616,
+    "offscreenCreatesAtFire": 4,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 24,
+      "phase": "downloading",
+      "perfMs": 124749.79999995232,
+      "epochMs": 1796941631633.9001
+     },
+     {
+      "seq": 25,
+      "phase": "extracting",
+      "perfMs": 124784.09999996424,
+      "epochMs": 1796941631668.2002
+     },
+     {
+      "seq": 26,
+      "phase": "indexing",
+      "perfMs": 126039.39999997616,
+      "epochMs": 1796941632923.5
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 4
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 3.1,
+   "dueToAckMs": 18.3,
+   "split": {
+    "inboundMs": 2.8,
+    "unwindMs": null,
+    "outboundMs": 15.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 17
+    },
+    {
+     "phase": "extracting",
+     "atMs": 157
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1414
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3057
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 4,
+   "jobId": "f62351b2-6d12-4334-845a-1430978e2549",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941643683.3,
+    "firedPerfMs": 136799.19999998808,
+    "offscreenCreatesAtFire": 5,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 27,
+      "phase": "downloading",
+      "perfMs": 133800.79999995232,
+      "epochMs": 1796941640684.9001
+     },
+     {
+      "seq": 28,
+      "phase": "extracting",
+      "perfMs": 133833,
+      "epochMs": 1796941640717.1
+     },
+     {
+      "seq": 29,
+      "phase": "indexing",
+      "perfMs": 135055.89999997616,
+      "epochMs": 1796941641940
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 5
+   },
+   "fireLateMs": 0.2,
+   "cancelCallMs": 3.4,
+   "dueToAckMs": 18.6,
+   "split": {
+    "inboundMs": 2.6,
+    "unwindMs": null,
+    "outboundMs": 15.8,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 17
+    },
+    {
+     "phase": "extracting",
+     "atMs": 156
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1369
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3056
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 5,
+   "jobId": "1970c6e1-dc50-4b46-8422-fa1290ec5d46",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941652732.9001,
+    "firedPerfMs": 145848.79999995232,
+    "offscreenCreatesAtFire": 6,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 30,
+      "phase": "downloading",
+      "perfMs": 142850.39999997616,
+      "epochMs": 1796941649734.5
+     },
+     {
+      "seq": 31,
+      "phase": "extracting",
+      "perfMs": 142885.19999998808,
+      "epochMs": 1796941649769.3
+     },
+     {
+      "seq": 32,
+      "phase": "indexing",
+      "perfMs": 144203,
+      "epochMs": 1796941651087.1
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 6
+   },
+   "fireLateMs": 0.2,
+   "cancelCallMs": 4.2,
+   "dueToAckMs": 19.5,
+   "split": {
+    "inboundMs": 3.2,
+    "unwindMs": null,
+    "outboundMs": 16.1,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 17
+    },
+    {
+     "phase": "extracting",
+     "atMs": 156
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1465
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3059
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 6,
+   "jobId": "b81c5278-22f0-45ca-9679-3b4e1fa69846",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941661788.7002,
+    "firedPerfMs": 154904.59999996424,
+    "offscreenCreatesAtFire": 7,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 33,
+      "phase": "downloading",
+      "perfMs": 151906.39999997616,
+      "epochMs": 1796941658790.5
+     },
+     {
+      "seq": 34,
+      "phase": "extracting",
+      "perfMs": 151940.69999998808,
+      "epochMs": 1796941658824.8
+     },
+     {
+      "seq": 35,
+      "phase": "indexing",
+      "perfMs": 153209.19999998808,
+      "epochMs": 1796941660093.3
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 7
+   },
+   "fireLateMs": 0.3,
+   "cancelCallMs": 3.1,
+   "dueToAckMs": 18.7,
+   "split": {
+    "inboundMs": 2.8,
+    "unwindMs": null,
+    "outboundMs": 15.6,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 25
+    },
+    {
+     "phase": "extracting",
+     "atMs": 150
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1410
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3050
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 7,
+   "jobId": "52e982b2-5e02-4ef1-85a0-9a623e6bf1c0",
+   "startReply": "started",
+   "armToStartMs": 14.6,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941670833,
+    "firedPerfMs": 163948.89999997616,
+    "offscreenCreatesAtFire": 8,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 36,
+      "phase": "downloading",
+      "perfMs": 160992.79999995232,
+      "epochMs": 1796941667876.9001
+     },
+     {
+      "seq": 37,
+      "phase": "extracting",
+      "perfMs": 161055.39999997616,
+      "epochMs": 1796941667939.5
+     },
+     {
+      "seq": 38,
+      "phase": "indexing",
+      "perfMs": 162249.79999995232,
+      "epochMs": 1796941669133.9001
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 8
+   },
+   "fireLateMs": 0,
+   "cancelCallMs": 4.3,
+   "dueToAckMs": 19.6,
+   "split": {
+    "inboundMs": 2.9,
+    "unwindMs": null,
+    "outboundMs": 16.7,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 60
+    },
+    {
+     "phase": "extracting",
+     "atMs": 206
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1399
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3019
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 8,
+   "jobId": "edc79ba5-af57-447b-bfc9-b27f8eb4b2a5",
+   "startReply": "started",
+   "armToStartMs": 14.6,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941679887.4001,
+    "firedPerfMs": 173003.29999995232,
+    "offscreenCreatesAtFire": 9,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 39,
+      "phase": "downloading",
+      "perfMs": 170005,
+      "epochMs": 1796941676889.1
+     },
+     {
+      "seq": 40,
+      "phase": "extracting",
+      "perfMs": 170037.19999998808,
+      "epochMs": 1796941676921.3
+     },
+     {
+      "seq": 41,
+      "phase": "indexing",
+      "perfMs": 171184.89999997616,
+      "epochMs": 1796941678069
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 9
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 2.9,
+   "dueToAckMs": 23.2,
+   "split": {
+    "inboundMs": 7.7,
+    "unwindMs": null,
+    "outboundMs": 15.4,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 152
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1286
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3052
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 9,
+   "jobId": "ef6ace21-104a-4992-a3b3-189a3fa23b3f",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941688934,
+    "firedPerfMs": 182049.89999997616,
+    "offscreenCreatesAtFire": 10,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 42,
+      "phase": "downloading",
+      "perfMs": 179051.69999998808,
+      "epochMs": 1796941685935.8
+     },
+     {
+      "seq": 43,
+      "phase": "extracting",
+      "perfMs": 179085.89999997616,
+      "epochMs": 1796941685970
+     },
+     {
+      "seq": 44,
+      "phase": "indexing",
+      "perfMs": 180335.19999998808,
+      "epochMs": 1796941687219.3
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 10
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 3.6,
+   "dueToAckMs": 18.9,
+   "split": {
+    "inboundMs": 2.9,
+    "unwindMs": null,
+    "outboundMs": 15.9,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 155
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1397
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3023
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 10,
+   "jobId": "eba6b0d7-8099-46dd-b307-b1dfc8d2dba2",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941697982.3,
+    "firedPerfMs": 191098.19999998808,
+    "offscreenCreatesAtFire": 11,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 45,
+      "phase": "downloading",
+      "perfMs": 188100.19999998808,
+      "epochMs": 1796941694984.3
+     },
+     {
+      "seq": 46,
+      "phase": "extracting",
+      "perfMs": 188144.29999995232,
+      "epochMs": 1796941695028.4001
+     },
+     {
+      "seq": 47,
+      "phase": "indexing",
+      "perfMs": 189460.19999998808,
+      "epochMs": 1796941696344.3
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 11
+   },
+   "fireLateMs": 0.2,
+   "cancelCallMs": 3.5,
+   "dueToAckMs": 18.6,
+   "split": {
+    "inboundMs": 2.7,
+    "unwindMs": null,
+    "outboundMs": 15.7,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 20
+    },
+    {
+     "phase": "extracting",
+     "atMs": 114
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1468
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3057
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 11,
+   "jobId": "38d0f8b6-6642-4797-a247-08747af9ac65",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941707129.1,
+    "firedPerfMs": 200245,
+    "offscreenCreatesAtFire": 12,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 48,
+      "phase": "downloading",
+      "perfMs": 197247,
+      "epochMs": 1796941704131.1
+     },
+     {
+      "seq": 49,
+      "phase": "extracting",
+      "perfMs": 197295.79999995232,
+      "epochMs": 1796941704179.9001
+     },
+     {
+      "seq": 50,
+      "phase": "indexing",
+      "perfMs": 198648.69999998808,
+      "epochMs": 1796941705532.8
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 12
+   },
+   "fireLateMs": 0,
+   "cancelCallMs": 4.1,
+   "dueToAckMs": 19.5,
+   "split": {
+    "inboundMs": 3.4,
+    "unwindMs": null,
+    "outboundMs": 16.1,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 21
+    },
+    {
+     "phase": "extracting",
+     "atMs": 118
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1510
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3062
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 12,
+   "jobId": "a1510aa9-6e03-4016-b427-f1cae8cd9ef1",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941716226.4001,
+    "firedPerfMs": 209342.29999995232,
+    "offscreenCreatesAtFire": 13,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 51,
+      "phase": "downloading",
+      "perfMs": 206344.19999998808,
+      "epochMs": 1796941713228.3
+     },
+     {
+      "seq": 52,
+      "phase": "extracting",
+      "perfMs": 206386.39999997616,
+      "epochMs": 1796941713270.5
+     },
+     {
+      "seq": 53,
+      "phase": "indexing",
+      "perfMs": 207735.09999996424,
+      "epochMs": 1796941714619.2002
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 13
+   },
+   "fireLateMs": 0.1,
+   "cancelCallMs": 3.9,
+   "dueToAckMs": 19.1,
+   "split": {
+    "inboundMs": 2.9,
+    "unwindMs": null,
+    "outboundMs": 16.1,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 162
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1493
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3026
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 13,
+   "jobId": "9eedf367-f4a1-4262-8f2e-b0a5dbd69a8c",
+   "startReply": "started",
+   "armToStartMs": 14.7,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941725281.8,
+    "firedPerfMs": 218397.69999998808,
+    "offscreenCreatesAtFire": 14,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 54,
+      "phase": "downloading",
+      "perfMs": 215399.09999996424,
+      "epochMs": 1796941722283.2002
+     },
+     {
+      "seq": 55,
+      "phase": "extracting",
+      "perfMs": 215433.69999998808,
+      "epochMs": 1796941722317.8
+     },
+     {
+      "seq": 56,
+      "phase": "indexing",
+      "perfMs": 216751.09999996424,
+      "epochMs": 1796941723635.2002
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 14
+   },
+   "fireLateMs": 0.4,
+   "cancelCallMs": 4.3,
+   "dueToAckMs": 20.1,
+   "split": {
+    "inboundMs": 3.5,
+    "unwindMs": null,
+    "outboundMs": 16.2,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 18
+    },
+    {
+     "phase": "extracting",
+     "atMs": 157
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1469
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3037
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  },
+  {
+   "phase": "extract",
+   "afterMs": 3000,
+   "rep": 14,
+   "jobId": "9b4618df-d618-4c0f-8941-b5fa412ad181",
+   "startReply": "started",
+   "armToStartMs": 15.1,
+   "phaseAtDue": "indexing",
+   "phaseAtFire": "indexing",
+   "phaseAtFirePolled": "indexing",
+   "phaseRoundtrip": "indexing",
+   "phaseSource": "worker-at-fire",
+   "phaseDisagrees": false,
+   "workerFire": {
+    "firedAtEpochMs": 1796941734374.7002,
+    "firedPerfMs": 227490.59999996424,
+    "offscreenCreatesAtFire": 15,
+    "markCounts": {
+     "downloading": 1,
+     "extracting": 1,
+     "indexing": 1
+    },
+    "marks": [
+     {
+      "seq": 57,
+      "phase": "downloading",
+      "perfMs": 224503,
+      "epochMs": 1796941731387.2002
+     },
+     {
+      "seq": 58,
+      "phase": "extracting",
+      "perfMs": 224541.5,
+      "epochMs": 1796941731425.6
+     },
+     {
+      "seq": 59,
+      "phase": "indexing",
+      "perfMs": 225873.89999997616,
+      "epochMs": 1796941732758
+     }
+    ]
+   },
+   "cancelDelivered": true,
+   "ackOutcome": "acked",
+   "finishedBeforeCancel": false,
+   "endedPhase": "cancelled",
+   "slotFree": true,
+   "offscreenCreateCalls": 1,
+   "offscreenContexts": 0,
+   "servedTarballRequests": {
+    "download": 15,
+    "extract": 15
+   },
+   "fireLateMs": 0.2,
+   "cancelCallMs": 3.4,
+   "dueToAckMs": 18.7,
+   "split": {
+    "inboundMs": 2.8,
+    "unwindMs": null,
+    "outboundMs": 15.7,
+    "reasons": {
+     "inboundMs": null,
+     "unwindMs": "no second abort stamped",
+     "outboundMs": null
+    },
+    "abortCount": 1,
+    "outboundFrom": "abort1"
+   },
+   "stampErrors": 0,
+   "schedulerProbe": {
+    "scheduler": "object",
+    "postTask": "function",
+    "yield": "function"
+   },
+   "transitions": [
+    {
+     "phase": "downloading",
+     "atMs": 29
+    },
+    {
+     "phase": "extracting",
+     "atMs": 166
+    },
+    {
+     "phase": "indexing",
+     "atMs": 1503
+    },
+    {
+     "phase": "cancelled",
+     "atMs": 3030
+    }
+   ],
+   "outOfPhase": true,
+   "outOfPhaseReason": "due while indexing (wanted extracting)"
+  }
+ ]
+}

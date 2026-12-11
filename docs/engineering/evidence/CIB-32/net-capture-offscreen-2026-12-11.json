@@ -1,0 +1,350 @@
+{
+ "schema": 1,
+ "kind": "netCapture",
+ "outcome": "complete",
+ "incompleteReasons": [],
+ "violations": [],
+ "startedAt": "2026-12-10T23:30:48.948Z",
+ "finishedAt": "2026-12-10T23:32:05.412Z",
+ "build": {
+  "dir": "~/lightning-dust-mite/cbx-ext-cancel-after/apps/extension/.output/chrome-mv3",
+  "name": "Codebax in Browser",
+  "extensionTreeSha256": "43912dbb1ce3afb73c5c103c0212279e08c4f9af19d5d49d1369b2d09785c9d1",
+  "fileCount": 10,
+  "head": "3e24ea3dc82b9896f3fc85ab498ba14d7e3b511b"
+ },
+ "params": {
+  "job": "cib32-offscreen",
+  "idleMs": 60000,
+  "fixture": "sindresorhus/ky@35418888",
+  "ports": {
+   "PORT": 9575,
+   "TLS_PORT": 9576
+  }
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "debugPort": 9575,
+  "tlsPort": 9576,
+  "extensionId": "begneggcbajiaokbohfcbopilecegfjn"
+ },
+ "planned": [
+  "idle",
+  "lookup",
+  "analysis"
+ ],
+ "limitations": [
+  "CDP Network does not report requests made by the browser process itself; the driver disables the known background networking and a loopback server log is the second view",
+  "an attached debugger can keep the extension service worker alive, so this is not a measurement of a cold worker",
+  "the lookup phase runs the production `shard` message once against a fixture; the analysis phase runs the fixture snapshot of run.mjs through the production analyzer path; the download path (codeload tarball) is not exercised here",
+  "an analyzer worker is judged only if the product spawned one during the run; the TypeScript analyzer runs in the offscreen document itself, so no worker is expected for it"
+ ],
+ "evidence": {
+  "allowedHosts": [
+   "api.github.com",
+   "codeload.github.com"
+  ],
+  "hostProblems": [],
+  "setup": {
+   "enabledContexts": [
+    "offscreen",
+    "other",
+    "page",
+    "service_worker"
+   ],
+   "observedContexts": [
+    "offscreen",
+    "other",
+    "page",
+    "service_worker"
+   ],
+   "attach": [
+    {
+     "targetId": "370C2ADA301D53A09DC70B4ACBB531CA",
+     "type": "page",
+     "url": "about:blank",
+     "attachMode": "sweep-after-the-fact",
+     "attachedAt": 1796945450154,
+     "networkEnabledAt": 1796945450156,
+     "resumedAt": null,
+     "context": "page"
+    },
+    {
+     "targetId": "F3E1B07500AEA752A6A66E98D747357B",
+     "type": "service_worker",
+     "url": "chrome-extension://nkeimhogjdpnpccoofpliimaahmaaome/thunk.js",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1796945450310,
+     "networkEnabledAt": 1796945450444,
+     "resumedAt": 1796945450445,
+     "context": "other"
+    },
+    {
+     "targetId": "F4092C6D6F94BA49016FBCA9B14D6948",
+     "type": "service_worker",
+     "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1796945450441,
+     "networkEnabledAt": 1796945450554,
+     "resumedAt": 1796945450555,
+     "context": "service_worker"
+    },
+    {
+     "targetId": "9158A4E4916EB7BCC4D0567FC8E81EE0",
+     "type": "page",
+     "url": "https://github.com/sindresorhus/ky/blob/3541888878c4d303a8bc2ad61815f4e048f55a5d/source/core/Ky.ts",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1796945450795,
+     "networkEnabledAt": 1796945450836,
+     "resumedAt": 1796945450844,
+     "context": "page"
+    },
+    {
+     "targetId": "6D6EC2D5D538FA187D2C5B9838BB781B",
+     "type": "other",
+     "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+     "attachMode": "paused-before-resume",
+     "attachedAt": 1796945520142,
+     "networkEnabledAt": 1796945520261,
+     "resumedAt": 1796945520261,
+     "context": "offscreen"
+    }
+   ],
+   "pageNavigationSeen": true
+  },
+  "phases": [
+   {
+    "name": "idle",
+    "plannedMs": 60000,
+    "startedAt": 1796945457037,
+    "endedAt": 1796945517038,
+    "lookup": null,
+    "analysis": null,
+    "idleHold": {
+     "ok": true,
+     "monotonicElapsedMs": 59999.373101,
+     "wallElapsedMs": 60001
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "name": "lookup",
+    "plannedMs": 3058,
+    "startedAt": 1796945517043,
+    "endedAt": 1796945520101,
+    "lookup": {
+     "replyReceived": true,
+     "status": "unindexed",
+     "reason": null,
+     "ok": true
+    },
+    "analysis": null,
+    "idleHold": null,
+    "requests": [
+     {
+      "t": 1796945517048,
+      "context": "service_worker",
+      "targetId": "F4092C6D6F94BA49016FBCA9B14D6948",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repos/sindresorhus/ky",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796945517086,
+      "context": "service_worker",
+      "targetId": "F4092C6D6F94BA49016FBCA9B14D6948",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796945517086,
+      "context": "service_worker",
+      "targetId": "F4092C6D6F94BA49016FBCA9B14D6948",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1796945517088,
+      "context": "service_worker",
+      "targetId": "F4092C6D6F94BA49016FBCA9B14D6948",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/background.js",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "https:",
+      "host": "api.github.com",
+      "url": "https://api.github.com/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+      "headerNames": [
+       "accept",
+       "accept-encoding",
+       "accept-language",
+       "connection",
+       "host",
+       "origin",
+       "referer",
+       "sec-fetch-dest",
+       "sec-fetch-mode",
+       "sec-fetch-site",
+       "user-agent"
+      ],
+      "local": false
+     }
+    ],
+    "serverRequests": [
+     {
+      "t": 1796945517051,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repos/sindresorhus/ky"
+     },
+     {
+      "t": 1796945517083,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1796945517085,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     },
+     {
+      "t": 1796945517087,
+      "host": "api.github.com",
+      "method": "GET",
+      "path": "/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+     }
+    ]
+   },
+   {
+    "name": "analysis",
+    "plannedMs": 4769,
+    "startedAt": 1796945520107,
+    "endedAt": 1796945524876,
+    "lookup": null,
+    "analysis": {
+     "status": "complete",
+     "cached": true,
+     "storeEntries": 1,
+     "offscreenBefore": 0,
+     "offscreenDuring": 1
+    },
+    "idleHold": null,
+    "requests": [
+     {
+      "t": 1796945520262,
+      "context": "offscreen",
+      "targetId": "6D6EC2D5D538FA187D2C5B9838BB781B",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+      "method": "GET",
+      "type": "Document",
+      "scheme": "chrome-extension:",
+      "host": "begneggcbajiaokbohfcbopilecegfjn",
+      "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+      "headerNames": [
+       "sec-ch-ua",
+       "sec-ch-ua-mobile",
+       "sec-ch-ua-platform"
+      ],
+      "local": true
+     },
+     {
+      "t": 1796945520272,
+      "context": "offscreen",
+      "targetId": "6D6EC2D5D538FA187D2C5B9838BB781B",
+      "targetUrl": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/offscreen.html",
+      "method": "GET",
+      "type": "Script",
+      "scheme": "chrome-extension:",
+      "host": "begneggcbajiaokbohfcbopilecegfjn",
+      "url": "chrome-extension://begneggcbajiaokbohfcbopilecegfjn/chunks/offscreen-BwYEUeMA.js",
+      "headerNames": [
+       "origin",
+       "referer",
+       "user-agent"
+      ],
+      "local": true
+     }
+    ],
+    "serverRequests": []
+   }
+  ],
+  "captureErrors": []
+ },
+ "verdicts": [
+  {
+   "name": "idle",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "lookup",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  },
+  {
+   "name": "analysis",
+   "inPhase": true,
+   "notInPhase": [],
+   "violations": []
+  }
+ ],
+ "digest": "4474d3537ff6404f9f5dde20a7c59b8aea90238d6b544d5ae57cfa2fda02b8b7"
+}

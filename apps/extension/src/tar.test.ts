@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, extractTar } from "./tar";
+import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, EXTRACT_YIELD_MS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
 const BLOCK = 512;
@@ -598,7 +598,27 @@ describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", 
     const out = await r.result;
     expect(out.stopReason).toBe("aborted");
     expect(out.complete).toBe(false);
-    expect(r.pulls()).toBeLessThanOrEqual(30); // 25 ms at 1 ms per clock read, plus the chunks around the yield
+    expect(r.pulls()).toBeLessThanOrEqual(EXTRACT_YIELD_MS + 5); // one yield interval at 1 ms per clock read, plus the chunks around the yield
+  });
+
+  it("the yield interval stays at or below 5 ms (cancel budget regression guard)", () => {
+    // CIB-26: real Chrome, one machine, n=3 cancel runs per offset: a 25 ms interval gave extract-phase cancel acks of 377 to 420 ms
+    // (over the 250 ms budget); 5 ms gave 89 to 112 ms. Raising the interval re-opens that regression; it costs about 15% extraction time.
+    expect(EXTRACT_YIELD_MS).toBeLessThanOrEqual(5);
+  });
+
+  it("yields as soon as the injected clock has advanced a full yield interval since the last turn", async () => {
+    const r = run(EXTRACT_YIELD_MS);
+    const out = await r.result;
+    expect(out.stopReason).toBe("aborted");
+    expect(r.pulls()).toBeLessThanOrEqual(3);
+  });
+
+  it("does not yield while the clock advance stays under the yield interval", async () => {
+    const r = run((EXTRACT_YIELD_MS - 1) / 1000);
+    const out = await r.result;
+    expect(out.complete).toBe(true);
+    expect(r.cancelled()).toBe(false);
   });
 
   it("a clock that never advances never yields, so the queued message does not run during the extraction", async () => {
