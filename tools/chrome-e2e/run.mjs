@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cdp } from "./cdp.mjs";
+import { installReaper, pidIsSpawnedChrome, readPs, removeOwnProfile, terminateOwn } from "./chromeGuard.mjs";
 import {
   ALLOWLIST_PROBES,
   isRejectedOutcome,
@@ -417,6 +418,8 @@ server.on("upgrade", (req, socket) => {
 
 // ---- main ----------------------------------------------------------------------------------------------------------------------
 let chrome;
+let chromeProfile = null;
+let chromeIsOwn = () => false;
 const chromeLog = fs.createWriteStream(path.join(OUT_DIR, "chrome-stderr.log"));
 const watchdog = setTimeout(() => {
   console.error("harness deadline exceeded");
@@ -455,6 +458,7 @@ async function run() {
   fixtureOrigin = `http://127.0.0.1:${port}`;
 
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cbx-chrome-profile-"));
+  chromeProfile = profile;
   const noSandbox = process.env.CHROME_NO_SANDBOX === "1";
   const args = [
     `--user-data-dir=${profile}`,
@@ -492,6 +496,19 @@ async function run() {
       : "Chrome runs with its sandbox",
   );
   chrome = spawn(CHROME_BIN, args, { stdio: ["ignore", "ignore", "pipe"] });
+  const spawnedAtMs = Date.now();
+  chromeIsOwn = () => pidIsSpawnedChrome(chrome.pid, { profile, spawnedAtMs }, readPs);
+  // A killed or interrupted run must not leave this Chrome or its profile behind (orphans skew every later measurement).
+  installReaper(process, {
+    child: chrome,
+    isOwn: chromeIsOwn,
+    profile,
+    onSignal: (name) => {
+      report.informational.interruptedBy = name;
+      finish(1);
+      setTimeout(() => process.exit(1), 10_000);
+    },
+  });
   chrome.stderr.pipe(chromeLog);
   let exited = null;
   chrome.on("exit", (code, sig) => {
@@ -1338,12 +1355,18 @@ function finish(code) {
   console.log(`VERDICT ${report.verdict} (${report.assertions.length} assertions, ${failed.length} failed)`);
   try {
     cdp?.close();
-    chrome?.kill("SIGTERM"); // only the browser this run started
     server.close();
   } catch {
     // best effort
   }
-  setTimeout(() => process.exit(report.verdict === "PASS" ? 0 : 1), 500);
+  // Only the browser this run started: SIGTERM, SIGKILL after a grace when it is still verifiably ours; then its temp profile goes.
+  const reaped = chrome
+    ? terminateOwn(chrome, { isOwn: chromeIsOwn, sleep }).catch((e) => console.error(`chrome cleanup: ${e.message}`))
+    : Promise.resolve();
+  reaped.finally(() => {
+    removeOwnProfile(chromeProfile);
+    setTimeout(() => process.exit(report.verdict === "PASS" ? 0 : 1), 500);
+  });
 }
 
 run().then(
