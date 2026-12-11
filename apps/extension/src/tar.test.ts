@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, extractTar } from "./tar";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { contentVerdict, contentVerdictCooperative, DEFAULT_LIMITS, EXTRACT_YIELD_MS, extractTar } from "./tar";
 
 const enc = new TextEncoder();
 const BLOCK = 512;
@@ -551,5 +551,114 @@ describe("extractTar: onRoot and cancel", () => {
     const r = await extractTar(streamOf(archive), { cancel: { isCancellationRequested: () => ++n > 2 } });
     expect(r.stopReason).toBe("aborted");
     expect(r.complete).toBe(false);
+  });
+});
+
+describe("extractTar: event-loop yield between chunks (CIB-26 cancel latency)", () => {
+  // A pure-JS source resolves every read through microtasks, as a JS inflater does, so a queued MessageChannel message (the
+  // service worker's cancel) can only run if extractTar itself gives the event loop a turn. Node's DecompressionStream is not
+  // used: zlib runs on a thread pool there, which hides the starvation.
+  const files = Array.from({ length: 300 }, (_, i) => entry(`r/f${i}.ts`, "x"));
+  const archive = tar(...files);
+
+  function run(clockStep: number) {
+    let cancelled = false;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      cancelled = true;
+      channel.port1.close();
+    };
+    channel.port2.postMessage(0);
+    let pulls = 0;
+    let at = 0;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls += 1;
+          if (at >= archive.length) return controller.close();
+          controller.enqueue(archive.subarray(at, at + BLOCK));
+          at += BLOCK;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    let clock = 0;
+    const result = extractTar(stream, {
+      now: () => {
+        clock += clockStep;
+        return clock;
+      },
+      cancel: { isCancellationRequested: () => cancelled },
+    });
+    return { result, pulls: () => pulls, cancelled: () => cancelled };
+  }
+
+  it("a cancel message queued before the run is observed within about one yield interval of chunks", async () => {
+    const r = run(1);
+    const out = await r.result;
+    expect(out.stopReason).toBe("aborted");
+    expect(out.complete).toBe(false);
+    expect(r.pulls()).toBeLessThanOrEqual(EXTRACT_YIELD_MS + 5); // one yield interval at 1 ms per clock read, plus the chunks around the yield
+  });
+
+  describe("yield primitive", () => {
+    const g = globalThis as { scheduler?: unknown };
+    const had = Object.hasOwn(globalThis, "scheduler");
+    const saved = g.scheduler;
+    afterEach(() => {
+      if (had) g.scheduler = saved;
+      else delete g.scheduler;
+    });
+
+    it("uses a background-priority scheduler.postTask turn when the scheduler exists", async () => {
+      const calls: unknown[] = [];
+      g.scheduler = {
+        postTask: (cb: () => void, options: unknown) => {
+          calls.push(options);
+          return Promise.resolve().then(cb);
+        },
+      };
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls.every((o) => JSON.stringify(o) === '{"priority":"background"}')).toBe(true);
+      expect(out.complete).toBe(true); // the stub task is a microtask, so the queued cancel message never ran
+    });
+
+    it("falls back to a MessageChannel turn when scheduler.postTask is absent", async () => {
+      g.scheduler = {};
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(out.stopReason).toBe("aborted");
+    });
+
+    it("falls back to a MessageChannel turn when there is no scheduler at all", async () => {
+      delete g.scheduler;
+      const r = run(EXTRACT_YIELD_MS);
+      const out = await r.result;
+      expect(out.stopReason).toBe("aborted");
+    });
+  });
+
+  it("yields as soon as the injected clock has advanced a full yield interval since the last turn", async () => {
+    const r = run(EXTRACT_YIELD_MS);
+    const out = await r.result;
+    expect(out.stopReason).toBe("aborted");
+    expect(r.pulls()).toBeLessThanOrEqual(3);
+  });
+
+  it("does not yield while the clock advance stays under the yield interval", async () => {
+    const r = run(0.001); // 300 entries take far fewer than 40 000 clock reads, so the total advance stays under the interval
+    const out = await r.result;
+    expect(out.complete).toBe(true);
+    expect(r.cancelled()).toBe(false);
+  });
+
+  it("a clock that never advances never yields, so the queued message does not run during the extraction", async () => {
+    const r = run(0);
+    const out = await r.result;
+    expect(out.complete).toBe(true);
+    expect(r.cancelled()).toBe(false);
+    expect(out.files.size).toBe(files.length);
   });
 });
