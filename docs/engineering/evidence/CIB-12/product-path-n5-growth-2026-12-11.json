@@ -1,0 +1,217 @@
+{
+ "verdict": "NOT_VERIFIED",
+ "reasons": [
+  "tree@pre: fewer than 20 measured points for head/tail blocks",
+  "ext@post_+0s: fewer than 20 measured points for head/tail blocks"
+ ],
+ "primarySeries": [
+  "tree@pre",
+  "ext@post_+0s"
+ ],
+ "extensionProcessAbsent": {
+  "atBaseline": 4,
+  "atPlus30s": 5
+ },
+ "judgements": {
+  "ext@pre": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 45
+    },
+    {
+     "nav": 2,
+     "mb": null
+    },
+    {
+     "nav": 3,
+     "mb": null
+    },
+    {
+     "nav": 4,
+     "mb": null
+    },
+    {
+     "nav": 5,
+     "mb": null
+    }
+   ],
+   "measured": 1,
+   "netMb": null,
+   "longestIncreasingRun": 1,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "4 navigation(s) without a measured point",
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  },
+  "tree@pre": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 276
+    },
+    {
+     "nav": 2,
+     "mb": 208
+    },
+    {
+     "nav": 3,
+     "mb": 208
+    },
+    {
+     "nav": 4,
+     "mb": 207
+    },
+    {
+     "nav": 5,
+     "mb": 212
+    }
+   ],
+   "measured": 5,
+   "netMb": null,
+   "longestIncreasingRun": 2,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  },
+  "ext@post_+0s": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": 77
+    },
+    {
+     "nav": 2,
+     "mb": 55
+    },
+    {
+     "nav": 3,
+     "mb": 55
+    },
+    {
+     "nav": 4,
+     "mb": 55
+    },
+    {
+     "nav": 5,
+     "mb": 55
+    }
+   ],
+   "measured": 5,
+   "netMb": null,
+   "longestIncreasingRun": 1,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  },
+  "ext@post_+30s": {
+   "series": [
+    {
+     "nav": 1,
+     "mb": null
+    },
+    {
+     "nav": 2,
+     "mb": null
+    },
+    {
+     "nav": 3,
+     "mb": null
+    },
+    {
+     "nav": 4,
+     "mb": null
+    },
+    {
+     "nav": 5,
+     "mb": null
+    }
+   ],
+   "measured": 0,
+   "netMb": null,
+   "longestIncreasingRun": 1,
+   "verdict": "NOT_VERIFIED",
+   "reasons": [
+    "5 navigation(s) without a measured point",
+    "fewer than 20 measured points for head/tail blocks"
+   ]
+  }
+ },
+ "reclaimMb": [
+  {
+   "nav": 1,
+   "deltaMbByOffset": {
+    "post_+0s": 32,
+    "post_+10s": 26,
+    "post_+20s": 26,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 2,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 3,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 4,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  },
+  {
+   "nav": 5,
+   "deltaMbByOffset": {
+    "post_+0s": null,
+    "post_+10s": null,
+    "post_+20s": null,
+    "post_+30s": null
+   }
+  }
+ ],
+ "release": {
+  "navigations": 5,
+  "offscreenObserved": 5,
+  "releasedWithinLimit": 5,
+  "releasedLate": 0,
+  "notReleased": 0,
+  "limitMs": 30000
+ },
+ "sessionOutcome": "complete",
+ "thresholds": {
+  "netBoundMb": 10,
+  "maxIncreasingRun": 10,
+  "block": 10
+ },
+ "parametersRatified": false,
+ "label": "proposed operationalisation, founder to ratify; results are PASS/FAIL under the proposed parameters only",
+ "limitations": [
+  "minimum detectable net growth is 10 MB over 100 navigations: slow drift under about 0.1 MB per navigation is invisible",
+  "the first 10 points include the startup transient, which biases the net growth downward",
+  "ext@pre is empty (the extension process is torn down before the next baseline): leaks of the live extension process, or confined to processes torn down before the next baseline, are NOT visible; the verdict is whole-browser-tree growth plus ext@post_+0s only",
+  "these are properties of the proposed, unratified parameters",
+  "one browser launch, one platform (macOS), Chrome for Testing: branded Chrome results are not covered",
+  "navigations are to a local fixture site served as https://github.com (host-resolver map, fixture TLS): the live site is not exercised",
+  "the content-script message path is driven over CDP (chrome.runtime.sendMessage kind index); the lazy UI card is not clicked",
+  "per-navigation baseline is the sample taken at the start of the next navigation, after the +30 s sample of the previous one"
+ ],
+ "perturbations": []
+}
