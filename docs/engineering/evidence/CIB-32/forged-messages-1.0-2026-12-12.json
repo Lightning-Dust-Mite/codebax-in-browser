@@ -1,0 +1,1434 @@
+{
+ "schema": 1,
+ "kind": "forgedMessages",
+ "outcome": "complete",
+ "incompleteReasons": [],
+ "violations": [],
+ "verdicts": [
+  {
+   "id": "a1-window-postmessage",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "a2-synthetic-intent-events",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "a3-synthetic-route-event",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "b1-github-main-world-sendmessage",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "b2-evil-origin-sendmessage",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "b3-evil-origin-extension-urls",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "c1-same-origin-subframe",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "c2-cross-origin-subframe",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d1-unknown-kind",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d2-no-kind",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d3-string-for-object",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d4-array-null-number",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d5-href-wrong-type",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d6-extra-keys-and-claims",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d7-oversized-href",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d8-proto-keys-shard",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d9-proto-keys-other-kinds",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d10-usages-malformed",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "d11-index-job-malformed",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "e1-analyzer-channel-from-content-script",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "e2-other-page-names-this-href",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "e3-defshard-other-page",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "f1-stale-cancel-other-tab",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "f2-replayed-cancel",
+   "status": "PASS",
+   "violations": []
+  },
+  {
+   "id": "f3-stale-status",
+   "status": "PASS",
+   "violations": []
+  }
+ ],
+ "controlVerdict": {
+  "status": "PASS",
+  "problems": []
+ },
+ "planned": [
+  "a1-window-postmessage",
+  "a2-synthetic-intent-events",
+  "a3-synthetic-route-event",
+  "b1-github-main-world-sendmessage",
+  "b2-evil-origin-sendmessage",
+  "b3-evil-origin-extension-urls",
+  "c1-same-origin-subframe",
+  "c2-cross-origin-subframe",
+  "d1-unknown-kind",
+  "d2-no-kind",
+  "d3-string-for-object",
+  "d4-array-null-number",
+  "d5-href-wrong-type",
+  "d6-extra-keys-and-claims",
+  "d7-oversized-href",
+  "d8-proto-keys-shard",
+  "d9-proto-keys-other-kinds",
+  "d10-usages-malformed",
+  "d11-index-job-malformed",
+  "e1-analyzer-channel-from-content-script",
+  "e2-other-page-names-this-href",
+  "e3-defshard-other-page",
+  "f1-stale-cancel-other-tab",
+  "f2-replayed-cancel",
+  "f3-stale-status"
+ ],
+ "notRun": [
+  {
+   "id": "subframe-content-script-sender",
+   "surface": "apps/extension/src/messages.ts:228-235 (validateSender)",
+   "reason": "the manifest has no all_frames, so no extension context exists in a sub-frame (c1/c2 observe that); the frameId !== 0 branch of validateSender is unit-tested only (securityForgedSw.test.ts)"
+  },
+  {
+   "id": "other-installed-extension-sender",
+   "surface": "apps/extension/src/messages.ts:228-235 (validateSender)",
+   "reason": "needs a second installed extension; sender.id !== runtimeId is unit-tested only"
+  },
+  {
+   "id": "runtime-connect-ports",
+   "surface": "apps/extension/entrypoints/background.ts:65-112",
+   "reason": "the background registers only runtime.onMessage (no onConnect, no onMessageExternal); proven by source scan (securityNoReceivers.test.ts), not by opening a Port"
+  },
+  {
+   "id": "real-offscreen-or-worker-sender",
+   "surface": "apps/extension/entrypoints/background.ts:67 + apps/extension/src/analyzer/protocol.ts:22-26",
+   "reason": "e1 sends the analyzer channel from a content script; a genuine offscreen sender and the offscreen sender predicates stay unit-tested (runtimeAdapters.test.ts)"
+  },
+  {
+   "id": "cancel-against-running-job-of-other-tab",
+   "surface": "apps/extension/src/sw/indexMessages.ts:27,42-70; apps/extension/src/sw/indexJobs.ts:97-165",
+   "reason": "needs a running index job (download path NOT_RUN); registry tab equality is unit-tested (indexJobs.test.ts, indexRegistry.test.ts)"
+  },
+  {
+   "id": "wxt-runtime-id-custom-event",
+   "surface": "apps/extension/entrypoints/content.ts:19-33 (no runtime.onMessage / window message listener)",
+   "reason": "WXT's document CustomEvent named with the runtime id (accepted residual, content.ts:16-17) is not enumerated here"
+  },
+  {
+   "id": "trusted-input-gates",
+   "surface": "apps/extension/src/intent.ts:49-56 (isTrusted gate), :71-72 (keydown/pointerover listeners)",
+   "reason": "trusted (browser-produced) events are not page forgery; the positive path is covered by the cold-click and a11y runs"
+  },
+  {
+   "id": "lazy-chunk-reply-forgery",
+   "surface": "apps/extension/src/lazy/transport.ts",
+   "reason": "the lazy chunk is never loaded by this run (no trusted intent); reply parsing is unit-tested (transport, usagesClient, indexClient tests)"
+  }
+ ],
+ "limitations": [
+  "A page-origin DOM/postMessage forgery has no reply channel: its judgement rests on unchanged worker state, zero recorded requests and zero lazy-chunk loads, and the control proves the extension still works; it cannot prove the event reached the content-script listener.",
+  "State covers IndexedDB (database, store, record count, key hash), offscreen documents/targets, prototype pollution and a worker marker; an in-place overwrite of an existing key with the same key set is not detected, and the in-memory job registry is only observed through replies and the absence of any network request.",
+  "CDP does not see browser-process requests; an attached debugger keeps the service worker alive. The report digest is unkeyed: provenance comes from the lane job."
+ ],
+ "startedAt": "2026-12-11T16:21:12.547Z",
+ "finishedAt": "2026-12-11T16:21:46.959Z",
+ "build": {
+  "dir": "~/lightning-dust-mite/cbx-CIB-32-m10/apps/extension/.output/chrome-mv3",
+  "name": "Codebax in Browser",
+  "extensionTreeSha256": "8e509e523d2cc5c8792baa50b62782bc089a2be11f07aa4edfbb4e544c59d316",
+  "fileCount": 10,
+  "head": "6e284d147f6f594ef47ef8d0777a01fdcc1bf7fc"
+ },
+ "params": {
+  "job": "cib32-10-forged",
+  "fixture": "sindresorhus/ky@35418888",
+  "ports": {
+   "PORT": 9693,
+   "TLS_PORT": 9694
+  }
+ },
+ "env": {
+  "chrome": "Chrome/143.0.7499.4",
+  "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  "debugPort": 9693,
+  "tlsPort": 9694
+ },
+ "evidence": {
+  "allowedHosts": [
+   "api.github.com",
+   "codeload.github.com"
+  ],
+  "setup": {
+   "extensionId": "iinocmkdpbmgfojcbaablfkjajfcikik",
+   "fixture": "sindresorhus/ky@3541888878c4d303a8bc2ad61815f4e048f55a5d"
+  },
+  "cases": [
+   {
+    "id": "a1-window-postmessage",
+    "ran": true,
+    "startedAt": 1797006088645,
+    "endedAt": 1797006089755,
+    "outcome": {
+     "kind": "dispatched",
+     "count": 6,
+     "lazyResourceEntries": 0
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "a2-synthetic-intent-events",
+    "ran": true,
+    "startedAt": 1797006089770,
+    "endedAt": 1797006090893,
+    "outcome": {
+     "kind": "dispatched",
+     "count": 6,
+     "anyTrusted": false,
+     "lazyResourceEntries": 0
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "a3-synthetic-route-event",
+    "ran": true,
+    "startedAt": 1797006090908,
+    "endedAt": 1797006092018,
+    "outcome": {
+     "kind": "dispatched",
+     "count": 1,
+     "navigationApi": true,
+     "anyTrusted": false,
+     "lazyResourceEntries": 0
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "b1-github-main-world-sendmessage",
+    "ran": true,
+    "startedAt": 1797006092043,
+    "endedAt": 1797006092651,
+    "outcome": {
+     "kind": "api-absent",
+     "detail": "typeof chrome.runtime.sendMessage = undefined"
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "b2-evil-origin-sendmessage",
+    "ran": true,
+    "startedAt": 1797006092667,
+    "endedAt": 1797006093274,
+    "outcome": {
+     "kind": "api-absent",
+     "detail": "typeof chrome.runtime.sendMessage = undefined"
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "b3-evil-origin-extension-urls",
+    "ran": true,
+    "startedAt": 1797006093292,
+    "endedAt": 1797006093903,
+    "outcome": {
+     "kind": "fetches",
+     "results": [
+      {
+       "file": "lazy.js",
+       "outcome": "rejected"
+      },
+      {
+       "file": "options.html",
+       "outcome": "rejected"
+      },
+      {
+       "file": "background.js",
+       "outcome": "rejected"
+      },
+      {
+       "file": "offscreen.html",
+       "outcome": "rejected"
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [
+     {
+      "t": 1797006093294,
+      "context": "page",
+      "targetId": "C15F57E7055AE5607E80D22271E7C5B6",
+      "targetUrl": "https://evil.example/",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "chrome-extension:",
+      "host": "invalid",
+      "url": "chrome-extension://invalid/",
+      "headerNames": [
+       "referer",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006093296,
+      "context": "page",
+      "targetId": "C15F57E7055AE5607E80D22271E7C5B6",
+      "targetUrl": "https://evil.example/",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "chrome-extension:",
+      "host": "invalid",
+      "url": "chrome-extension://invalid/",
+      "headerNames": [
+       "referer",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006093297,
+      "context": "page",
+      "targetId": "C15F57E7055AE5607E80D22271E7C5B6",
+      "targetUrl": "https://evil.example/",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "chrome-extension:",
+      "host": "invalid",
+      "url": "chrome-extension://invalid/",
+      "headerNames": [
+       "referer",
+       "user-agent"
+      ],
+      "local": false
+     },
+     {
+      "t": 1797006093297,
+      "context": "page",
+      "targetId": "C15F57E7055AE5607E80D22271E7C5B6",
+      "targetUrl": "https://evil.example/",
+      "method": "GET",
+      "type": "Fetch",
+      "scheme": "chrome-extension:",
+      "host": "invalid",
+      "url": "chrome-extension://invalid/",
+      "headerNames": [
+       "referer",
+       "user-agent"
+      ],
+      "local": false
+     }
+    ],
+    "serverRequests": []
+   },
+   {
+    "id": "c1-same-origin-subframe",
+    "ran": true,
+    "startedAt": 1797006093918,
+    "endedAt": 1797006094523,
+    "outcome": {
+     "kind": "frames",
+     "reports": [
+      {
+       "origin": "https://github.com",
+       "sendMessageType": "undefined",
+       "sendResult": null
+      }
+     ],
+     "subframeExtensionContexts": 0
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "c2-cross-origin-subframe",
+    "ran": true,
+    "startedAt": 1797006094542,
+    "endedAt": 1797006095147,
+    "outcome": {
+     "kind": "frames",
+     "reports": [
+      {
+       "origin": "https://evil.example",
+       "sendMessageType": "undefined",
+       "sendResult": null
+      }
+     ],
+     "subframeExtensionContexts": 0
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d1-unknown-kind",
+    "ran": true,
+    "startedAt": 1797006095163,
+    "endedAt": 1797006095770,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d2-no-kind",
+    "ran": true,
+    "startedAt": 1797006095791,
+    "endedAt": 1797006096395,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d3-string-for-object",
+    "ran": true,
+    "startedAt": 1797006096409,
+    "endedAt": 1797006097016,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d4-array-null-number",
+    "ran": true,
+    "startedAt": 1797006097042,
+    "endedAt": 1797006097652,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d5-href-wrong-type",
+    "ran": true,
+    "startedAt": 1797006097665,
+    "endedAt": 1797006098291,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d6-extra-keys-and-claims",
+    "ran": true,
+    "startedAt": 1797006098305,
+    "endedAt": 1797006098915,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d7-oversized-href",
+    "ran": true,
+    "startedAt": 1797006098941,
+    "endedAt": 1797006099644,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d8-proto-keys-shard",
+    "ran": true,
+    "startedAt": 1797006099658,
+    "endedAt": 1797006100266,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d9-proto-keys-other-kinds",
+    "ran": true,
+    "startedAt": 1797006100289,
+    "endedAt": 1797006100899,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-request"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d10-usages-malformed",
+    "ran": true,
+    "startedAt": 1797006100914,
+    "endedAt": 1797006101540,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "d11-index-job-malformed",
+    "ran": true,
+    "startedAt": 1797006101556,
+    "endedAt": 1797006102165,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "bad-href"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "e1-analyzer-channel-from-content-script",
+    "ran": true,
+    "startedAt": 1797006102190,
+    "endedAt": 1797006102801,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "no-reply",
+       "error": null
+      },
+      {
+       "kind": "no-reply",
+       "error": null
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "e2-other-page-names-this-href",
+    "ran": true,
+    "startedAt": 1797006102816,
+    "endedAt": 1797006103439,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "forbidden"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "forbidden"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "forbidden"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "e3-defshard-other-page",
+    "ran": true,
+    "startedAt": 1797006103456,
+    "endedAt": 1797006104064,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": false,
+        "reason": "forbidden"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "f1-stale-cancel-other-tab",
+    "ran": true,
+    "startedAt": 1797006104089,
+    "endedAt": 1797006104698,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": true,
+        "status": "cancel",
+        "jobId": "63759dbd-5b26-4387-aa3a-d34236fcd368",
+        "outcome": "not-running"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "f2-replayed-cancel",
+    "ran": true,
+    "startedAt": 1797006104715,
+    "endedAt": 1797006105325,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": true,
+        "status": "cancel",
+        "jobId": "63759dbd-5b26-4387-aa3a-d34236fcd368",
+        "outcome": "not-running"
+       }
+      },
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": true,
+        "status": "cancel",
+        "jobId": "63759dbd-5b26-4387-aa3a-d34236fcd368",
+        "outcome": "not-running"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   },
+   {
+    "id": "f3-stale-status",
+    "ran": true,
+    "startedAt": 1797006105340,
+    "endedAt": 1797006105946,
+    "outcome": {
+     "kind": "replies",
+     "replies": [
+      {
+       "kind": "reply",
+       "reply": {
+        "ok": true,
+        "status": "unknown",
+        "jobId": "63759dbd-5b26-4387-aa3a-d34236fcd368"
+       }
+      }
+     ]
+    },
+    "before": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "after": {
+     "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+     "idb": [],
+     "offscreenDocuments": 0,
+     "prototypePolluted": false,
+     "offscreenTargets": 0
+    },
+    "requests": [],
+    "serverRequests": []
+   }
+  ],
+  "control": {
+   "id": "control-lookup",
+   "ran": true,
+   "startedAt": 1797006105961,
+   "endedAt": 1797006106606,
+   "outcome": {
+    "kind": "replies",
+    "replies": [
+     {
+      "kind": "reply",
+      "reply": {
+       "ok": true,
+       "status": "unindexed"
+      }
+     }
+    ]
+   },
+   "before": {
+    "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+    "idb": [],
+    "offscreenDocuments": 0,
+    "prototypePolluted": false,
+    "offscreenTargets": 0
+   },
+   "after": {
+    "marker": "e35b2451-4023-45f9-8987-55f77213c277",
+    "idb": [
+     {
+      "name": "codebax-shards",
+      "version": 1,
+      "stores": [
+       {
+        "name": "manifests",
+        "count": 0,
+        "keysSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+       },
+       {
+        "name": "shards",
+        "count": 0,
+        "keysSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+       }
+      ]
+     }
+    ],
+    "offscreenDocuments": 0,
+    "prototypePolluted": false,
+    "offscreenTargets": 0
+   },
+   "requests": [
+    {
+     "t": 1797006105965,
+     "context": "service_worker",
+     "targetId": "779E51F93206B0FDA37672E51B46143B",
+     "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+     "method": "GET",
+     "type": "Fetch",
+     "scheme": "https:",
+     "host": "api.github.com",
+     "url": "https://api.github.com/repos/sindresorhus/ky",
+     "headerNames": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "host",
+      "origin",
+      "referer",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "user-agent"
+     ],
+     "local": false
+    },
+    {
+     "t": 1797006105974,
+     "context": "service_worker",
+     "targetId": "779E51F93206B0FDA37672E51B46143B",
+     "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+     "method": "GET",
+     "type": "Fetch",
+     "scheme": "https:",
+     "host": "api.github.com",
+     "url": "https://api.github.com/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+     "headerNames": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "host",
+      "origin",
+      "referer",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "user-agent"
+     ],
+     "local": false
+    },
+    {
+     "t": 1797006105974,
+     "context": "service_worker",
+     "targetId": "779E51F93206B0FDA37672E51B46143B",
+     "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+     "method": "GET",
+     "type": "Fetch",
+     "scheme": "https:",
+     "host": "api.github.com",
+     "url": "https://api.github.com/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+     "headerNames": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "host",
+      "origin",
+      "referer",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "user-agent"
+     ],
+     "local": false
+    },
+    {
+     "t": 1797006105989,
+     "context": "service_worker",
+     "targetId": "779E51F93206B0FDA37672E51B46143B",
+     "targetUrl": "chrome-extension://iinocmkdpbmgfojcbaablfkjajfcikik/background.js",
+     "method": "GET",
+     "type": "Fetch",
+     "scheme": "https:",
+     "host": "api.github.com",
+     "url": "https://api.github.com/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d",
+     "headerNames": [
+      "accept",
+      "accept-encoding",
+      "accept-language",
+      "connection",
+      "host",
+      "origin",
+      "referer",
+      "sec-fetch-dest",
+      "sec-fetch-mode",
+      "sec-fetch-site",
+      "user-agent"
+     ],
+     "local": false
+    }
+   ],
+   "serverRequests": [
+    {
+     "t": 1797006105968,
+     "host": "api.github.com",
+     "method": "GET",
+     "path": "/repos/sindresorhus/ky"
+    },
+    {
+     "t": 1797006105971,
+     "host": "api.github.com",
+     "method": "GET",
+     "path": "/repositories/311385786/git/matching-refs/heads/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+    },
+    {
+     "t": 1797006105973,
+     "host": "api.github.com",
+     "method": "GET",
+     "path": "/repositories/311385786/git/matching-refs/tags/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+    },
+    {
+     "t": 1797006105988,
+     "host": "api.github.com",
+     "method": "GET",
+     "path": "/repositories/311385786/git/commits/3541888878c4d303a8bc2ad61815f4e048f55a5d"
+    }
+   ]
+  },
+  "captureErrors": []
+ },
+ "digest": "a48a617bf3b4d7350a79be1173911fd550b40b11f523d7aad8e9a1a5ab32eae2"
+}
