@@ -78,3 +78,7 @@ Does not prove:
 - Repeat runs, other fixtures and a cold-worker measurement: not done.
 
 No Jira transition is made by this PR.
+
+## Note (added with the download-path evidence, 2026-12-11)
+
+This report was produced under the three-phase plan (`idle`, `lookup`, `analysis`). PR #589 added a fourth phase, `download`, so `node tools/chrome-e2e/netCaptureCheck.mjs net-capture-offscreen-2026-12-11.json` at `mvp-1.1` after #589 returns exit 1 (`stored outcome complete but the evidence derives incomplete`). A re-check needs the checker from before #589: at `406b85f8` (the first parent of the #589 merge) it returns exit 0. The report content is unchanged. The download path that this report lists as NOT_RUN is covered by `net-capture-download-2026-12-11.md`.
