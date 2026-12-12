@@ -9,7 +9,7 @@ mvp-1.0 lacks the four `pnpm-workspace.yaml` overrides that mvp-1.1 has, so the 
 ## Proposed operation (one operation, one PR on mvp-1.0)
 
 1. Cherry-pick `cd3552912afb8793cca468dce14079b9b6354133` (overrides and lockfile).
-2. Cherry-pick `0eed4ce1` (licence-snapshot refresh for the overridden packages; also adds the earlier proposal doc under `docs/engineering/proposals/`).
+2. Cherry-pick `0eed4ce1` (licence-snapshot refresh for the overridden packages). This commit also modifies `docs/engineering/proposals/CIB-32-licence-snapshot-refresh.md`, which does not exist on mvp-1.0, so the cherry-pick hits a modify/delete conflict. Resolve it by taking only the `tools/quality-gates/licence-snapshot.json` hunk and dropping the proposal-doc hunk (`git rm` that path before continuing).
 3. Verify on the result: `pnpm install --frozen-lockfile --ignore-scripts`, `node tools/quality-gates/licences.mjs` (expect PASS), and the vulnerability gate over a fresh `pnpm audit --json` report (expect no blocking advisory).
 
 The two commits must land together so no revision of 1.0 has a red licence gate.
