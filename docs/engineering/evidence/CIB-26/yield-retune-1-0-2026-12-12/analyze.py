@@ -47,13 +47,19 @@ for a in ARMS:
         vals = [x[mi] for k in ROUNDS for x in D[a].get(k, [])]
         if not vals:
             continue
-        row = {"n": len(vals), "median_ms": round(S.median(vals), 1), "job_medians": {k: round(S.median([x[mi] for x in D[a][k]]), 1) for k in D[a]}}
+        row = {
+            "n": len(vals),
+            "median_ms": round(S.median(vals), 1),
+            "job_medians": {k: round(S.median([x[mi] for x in D[a][k]]), 1) for k in D[a]},
+        }
         if a != "base":
             pr = ratios(a, "base", mi)
             row["paired_median_ratio"] = round(S.median(pr), 4)
             row["paired_min_q1_med_q3_max"] = q(pr)
             # per-round paired median (spread across rounds = noise)
-            row["per_round_ratio"] = {k: round(S.median([n[mi] / d[mi] for n, d in zip(D[a][k], D["base"][k], strict=False)]), 3) for k in D[a] if k in D["base"]}
+            row["per_round_ratio"] = {
+                k: round(S.median([n[mi] / d[mi] for n, d in zip(D[a][k], D["base"][k], strict=False)]), 3) for k in D[a] if k in D["base"]
+            }
         res[f"{a}/{nm}"] = row
 # A/A noise floor: c40a vs c40b paired
 for mi, nm in ((0, "M"), (1, "P")):
