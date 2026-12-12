@@ -32,14 +32,14 @@ The 40 ms cost FAIL reproduces on a 1.0 tree against a 1.0 baseline (pooled 1.12
 
 ## 3. Cancel acknowledgement
 
-| Arm (jobs) | In-phase extract cancels | Acked, within 250 ms | Failures |
+| Arm (jobs) | In-phase extract cancels | Acked within 250 ms | Failures (offset, outcome, ms) |
 |---|---|---|---|
-| c45 (2 jobs) | 50 | 46 | 1 acked at 499.5 ms (+750), `ack-timeout` 349.4 ms (+300, no offscreen), `ack-timeout` 384.0 and 368.3 ms (+1000, offscreen created) |
-| c50 (2 jobs) | 50 | 46 | `ack-timeout` 439.5 ms (+300, no offscreen), `ack-timeout` 413.2, 332.8, 304.8 ms (+1000, offscreen created) |
-| c40uv (1 job) | 25 | 8 | 17 `ack-timeout` (270 to 993 ms): `user-visible` priority loses the property the background yield provides, rejected |
+| c45 (2 jobs) | 50 | 45 | +1000 `ack-timeout` 384.0 and 368.3 (offscreen created); +300 `ack-timeout` 349.4; +750 acked at 499.5 and at 387.4 |
+| c50 (2 jobs) | 50 | 46 | +1000 `ack-timeout` 413.2, 332.8, 304.8 (offscreen created); +300 `ack-timeout` 439.5 |
+| c40uv (1 job) | 25 | 0 | 17 `ack-timeout` (266 to 993 ms) and 8 acked at 590 to 780 ms: `user-visible` priority loses the property the background yield provides, rejected |
 | c40 (earlier notes, 1.0 and 1.1) | 25 + 25 | 50 | none, worst 134.1 ms |
 
-The +1000 ms failures at 45 and 50 ms coincide with extraction ending: the 45 and 50 ms arms extract in about 1000 ms, so the cancel lands at the extraction to indexing boundary (inbound message delay 186 to 265 ms, then an offscreen document is created: the "415 ms anomaly" signature). The probe on the shipped 40 ms build confirms this is not specific to the yield interval: with the cancel at +1050 to +1200 ms (extraction takes about 1200 ms at 40 ms) 13 of 20 cancels were `ack-timeout` (208 to 360 ms, offscreen created) while +1000 ms were 5 of 5 acked (79 to 128 ms). So the earlier 415.4 ms event is explained as a pre-existing end-of-extraction cancel weakness (cancel racing the phase transition), not as a 50 ms property. That weakness is a separate defect: no cancel offset in the current plan lands there for 40 ms, which is why 40 ms looked clean. The two mid-extraction slow acks at +300 and +750 ms (one each in c45 and c50, one at 499.5 ms) are not explained and, at n = 50 per arm, neither confirm nor exclude a real tail.
+The +1000 ms failures at 45 and 50 ms coincide with extraction ending: those arms extract in about 1000 ms, so the cancel lands near the extraction to indexing boundary, and each of those five runs shows an offscreen document created. A probe on the shipped 40 ms build points the same way: with the cancel at +1050 to +1200 ms (extraction takes about 1200 ms at 40 ms) 12 of 20 cancels were `ack-timeout` (208.3 to 360.3 ms, offscreen created in all 12) while +1000 ms were 5 of 5 acked (79 to 128 ms). Hypothesis (not shown on the 415.4 ms run itself, which is not in this data set): the earlier 415 ms event is the same end-of-extraction cancel weakness, a cancel racing the extract to index transition, and not a 50 ms property. Measured inbound message delays in the failing runs vary (about 20 to 265 ms in c45/c50, `split.inboundMs`, taken from the raw report and not otherwise verified); the mechanism is NOT_VERIFIED. The slow acks away from the extraction end (c45 +750 ms at 499.5 and 387.4 ms acked, c45 +300 ms 349.4 ms and c50 +300 ms 439.5 ms timeouts, none with an offscreen document) are 4 of 100 in-phase cancels at 45 and 50 ms together; they are not explained and at this size neither confirm nor exclude a real tail.
 
 ## 4. Statuses
 
@@ -47,20 +47,21 @@ The +1000 ms failures at 45 and 50 ms coincide with extraction ending: the 45 an
 |---|---|---|---|---|
 | Paired median extraction ratio <= 1.10, M (this note) | FAIL (1.125 pooled) | PASS (0.913) | PASS (0.949) | PASS (0.930) |
 | Same, P | FAIL (1.173) | PASS (0.958) | PASS (0.989) | PASS (0.890) |
-| Every in-phase extract cancel acked within 250 ms (25 per job, harness offsets) | PASS (earlier notes, 50 of 50) | FAIL (46 of 50) | FAIL (46 of 50) | FAIL (8 of 25) |
+| Every in-phase extract cancel acked within 250 ms (25 per job, harness offsets) | PASS (earlier notes, 50 of 50) | FAIL (45 of 50) | FAIL (46 of 50) | FAIL (0 of 25) |
 | `offscreenNeverCreated` | PASS (earlier notes) | FAIL (1 job, boundary) | FAIL (1 job, boundary) | not evaluated |
 | Idle machine | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED |
-| Cancel at extraction end for any arm (boundary defect) | FAIL (probe: 13 of 20 timeouts at +1050 to +1200) | FAIL | FAIL | NOT_RUN |
+| Cancel at extraction end for any arm (boundary defect) | FAIL (probe: 12 of 20 timeouts at +1050 to +1200) | FAIL | FAIL | NOT_RUN |
 | Download cancel offsets other than +100, other hardware, scan-timeout rates | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
 
 ## 5. Trade-off curve and minimum failing margin
 
-On this host and 1.0 tree the only parameters tried form this curve: 40 ms passes cancel at the plan offsets but fails cost by 0.025 to 0.073 over the guard (pooled M 1.125 and P 1.173; 1.108 and 1.152 earlier); 45 and 50 ms pass cost with margin but fail the 250 ms cancel criterion in 4 of 50 in-phase cancels each (best case 46 of 50; failing acks are 54.8 ms (304.8) to 249.5 ms (499.5) over the 250 ms bound); `user-visible` is cheap but unacceptable on cancel. 35 and 25 ms (earlier notes) fail cost. No tested parameter passes both bars honestly, so no retune was implemented and the guard was not adjusted.
+On this host and 1.0 tree the parameters tried form this curve: 40 ms passes cancel at the plan offsets but fails cost by 0.025 (pooled M 1.125) to 0.073 (pooled P 1.173) over the guard (1.108 and 1.152 in the earlier note); 45 ms passes cost but 5 of 50 in-phase cancels exceed 250 ms and 50 ms passes cost but 4 of 50 do (smallest overshoot 54.8 ms at 304.8 ms, largest 249.5 ms at 499.5 ms); `user-visible` is cheap but 0 of 25 are within 250 ms. 35 and 25 ms (earlier notes) fail cost. No tested parameter passes both bars, so no retune was implemented and the guard was not adjusted.
 
 ## 6. Decision and follow-up
 
 - Retune PR (base `mvp-1.0`): NOT_RUN. No candidate passes the guard and the cancel criterion together.
-- Open for the owner: (a) the end-of-extraction cancel weakness (cancel racing the extract to index transition; reproduces at 40 ms) is a real defect that explains the 415 ms event and should be a ticket or fixed in code (for example polling the cancel token when extraction completes before indexing starts); with it fixed, 45 or 50 ms may become acceptable, but the mid-extraction slow acks (3 of 100) would still need a larger sample; (b) a retune to 45 ms is a documented engineering trade-off the owner may authorize after (a), re-measured with `CANCEL_REPS` above 5 and an offset set that includes the extraction end.
+- Follow-up: the end-of-extraction cancel weakness reproduces at 40 ms and is the leading hypothesis for the 415 ms event (hypothesis, not proven). It should be diagnosed and fixed in code; only then can 45 or 50 ms be re-measured with `CANCEL_REPS` of at least 10 and an offset set that includes the extraction end. The 4 in-phase slow acks away from the boundary would need a larger sample.
+- Normalization: the `diff-*.patch` copies had trailing whitespace stripped (repository whitespace check), so they no longer apply byte-exactly; the data files were not changed.
 
 ## 7. Provenance
 

@@ -4,12 +4,12 @@ index a6dbb0c0..983aef98 100644
 +++ b/apps/extension/src/tar.ts
 @@ -522,7 +522,7 @@ function messageChannelYield(): Promise<void> {
  }
- 
+
  interface PostTaskScheduler {
 -  postTask?: (callback: () => void, options: { priority: "background" }) => Promise<unknown>;
 +  postTask?: (callback: () => void, options: { priority: "user-visible" }) => Promise<unknown>;
  }
- 
+
  /**
 @@ -533,7 +533,7 @@ interface PostTaskScheduler {
  function yieldToEventLoop(): Promise<void> {
@@ -19,4 +19,3 @@ index a6dbb0c0..983aef98 100644
 +    return scheduler.postTask(() => {}, { priority: "user-visible" }).then(() => {});
    return messageChannelYield();
  }
- 
