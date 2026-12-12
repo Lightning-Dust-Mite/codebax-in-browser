@@ -22,7 +22,7 @@
 | rank17 | 0.0149 | 0.671 | **67** | 2 | 0 |
 | rank18 | 0.0123 | 0.811 | **86** | 8 | 0 |
 
-M1 FAILS 5 of 10 frames (rank14 to rank18; worst 86 of 2,500 = 0.0344, 4.1 times the nominal 0.00833). M2 FAILS 0 frames (max 8). The v3 control passed 0 replicates on every frame, so no harness-fault signal (O4 not triggered). The full-rule M1 rates are below the CP-only proxy of the review at ranks 14 and 18 (59 vs 37, 86 vs 95 of 2,500 on different seeds; not a like-for-like comparison) and above nominal on the same frames, so the F1 risk is CONFIRMED for the full rule, not removed by the symbol bootstrap.
+M1 FAILS 5 of 10 frames (rank14 to rank18; worst 86 of 2,500 = 0.0344, 4.1 times the nominal 0.00833). M2 FAILS 0 frames (max 8). The v3 control passed 0 replicates on every frame, so no harness-fault signal (O4 not triggered). F1 is CONFIRMED for the full M1 rule as implemented in the probe: five frames exceed the pinned count. Comparison with the review's CP-only proxy (different seed 20261211, different sample draws, a different implementation) is NOT like-for-like and shows an unexplained discrepancy: at rank14 the probe's M1 passed 59 of 2,500 against 37 for the CP-only proxy, although the full rule should not pass more than its CP component on the same sample. Possible causes (not investigated): sampling noise at these counts (the binomial sd at 50 is about 7), or a difference between the probe's M1 and the review's proxy. This is an open NOT_VERIFIED item for the independent review of the instrument.
 
 ## Power check (conditional alternative, one third of permitted error, R = 500; one-sided 99% CP lower bound vs 0.70 at rho_symbol 0.3)
 | rho_repo | M1 passes | M1 lower99 | M2 passes | M2 lower99 | v3 passes | v3 lower99 |
