@@ -27,7 +27,20 @@ const goodFlow = (variant = "dismiss") => ({
   openUrl: EXPECT.g2.openUrl,
   pipelineEvidence: { jobRequests: 1, source: "test" },
 });
-const liveFlows = () => ({ direct: goodFlow("direct"), dismiss: goodFlow("dismiss"), escape: goodFlow("escape") });
+const liveFlows = () => ({
+  direct: goodFlow("direct"),
+  dismiss: goodFlow("dismiss"),
+  escape: goodFlow("escape"),
+  "idle-dismiss": { afterIdleDismiss: [] },
+  "idle-escape": { afterIdleDismiss: [] },
+  "cancel-retry": {
+    cancelPressed: true,
+    afterCancel: [card("Indexing was cancelled.", "Try again", "Dismiss")],
+    retryPressed: true,
+    retryRunning: [card("Indexing 3 of 40 files", "Cancel")],
+    retryEnded: [card(PARTIAL_SENTENCE, "Dismiss")],
+  },
+});
 const byId = (results, id) => results.find((r) => r.id === id);
 
 test("registry: stable unique ids, literal expectations pinned to the ky commit", () => {

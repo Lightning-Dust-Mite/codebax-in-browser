@@ -14,7 +14,7 @@ import { KY } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const FORBIDDEN_PORTS = new Set([9333, 9339, 9340]); // other sessions' browsers: never touched
-export const MIN_RATE_LIMIT_PER_FLOW = 8; // unauthenticated core calls one flow may use (measured: 4 per flow, a lookup of an unseen commit and one index job)
+export const MIN_RATE_LIMIT_PER_FLOW = 8; // unauthenticated core calls one flow may use (measured: 4 per flow, a lookup of an unseen commit and one index job; cancel-retry runs two jobs)
 const FLOW_BUDGET_MS = 4 * 60_000;
 const START_URL = `https://github.com/${KY.repo}/blob/${KY.sha}/${KY.startPath}`;
 export const MARKER = "golden-no-reload-marker";
@@ -88,6 +88,9 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     offer: null,
     idle: null,
     afterIdleDismiss: null,
+    afterCancel: null,
+    retryRunning: null,
+    retryEnded: null,
     jobEnded: null,
     afterFinishedDismiss: null,
     next: null,
@@ -251,7 +254,33 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     await waitButton("Start indexing", 8_000);
     flow.idle = await cards();
     await shot("index-view-idle");
+    if (mode === "idle-dismiss" || mode === "idle-escape") {
+      // CIB-144: the idle view is dismissed before any job starts; the run ends here (one lookup of the unseen commit, no index job)
+      if (mode === "idle-dismiss") await press("Dismiss");
+      else await pressEscape();
+      await sleep(600);
+      flow.afterIdleDismiss = await cards();
+      await shot(mode === "idle-dismiss" ? "idle-dismissed" : "idle-escaped");
+      return { flow, shots, browser };
+    }
     await press("Start indexing");
+    if (mode === "cancel-retry") {
+      // CIB-144: cancel the running job, then Try again starts a second job that runs to the end
+      flow.cancelPressed = (await waitButton("Cancel", 20_000)) ? await press("Cancel") : false;
+      if (flow.cancelPressed) {
+        await waitFor(async () => (await cards()).some((c) => /cancelled/i.test(c.text)), 15_000);
+        flow.afterCancel = await cards();
+        await shot("cancelled");
+        flow.retryPressed = await press("Try again");
+        if (flow.retryPressed) {
+          flow.retryRunning = (await waitButton("Cancel", 20_000)) ? await cards() : null;
+          await waitFor(async () => (await cards()).some((c) => /Partial index:|Indexing complete/.test(c.text)), FLOW_BUDGET_MS);
+          flow.retryEnded = await cards();
+          await shot("retry-finished");
+        }
+      }
+      return { flow, shots, browser };
+    }
     const t0 = Date.now();
     let last = "";
     while (Date.now() - t0 < FLOW_BUDGET_MS) {

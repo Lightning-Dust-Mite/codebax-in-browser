@@ -8,7 +8,7 @@
 // happened cannot pass).
 
 import { judgePyCompletion, judgePyIndexing, judgePyNext, judgePyProgress, judgePyResult } from "./pyJourney.mjs";
-import { OFFER_SENTENCE, PARTIAL_SENTENCE } from "./scenarios.mjs";
+import { CANCELLED_SENTENCE, OFFER_SENTENCE, PARTIAL_SENTENCE } from "./scenarios.mjs";
 
 const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 const textOf = (cards) => (cards ?? []).map((c) => c.text).join(" | ");
@@ -123,6 +123,39 @@ export function judgeIdleDismissed(flow) {
   return verdict(reasons, summarize(flow.afterIdleDismiss));
 }
 
+/** CIB-144 cancel: Cancel on the running job leaves the plain cancelled text with Try again and no Cancel. */
+export function judgeCancel(flow) {
+  const reasons = [];
+  if (flow.cancelPressed !== true) reasons.push("Cancel was not visible on the running job, so it was never pressed");
+  else if (flow.afterCancel === null) reasons.push("the state after Cancel was never observed");
+  else {
+    const card = flow.afterCancel.find((c) => c.text.includes(CANCELLED_SENTENCE));
+    if (card === undefined) reasons.push(`no card says "${CANCELLED_SENTENCE}": ${JSON.stringify(textOf(flow.afterCancel))}`);
+    else {
+      if (!card.shown.includes("Try again")) reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected Try again`);
+      if (card.shown.includes("Cancel")) reasons.push("Cancel is still offered after the job was cancelled");
+    }
+  }
+  return verdict(reasons, summarize(flow.afterCancel));
+}
+
+/** CIB-144 retry: Try again after Cancel starts a second job (Cancel visible again) that ends in the plain Partial card with Dismiss only. */
+export function judgeRetry(flow) {
+  const reasons = [];
+  if (flow.retryPressed !== true) reasons.push("Try again was not pressed (no cancelled card offered it)");
+  else {
+    if (flow.retryRunning === null) reasons.push("no second running job (Cancel visible) was observed after Try again");
+    if (flow.retryEnded === null) reasons.push("the second job's end was never observed");
+    else {
+      const done = flow.retryEnded.filter((c) => c.text.includes(PARTIAL_SENTENCE));
+      if (done.length !== 1) reasons.push(`${done.length} card(s) say "${PARTIAL_SENTENCE}", expected exactly 1`);
+      else if (!sameSet(done[0].shown, ["Dismiss"]))
+        reasons.push(`visible buttons are ${JSON.stringify(done[0].shown)}, expected exactly [Dismiss]`);
+    }
+  }
+  return verdict(reasons, { running: summarize(flow.retryRunning), ended: summarize(flow.retryEnded) });
+}
+
 /** The very next lookup on the same document. `variant` is direct, dismiss or escape. */
 export function judgeNext(flow, variant) {
   const reasons = [];
@@ -212,6 +245,8 @@ export const JUDGES = Object.freeze({
   "GJ-TS-INDEX-004": (f) => judgeCompletion(f),
   "GJ-TS-IDLE-001": (f) => judgeIdleDismissed(f),
   "GJ-TS-IDLE-002": (f) => judgeIdleDismissed(f),
+  "GJ-TS-CANCEL-001": (f) => judgeCancel(f),
+  "GJ-TS-RETRY-001": (f) => judgeRetry(f),
   "GJ-TS-NEXT-001": (f) => judgeNext(f, "direct"),
   "GJ-TS-NEXT-002": (f) => judgeNext(f, "dismiss"),
   "GJ-TS-NEXT-003": (f) => judgeNext(f, "escape"),
