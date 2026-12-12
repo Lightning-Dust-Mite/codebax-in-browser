@@ -1,0 +1,37 @@
+start 2026-12-12T03:23:06Z head f153f94274738bcdc8eed2cbfbb8e3f053dcb85c
+active-1 admission: ADMIT heavy | pressure=1 swapIO=0.5MiB/s compressor=5% load/core=0.3 | uptime: 11:23  up 5 days, 16:26, 4 users, load averages: 3.04 4.45 5.03 | chrome procs: 
+active-1 launch 2026-12-12T03:23:17Z
+active-1 exit 0 2026-12-12T04:23:05Z | uptime: 12:23  up 5 days, 17:26, 4 users, load averages: 19.08 12.30 7.95
+control-1 admission: ADMIT heavy | pressure=1 swapIO=1.8MiB/s compressor=5% load/core=1.6 | uptime: 12:23  up 5 days, 17:26, 4 users, load averages: 18.94 12.48 8.06 | chrome procs: 
+control-1 launch 2026-12-12T04:23:16Z
+control-1 exit 0 2026-12-12T05:20:51Z | uptime: 13:20  up 5 days, 18:23, 4 users, load averages: 3.99 4.23 5.39
+idle-1 wait 1:   note: swap is mostly used but current swap I/O and pressure are low: historical, not current exhaustion
+idle-1 admission: ADMIT heavy | pressure=1 swapIO=1.8MiB/s compressor=3% load/core=0.3 | uptime: 13:23  up 5 days, 18:26, 4 users, load averages: 3.26 4.06 5.16 | chrome procs: 
+idle-1 launch 2026-12-12T05:23:13Z
+idle-1 exit 0 2026-12-12T06:20:09Z | uptime: 14:20  up 5 days, 19:23, 4 users, load averages: 2.51 3.17 4.17
+idle-storage-1 admission: ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=6% load/core=0.2 | uptime: 14:20  up 5 days, 19:23, 4 users, load averages: 2.51 3.15 4.15 | chrome procs: 
+idle-storage-1 launch 2026-12-12T06:20:20Z
+idle-storage-1 exit 0 2026-12-12T07:17:32Z | uptime: 15:17  up 5 days, 20:20, 4 users, load averages: 14.25 10.07 6.53
+control-2 wait 1:   reason: disk gate: heavy refused in tier low; tier=low free=98.8 GiB bytes=106100371456
+control-2 wait 2:   reason: disk gate: heavy refused in tier low; tier=low free=98.8 GiB bytes=106097807360
+control-2 wait 3:   reason: disk gate: heavy refused in tier low; tier=low free=98.8 GiB bytes=106095988736
+control-2 wait 4:   reason: disk gate: heavy refused in tier low; tier=low free=98.8 GiB bytes=106105962496
+control-2 wait 5:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107175641088
+control-2 wait 6:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107173408768
+control-2 wait 7:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107170656256
+control-2 wait 8:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107169607680
+control-2 wait 9:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107172360192
+control-2 wait 10:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107170947072
+control-2 wait 11:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107161788416
+control-2 wait 12:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107160305664
+control-2 wait 13:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107157831680
+control-2 wait 14:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107153817600
+control-2 admission: ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=8% load/core=0.2 | uptime: 15:48  up 5 days, 20:51, 4 users, load averages: 2.79 2.92 3.37 | chrome procs: 
+control-2 launch 2026-12-12T07:48:13Z
+control-2 exit 0 2026-12-12T08:44:43Z | uptime: 16:44  up 5 days, 21:47, 4 users, load averages: 4.23 3.55 3.28
+active-2 wait 1:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107160584192
+active-2 wait 2:   reason: disk gate: heavy refused in tier low; tier=low free=99.8 GiB bytes=107156930560
+active-2 admission: ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=9% load/core=0.4 | uptime: 16:49  up 5 days, 21:52, 4 users, load averages: 4.31 3.44 3.26 | chrome procs: 
+active-2 launch 2026-12-12T08:49:15Z
+active-2 exit 0 2026-12-12T09:47:47Z | uptime: 17:47  up 5 days, 22:50, 4 users, load averages: 4.82 4.55 4.19
+ALLDONE
