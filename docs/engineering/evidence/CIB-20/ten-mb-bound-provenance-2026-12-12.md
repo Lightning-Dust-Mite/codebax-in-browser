@@ -12,7 +12,7 @@ Sources are read from `origin/mvp-1.1` and cited by path; live Jira and the foun
 
 ## Ratified or not
 
-- Not ratified in the sense of a recorded founder ratification: V2-RESULTS says "the founder has NOT ratified"; every `growth.json` carries `parametersRatified: false`; the 1.0 ledger row (`docs/engineering/MIGRATION-LEDGER`-style V2 row in `MVP1.0-ACCEPTANCE-LEDGER.md`) names founder item 17 as pending.
+- Not ratified in the sense of a recorded founder ratification: V2-RESULTS says "the founder has NOT ratified"; every `growth.json` carries `parametersRatified: false`; the 1.0 ledger row (V2 growth row in `docs/engineering/MVP1.0-ACCEPTANCE-LEDGER.md`) names founder item 17 as pending.
 - Conflicting later wording: `docs/engineering/V2-REMAINING-PLAN.md` (update 2026-12-10) and `current-build-arms-rep3-2026-12-10.md` call the bound an "initial operational parameter approved 2026-12-10 subject to independent methodological verification" and not final-ratified. No durable founder decision record for that approval was found by `git grep` on mvp-1.1; the independent methodological review (founder item C6) is NOT_RUN. Treat it as provisional. This note does not ratify it and a result against it is not a ratified V2 verdict.
 
 ## What the measurements say (separately from the bound)
@@ -32,6 +32,6 @@ Observations (descriptive, no inferential statistic, n is 1 to 3): the no-extens
 ## Status labels
 
 - 10 MB bound ratified: **NOT_VERIFIED** (no ratification record found; later text says provisional approval).
-- Measured results against the bound: FAIL for 5 of 9 active-arm runs, printed PASS for the others; all under unratified parameters.
+- Measured results against the bound: FAIL for 5 of 6 active-arm runs (the +0.1 run printed PASS); all under unratified parameters.
 - Product-level V2: **NOT_VERIFIED**. Independent statistician review (C6): **NOT_RUN**.
 - Not asserted: any PASS, any leak finding, any attribution.
