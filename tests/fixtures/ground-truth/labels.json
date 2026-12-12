@@ -1,0 +1,207 @@
+{
+  "schema": "codebax-ground-truth-labels/1",
+  "positions": "file is relative to the fixture project directory ts/<project>/; line is 1-based; token is matched as a whole identifier (letters, digits, _ and $ are word characters) and nth is the 0-based occurrence of that token on the line; columns are derived by the scorer, never typed by hand",
+  "labels": [
+    {
+      "id": "REF-MOD-add", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 1, "token": "add", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "add", "nth": 0 },
+        { "file": "use.ts", "line": 2, "token": "add", "nth": 0 },
+        { "file": "use.ts", "line": 3, "token": "add", "nth": 0 },
+        { "file": "use.ts", "line": 10, "token": "add", "nth": 0 }
+      ],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-k", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 4, "token": "k", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "k", "nth": 0 },
+        { "file": "use.ts", "line": 7, "token": "k", "nth": 0 }
+      ],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-C", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 5, "token": "C", "nth": 0 },
+      "required": [{ "file": "use.ts", "line": 1, "token": "C", "nth": 0 }],
+      "neutral": [{ "file": "use.ts", "line": 4, "token": "C", "nth": 0 }]
+    },
+    {
+      "id": "REF-MOD-C.m", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 6, "token": "m", "nth": 0 },
+      "required": [{ "file": "use.ts", "line": 5, "token": "m", "nth": 0 }],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-I", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 8, "token": "I", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "I", "nth": 0 },
+        { "file": "use.ts", "line": 6, "token": "I", "nth": 0 }
+      ],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-U", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 9, "token": "U", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "U", "nth": 0 },
+        { "file": "use.ts", "line": 7, "token": "U", "nth": 0 }
+      ],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-E", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 10, "token": "E", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "E", "nth": 0 },
+        { "file": "use.ts", "line": 8, "token": "E", "nth": 0 }
+      ],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-E.A", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 10, "token": "A", "nth": 0 },
+      "required": [{ "file": "use.ts", "line": 8, "token": "A", "nth": 0 }],
+      "neutral": []
+    },
+    {
+      "id": "REF-MOD-o-overloads", "kind": "references", "project": "modules",
+      "declaration": { "file": "lib.ts", "line": 11, "token": "o", "nth": 0 },
+      "required": [
+        { "file": "use.ts", "line": 1, "token": "o", "nth": 0 },
+        { "file": "use.ts", "line": 9, "token": "o", "nth": 0 }
+      ],
+      "neutral": [
+        { "file": "lib.ts", "line": 12, "token": "o", "nth": 0 },
+        { "file": "lib.ts", "line": 13, "token": "o", "nth": 0 }
+      ]
+    },
+    {
+      "id": "REF-SCOPE-outer-x", "kind": "references", "project": "scopes",
+      "declaration": { "file": "s.ts", "line": 1, "token": "x", "nth": 0 },
+      "required": [{ "file": "s.ts", "line": 6, "token": "x", "nth": 0 }],
+      "neutral": []
+    },
+    {
+      "id": "REF-SCOPE-inner-x", "kind": "references", "project": "scopes",
+      "declaration": { "file": "s.ts", "line": 3, "token": "x", "nth": 0 },
+      "required": [{ "file": "s.ts", "line": 4, "token": "x", "nth": 0 }],
+      "neutral": []
+    },
+    {
+      "id": "REF-REEXP-f", "kind": "references", "project": "reexport",
+      "declaration": { "file": "orig.ts", "line": 1, "token": "f", "nth": 0 },
+      "required": [
+        { "file": "index.ts", "line": 1, "token": "f", "nth": 0 },
+        { "file": "index.ts", "line": 2, "token": "f", "nth": 0 },
+        { "file": "consumer.ts", "line": 1, "token": "f", "nth": 0 },
+        { "file": "consumer.ts", "line": 3, "token": "f", "nth": 0 }
+      ],
+      "neutral": [
+        { "file": "index.ts", "line": 2, "token": "g", "nth": 0 },
+        { "file": "consumer.ts", "line": 2, "token": "g", "nth": 0 },
+        { "file": "consumer.ts", "line": 4, "token": "g", "nth": 0 }
+      ]
+    },
+
+    {
+      "id": "HOV-MOD-add-call", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 2, "token": "add", "nth": 0 },
+      "expect": { "any_of": ["export function add(a: number, b: number): number"] }
+    },
+    {
+      "id": "HOV-MOD-add-decl", "kind": "hover", "project": "modules",
+      "at": { "file": "lib.ts", "line": 1, "token": "add", "nth": 0 },
+      "expect": { "any_of": ["export function add(a: number, b: number): number"] }
+    },
+    {
+      "id": "HOV-MOD-param-a", "kind": "hover", "project": "modules",
+      "at": { "file": "lib.ts", "line": 2, "token": "a", "nth": 0 },
+      "expect": { "any_of": ["a: number"] }
+    },
+    {
+      "id": "HOV-MOD-k", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 7, "token": "k", "nth": 0 },
+      "expect": { "any_of": ["export const k: string"] }
+    },
+    {
+      "id": "HOV-MOD-C", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 4, "token": "C", "nth": 0 },
+      "expect": { "any_of": ["export class C<T>"] }
+    },
+    {
+      "id": "HOV-MOD-C.m", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 5, "token": "m", "nth": 0 },
+      "expect": { "any_of": ["m(x: T): void"] }
+    },
+    {
+      "id": "HOV-MOD-I", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 6, "token": "I", "nth": 0 },
+      "expect": { "any_of": ["export interface I"] }
+    },
+    {
+      "id": "HOV-MOD-U", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 7, "token": "U", "nth": 0 },
+      "expect": { "any_of": ["export type U = string | number;"] }
+    },
+    {
+      "id": "HOV-MOD-E", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 8, "token": "E", "nth": 0 },
+      "expect": { "any_of": ["export enum E"] }
+    },
+    {
+      "id": "HOV-MOD-o-overloads", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 9, "token": "o", "nth": 0 },
+      "expect": {
+        "any_of": [
+          "export function o(x: string): string;",
+          "export function o(x: number): number;",
+          "export function o(x: any): any"
+        ]
+      }
+    },
+    {
+      "id": "HOV-MOD-const-c", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 5, "token": "c", "nth": 0 },
+      "expect": { "any_of": ["const c"] }
+    },
+    {
+      "id": "HOV-MOD-string-token", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 12, "token": "add", "nth": 0 },
+      "expect": { "abstain": true }
+    },
+    {
+      "id": "HOV-MOD-comment-token", "kind": "hover", "project": "modules",
+      "at": { "file": "use.ts", "line": 11, "token": "add", "nth": 0 },
+      "expect": { "abstain": true }
+    },
+    {
+      "id": "HOV-SCOPE-f", "kind": "hover", "project": "scopes",
+      "at": { "file": "s.ts", "line": 6, "token": "f", "nth": 0 },
+      "expect": { "any_of": ["function f(): number"] }
+    },
+    {
+      "id": "HOV-SCOPE-inner-x", "kind": "hover", "project": "scopes",
+      "at": { "file": "s.ts", "line": 4, "token": "x", "nth": 0 },
+      "expect": { "any_of": ["const x"] }
+    },
+    {
+      "id": "HOV-REEXP-f-consumer", "kind": "hover", "project": "reexport",
+      "at": { "file": "consumer.ts", "line": 3, "token": "f", "nth": 0 },
+      "expect": { "any_of": ["export function f(): number"] }
+    },
+    {
+      "id": "HOV-UNRES-nope", "kind": "hover", "project": "unresolved",
+      "at": { "file": "broken.ts", "line": 2, "token": "nope", "nth": 0 },
+      "expect": { "abstain": true }
+    },
+    {
+      "id": "HOV-EXT-parseInt", "kind": "hover", "project": "unresolved",
+      "at": { "file": "broken.ts", "line": 3, "token": "parseInt", "nth": 0 },
+      "expect": { "neutral": true }
+    }
+  ]
+}
