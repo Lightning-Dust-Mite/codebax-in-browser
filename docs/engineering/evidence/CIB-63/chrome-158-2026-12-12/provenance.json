@@ -1,0 +1,16 @@
+{
+  "ticket": "CIB-63",
+  "date": "2026-12-12",
+  "browser": "Google Chrome 158.0.8127.108 (system install, headless, Playwright launch with executablePath; fresh temporary profile)",
+  "pinned_chrome_for_testing": "158.0.8127.107 (same major, patch differs by one)",
+  "os": "macOS 15.7.9",
+  "harness_revision": "828c83e827dc1e3c68b91cf6fc1b10634729c49c (origin/mvp-1.1 containing PR #661)",
+  "commands": [
+    "node benchmarks/mobile-probe/run.mjs --engines chromium --executable-path \"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --port 9501 --out-dir docs/engineering/evidence/CIB-63/chrome-158-2026-12-12",
+    "node benchmarks/mobile-probe/run.mjs --engines chromium --executable-path \"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --cdp-emulation --port 9502 --out-dir docs/engineering/evidence/CIB-63/chrome-158-2026-12-12"
+  ],
+  "exit_status": [0, 0],
+  "n": "1 run per CSP variant per file (4 variants x 2 files); no replicates, no timing claims",
+  "machine_state": "other sessions active (load average about 4 on the host at launch; the heavy lane was admitted by memory-admission, ADMIT, before each launch); not an idle machine",
+  "disk_free_gib_before_after": "100 / 100 (df -g, about 0.05 GiB written)"
+}
