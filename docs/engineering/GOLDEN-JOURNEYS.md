@@ -58,8 +58,10 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 | GJ-TS-INDEX-002 | Real indexing: idle view offers Start indexing and Dismiss (no Cancel); a job runs through the worker pipeline (G1: the fixture tarball was downloaded by the worker; G2: live progress) and a finished card appears. A pre-populated index does not satisfy it. | f1, f2, f3 | all |
 | GJ-TS-INDEX-003 | Progress: G1 a running job card then the finished view (at least 2 distinct states, not smooth progression); G2 at least one "Indexing N of M files" text; N non-decreasing, N <= M | f3 | all |
 | GJ-TS-INDEX-004 | Completion: exactly one card, "Partial index: definitions are shown only where verified.", no skipped-files claim, visible buttons exactly Dismiss | f1, f2, f3 | all |
-| GJ-TS-IDLE-001 | Dismiss on the idle view removes it | f1 | gap: not in the live journey |
-| GJ-TS-IDLE-002 | Escape on the idle view removes it | f2 | gap: not in the live journey |
+| GJ-TS-IDLE-001 | Dismiss on the idle view removes it | f1 | idle-dismiss (CIB-144; not yet run live) |
+| GJ-TS-IDLE-002 | Escape on the idle view removes it | f2 | idle-escape (CIB-144; not yet run live) |
+| GJ-TS-CANCEL-001 | Cancel on a running job (CIB-144): a card says "Indexing was cancelled." with Try again visible and no Cancel | n/a | cancel-retry (not yet run live) |
+| GJ-TS-RETRY-001 | Try again after Cancel (CIB-144): a second running job (Cancel visible) ends in exactly one "Partial index" card with Dismiss only | n/a | cancel-retry (not yet run live) |
 | GJ-TS-NEXT-001 | Direct: the very next lookup answers on the same document (marker intact, zero Document requests), one card, no finished text, no not-indexed text | f1 | direct |
 | GJ-TS-NEXT-002 | Dismiss: finished view removed, then as NEXT-001 | f2 | dismiss |
 | GJ-TS-NEXT-003 | Escape: finished view removed, then as NEXT-001 | f3 | escape |
