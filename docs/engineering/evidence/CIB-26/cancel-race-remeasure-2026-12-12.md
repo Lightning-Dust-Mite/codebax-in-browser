@@ -29,6 +29,19 @@ End-of-extraction offsets: 40 ms arms 1000 to 1200 ms; 45 and 50 ms arms 900 to 
 
 Mid-extraction control, +500 ms, 10 cancels each: ctl40 10 of 10 within 250 ms (max 97.7), fix40 10 of 10 (max 119.8). Per offset rows (including the out-of-phase cancels, where extraction had already ended) are in `summary.txt`; at the latest 40 ms offsets most of the cancels are out of phase (fix40 +1150: 8 of 10, +1200: 10 of 10), so the in-phase counts there are small.
 
+## 2b. Out-of-phase cancels excluded from section 2
+
+Section 2 counts only cancels whose worker phase at fire was `extracting`. The excluded ones (extraction had already ended, the phase at fire was `indexing`, or a mark was missing) are:
+
+| Arm | Excluded (end offsets) | Acked within 250 ms | `ack-timeout` | Acked above 250 ms |
+|---|---|---|---|---|
+| ctl40 | 8 | 0 | 8 (128.2 to 236.9 ms, outcome `ack-timeout`) | 0 |
+| fix40 | 22 | 19 | 0 | 3 (252.3, 274.6, 301.5 ms) |
+| fix45 | 6 | 3 | 0 | 3 (250.9, 252.0, 270.9 ms) |
+| fix50 | 0 | 0 | 0 | 0 |
+
+Including them, all cancels at the end offsets: ctl40 25 of 50 within 250 ms (25 `ack-timeout`), fix40 46 of 50 (4 above 250 ms, 0 timeouts), fix45 23 of 30 (7 above 250 ms, 0 timeouts), fix50 30 of 30. Of the 28 excluded fix-arm cancels, 6 were acked above 250 ms; all 8 excluded control cancels were `ack-timeout`. The exclusion therefore does not hide a timeout in the fix arms, but it does hide 6 slow acks (they are acks of a job already in analysis, not in-phase extraction cancels).
+
 ## 3. Interpretation
 
 - With the fix there are 0 `ack-timeout` events in 82 in-phase end-of-extraction cancels across the three fix arms, against 17 of 42 (40%) without it on the same tree. The earlier measurements are reproduced (control `ack-timeout` outcomes only near the end of extraction, with an offscreen document created) and removed by the fix. Mechanism and hypothesis statuses: the mechanism of the fix is PROVEN by the unit test in #642; that it accounts for the measured timeouts is now supported by this A/B (same tree, same harness, interleaved), still one machine and one fixture.
@@ -44,8 +57,8 @@ Mid-extraction control, +500 ms, 10 cancels each: ctl40 10 of 10 within 250 ms (
 | Same, fix45 | FAIL (20 of 24; four acks 268.0 to 296.8 ms) |
 | Same, fix50 | PASS as measured (30 of 30, worst 250.0 ms, L1 offsets only) |
 | Mid-extraction cancel at +500 ms, ctl40 and fix40 | PASS (10 of 10 each) |
-| Cost guard 1.10 for fix45 and fix50 | NOT_RUN (not re-measured; earlier pre-fix pairs 0.913 and 0.949 M) |
-| fix45 and fix50 `L2` offsets (45 and 50 ms: 1050, 1100, 750) | NOT_RUN (admission refused for 10 minutes) |
+| Cost guard 1.10 for fix45 and fix50 | NOT_RUN (not re-measured; earlier pre-fix pairs 0.913 and 0.949 M; a base arm on the fix tree, `base`, was built but not run) |
+| fix45 and fix50 `L2` offsets (45 and 50 ms: 1050, 1100, 750) | NOT_RUN (admission refused for 10 minutes on 2026-12-12 and again 06:33 to 06:43 on 2026-12-13) |
 | Retune to 45 or 50 ms | NOT_RUN (needs the L2 offsets, a cost re-measure and the owner's call) |
 | Idle machine, other hardware, headed Chrome | NOT_VERIFIED |
 
