@@ -1,6 +1,6 @@
 {
   "schema": "codebax-ground-truth-provenance/1",
-  "author": "Claude Sonnet 5.5 agent (CIB-12 worker), under founder authorization 2026-12-12 recorded in DECISION-REGISTRY.md",
+  "author": "Claude Sonnet 5.5 agent (CIB-12 worker), under founder authorization 2026-12-12 (founder message 2026-12-12, campaign record outside this repository)",
   "date": "2026-12-12",
   "independence": {
     "derived_from_analyzer": false,
