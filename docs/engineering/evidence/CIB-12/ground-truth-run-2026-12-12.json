@@ -1,0 +1,232 @@
+{
+  "summary": {
+    "total": 30,
+    "pass": 29,
+    "fail": 0,
+    "neutral": 1,
+    "byKind": {
+      "references": {
+        "pass": 12,
+        "fail": 0,
+        "neutral": 0
+      },
+      "hover": {
+        "pass": 17,
+        "fail": 0,
+        "neutral": 1
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "REF-MOD-add",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-k",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-C",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-C.m",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-I",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-U",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-E",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-E.A",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-MOD-o-overloads",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-SCOPE-outer-x",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-SCOPE-inner-x",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "REF-REEXP-f",
+      "kind": "references",
+      "verdict": "PASS",
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "HOV-MOD-add-call",
+      "kind": "hover",
+      "actual": "export function add(a: number, b: number): number",
+      "verdict": "PASS",
+      "expected": "export function add(a: number, b: number): number"
+    },
+    {
+      "id": "HOV-MOD-add-decl",
+      "kind": "hover",
+      "actual": "export function add(a: number, b: number): number",
+      "verdict": "PASS",
+      "expected": "export function add(a: number, b: number): number"
+    },
+    {
+      "id": "HOV-MOD-param-a",
+      "kind": "hover",
+      "actual": "a: number",
+      "verdict": "PASS",
+      "expected": "a: number"
+    },
+    {
+      "id": "HOV-MOD-k",
+      "kind": "hover",
+      "actual": "export const k: string",
+      "verdict": "PASS",
+      "expected": "export const k: string"
+    },
+    {
+      "id": "HOV-MOD-C",
+      "kind": "hover",
+      "actual": "export class C<T>",
+      "verdict": "PASS",
+      "expected": "export class C<T>"
+    },
+    {
+      "id": "HOV-MOD-C.m",
+      "kind": "hover",
+      "actual": "m(x: T): void",
+      "verdict": "PASS",
+      "expected": "m(x: T): void"
+    },
+    {
+      "id": "HOV-MOD-I",
+      "kind": "hover",
+      "actual": "export interface I",
+      "verdict": "PASS",
+      "expected": "export interface I"
+    },
+    {
+      "id": "HOV-MOD-U",
+      "kind": "hover",
+      "actual": "export type U = string | number;",
+      "verdict": "PASS",
+      "expected": "export type U = string | number;"
+    },
+    {
+      "id": "HOV-MOD-E",
+      "kind": "hover",
+      "actual": "export enum E",
+      "verdict": "PASS",
+      "expected": "export enum E"
+    },
+    {
+      "id": "HOV-MOD-o-overloads",
+      "kind": "hover",
+      "actual": "export function o(x: string): string;",
+      "verdict": "PASS",
+      "expected": "export function o(x: string): string; | export function o(x: number): number; | export function o(x: any): any"
+    },
+    {
+      "id": "HOV-MOD-const-c",
+      "kind": "hover",
+      "actual": "const c",
+      "verdict": "PASS",
+      "expected": "const c"
+    },
+    {
+      "id": "HOV-MOD-string-token",
+      "kind": "hover",
+      "actual": null,
+      "verdict": "PASS",
+      "expected": "abstain"
+    },
+    {
+      "id": "HOV-MOD-comment-token",
+      "kind": "hover",
+      "actual": null,
+      "verdict": "PASS",
+      "expected": "abstain"
+    },
+    {
+      "id": "HOV-SCOPE-f",
+      "kind": "hover",
+      "actual": "function f(): number",
+      "verdict": "PASS",
+      "expected": "function f(): number"
+    },
+    {
+      "id": "HOV-SCOPE-inner-x",
+      "kind": "hover",
+      "actual": "const x",
+      "verdict": "PASS",
+      "expected": "const x"
+    },
+    {
+      "id": "HOV-REEXP-f-consumer",
+      "kind": "hover",
+      "actual": "export function f(): number",
+      "verdict": "PASS",
+      "expected": "export function f(): number"
+    },
+    {
+      "id": "HOV-UNRES-nope",
+      "kind": "hover",
+      "actual": null,
+      "verdict": "PASS",
+      "expected": "abstain"
+    },
+    {
+      "id": "HOV-EXT-parseInt",
+      "kind": "hover",
+      "actual": "declare function parseInt(string: string, radix?: number): number;",
+      "verdict": "NEUTRAL",
+      "expected": "neutral (either outcome allowed)"
+    }
+  ]
+}
