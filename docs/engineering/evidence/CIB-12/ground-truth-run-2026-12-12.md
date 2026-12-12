@@ -21,7 +21,7 @@ Revision: this branch head after merging origin/mvp-1.1 at `32f2f70a237187aac910
 
 ### Pre-fix run (history; JSON: `ground-truth-run-2026-12-12.pre-fix.json`)
 
-Revision: the branch head 1c282f62e90ec1f82053a51c9b96303a9fbb4edc era, i.e. mvp-1.1 before #639. references 12 PASS, 0 FAIL; hover 16 PASS, 1 FAIL, 1 NEUTRAL. The FAIL was `HOV-MOD-k`: expected `export const k: string`, analyzer returned `const k: string` (dropped `export` on exported variables only). That finding led to #639; it is kept here as a record of what the scorer caught, not as a current result.
+Revision: branch head 6648d2a7fecfa52294a480b8ab42d2229f8cd530 (mvp-1.1 before #639). references 12 PASS, 0 FAIL; hover 16 PASS, 1 FAIL, 1 NEUTRAL. The FAIL was `HOV-MOD-k`: expected `export const k: string`, analyzer returned `const k: string` (dropped `export` on exported variables only). That finding led to #639; it is kept here as a record of what the scorer caught, not as a current result.
 
 ## What this does and does not show
 
