@@ -1,0 +1,411 @@
+{
+  "schema": "codebax-ground-truth-provenance/1",
+  "author": "Claude Sonnet 5.5 agent (CIB-12 worker), under founder authorization 2026-12-12 recorded in DECISION-REGISTRY.md",
+  "date": "2026-12-12",
+  "independence": {
+    "derived_from_analyzer": false,
+    "authored_before_any_analyzer_run": true,
+    "statement": "No expected answer was produced, checked or adjusted by running the TypeScript compiler API, the extension indexer or any language server. Positions are given as token locators over fixture text written by the author; the scorer resolves columns from the text only.",
+    "disclosure": "Before authoring, the author read the extension's own hover unit tests (apps/extension/src/indexer/ts/hover.test.ts). Expected hover strings were fixed from the HOVER decision document and the declaration grammar, on different fixture content, but this prior reading is a limitation. A label whose analyzer answer differs is a finding to be decided in review, never a label to be edited to match the analyzer."
+  },
+  "entries": {
+    "REF-MOD-add": {
+      "label_id": "REF-MOD-add",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics. The comment and string occurrences of the word 'add' in use.ts are not tokens that reference a binding (ECMA-262 s12.4 Comments, s12.9.4 String Literals), so they must NOT appear in the answer.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "ECMA-262 s12.4 Comments",
+        "ECMA-262 s12.9.4 String Literals"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-k": {
+      "label_id": "REF-MOD-k",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-C": {
+      "label_id": "REF-MOD-C",
+      "kind": "references",
+      "basis": "Import specifier is a required usage. The 'new C' site is neutral for scoring (ADR-0004 constructor row, PROTOCOL A10).",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "ECMA-262 s15.7 Class Definitions"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md constructor row"
+      ]
+    },
+    "REF-MOD-C.m": {
+      "label_id": "REF-MOD-C.m",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-I": {
+      "label_id": "REF-MOD-I",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "TypeScript Handbook, Everyday Types (type aliases and interfaces)"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-U": {
+      "label_id": "REF-MOD-U",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "TypeScript Handbook, Everyday Types (type aliases and interfaces)"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-E": {
+      "label_id": "REF-MOD-E",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "TypeScript Handbook, Enums"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-E.A": {
+      "label_id": "REF-MOD-E.A",
+      "kind": "references",
+      "basis": "Identifier references to one binding, enumerated by hand from module and scope semantics.",
+      "spec_refs": [
+        "ECMA-262 s13.1 Identifiers (IdentifierReference, BindingIdentifier)",
+        "ECMA-262 s16.2.2 Imports",
+        "ECMA-262 s16.2.3 Exports",
+        "TypeScript Handbook, Enums"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 3 (declaration excluded) and import row"
+      ]
+    },
+    "REF-MOD-o-overloads": {
+      "label_id": "REF-MOD-o-overloads",
+      "kind": "references",
+      "basis": "Overload signatures and the implementation are one symbol; later overload declaration names are neutral, usages are the import specifier and the call.",
+      "spec_refs": [
+        "TypeScript Handbook, More on Functions: Function Overloads",
+        "ECMA-262 s16.2.2 Imports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md row 'Overloads / multiple declarations'"
+      ]
+    },
+    "REF-SCOPE-outer-x": {
+      "label_id": "REF-SCOPE-outer-x",
+      "kind": "references",
+      "basis": "The inner const x shadows the outer x inside f; the two are distinct bindings, so each has only the references in its own scope.",
+      "spec_refs": [
+        "ECMA-262 s9.1 Environment Records",
+        "ECMA-262 s14.3.1 Let and Const Declarations (block scope)",
+        "ECMA-262 s15.2 Function Definitions (a function body is a new scope)"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md row 'Same name in different scopes'"
+      ]
+    },
+    "REF-SCOPE-inner-x": {
+      "label_id": "REF-SCOPE-inner-x",
+      "kind": "references",
+      "basis": "The inner const x shadows the outer x inside f; the two are distinct bindings, so each has only the references in its own scope.",
+      "spec_refs": [
+        "ECMA-262 s9.1 Environment Records",
+        "ECMA-262 s14.3.1 Let and Const Declarations (block scope)",
+        "ECMA-262 s15.2 Function Definitions (a function body is a new scope)"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md row 'Same name in different scopes'"
+      ]
+    },
+    "REF-REEXP-f": {
+      "label_id": "REF-REEXP-f",
+      "kind": "references",
+      "basis": "Re-exported specifier tokens of f count; the alias g and its later uses are neutral (not required, not penalised) for usages.",
+      "spec_refs": [
+        "ECMA-262 s16.2.3 Exports (ExportFromClause, 'export { f as g } from')",
+        "ECMA-262 s16.2.2 Imports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md 'Re-export chain' row (alias tokens neutral)"
+      ]
+    },
+    "HOV-MOD-add-call": {
+      "label_id": "HOV-MOD-add-call",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-add-decl": {
+      "label_id": "HOV-MOD-add-decl",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-param-a": {
+      "label_id": "HOV-MOD-param-a",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-k": {
+      "label_id": "HOV-MOD-k",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-C": {
+      "label_id": "HOV-MOD-C",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-C.m": {
+      "label_id": "HOV-MOD-C.m",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-I": {
+      "label_id": "HOV-MOD-I",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-U": {
+      "label_id": "HOV-MOD-U",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-E": {
+      "label_id": "HOV-MOD-E",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-o-overloads": {
+      "label_id": "HOV-MOD-o-overloads",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header. Overloads: any signature of the group is accepted (ADR-0004 overload row).",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-const-c": {
+      "label_id": "HOV-MOD-const-c",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-MOD-string-token": {
+      "label_id": "HOV-MOD-string-token",
+      "kind": "hover",
+      "basis": "Abstain: a token inside a comment or string literal is not an identifier reference (ECMA-262 s12.4, s12.9.4), and an unresolvable import is never given a guessed answer (ADR-0004 general rule 2, abstain over wrong).",
+      "spec_refs": [
+        "ECMA-262 s12.4 Comments",
+        "ECMA-262 s12.9.4 String Literals",
+        "ECMA-262 s16.2.2 Imports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 2 and display rule 'keywords, strings and comments never navigate'",
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR)"
+      ]
+    },
+    "HOV-MOD-comment-token": {
+      "label_id": "HOV-MOD-comment-token",
+      "kind": "hover",
+      "basis": "Abstain: a token inside a comment or string literal is not an identifier reference (ECMA-262 s12.4, s12.9.4), and an unresolvable import is never given a guessed answer (ADR-0004 general rule 2, abstain over wrong).",
+      "spec_refs": [
+        "ECMA-262 s12.4 Comments",
+        "ECMA-262 s12.9.4 String Literals",
+        "ECMA-262 s16.2.2 Imports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 2 and display rule 'keywords, strings and comments never navigate'",
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR)"
+      ]
+    },
+    "HOV-SCOPE-f": {
+      "label_id": "HOV-SCOPE-f",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-SCOPE-inner-x": {
+      "label_id": "HOV-SCOPE-inner-x",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-REEXP-f-consumer": {
+      "label_id": "HOV-REEXP-f-consumer",
+      "kind": "hover",
+      "basis": "Expected text is the declaration header per the HOVER decision record: source text of the declaration from its first modifier (export is a modifier, per TypeScript Handbook, Modules) up to but excluding any body or initializer, no type inference, whitespace normalised. Type aliases are a single declaration so the whole declaration is the header.",
+      "spec_refs": [
+        "TypeScript Handbook, Everyday Types and More on Functions (declaration syntax)"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    },
+    "HOV-UNRES-nope": {
+      "label_id": "HOV-UNRES-nope",
+      "kind": "hover",
+      "basis": "Abstain: a token inside a comment or string literal is not an identifier reference (ECMA-262 s12.4, s12.9.4), and an unresolvable import is never given a guessed answer (ADR-0004 general rule 2, abstain over wrong).",
+      "spec_refs": [
+        "ECMA-262 s12.4 Comments",
+        "ECMA-262 s12.9.4 String Literals",
+        "ECMA-262 s16.2.2 Imports"
+      ],
+      "repo_policy_refs": [
+        "docs/discovery/adr/0004-navigation-conventions.md general rule 2 and display rule 'keywords, strings and comments never navigate'",
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR)"
+      ]
+    },
+    "HOV-EXT-parseInt": {
+      "label_id": "HOV-EXT-parseInt",
+      "kind": "hover",
+      "basis": "Neutral: an external lib.d.ts symbol may show a header only if the snapshot index already holds it (ADR-0004 general rule 5 and CIB-24 note); the documents permit either outcome, so neither is scored.",
+      "spec_refs": [
+        "ECMA-262 s19.2.5 parseInt"
+      ],
+      "repo_policy_refs": [
+        "docs/engineering/HOVER-SEMANTICS.md (companion PR; decision record)",
+        "docs/discovery/adr/0004-navigation-conventions.md 'Hover shows signature text from the index; no type inference at hover time'",
+        "docs/discovery/adr/0012-references-and-hover-shards.md section 1 (signature text of the declaration the token refers to)"
+      ]
+    }
+  }
+}
