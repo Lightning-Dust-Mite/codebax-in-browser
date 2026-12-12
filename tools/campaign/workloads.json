@@ -773,6 +773,135 @@
       ],
       "on_done": [],
       "unavailable_reason": "Firefox golden lane is a NOT_RUN placeholder (exit 3) until a WebDriver card driver exists; remove this field when scenarios become runnable"
+    },
+    {
+      "id": "cib26-cancel-measure",
+      "description": "CIB-26 cancel-to-ACK measurement (phase cancelLoad of tools/chrome-e2e/tierATiming.mjs, driver cancelLoad.mjs) of a real index job against the 250 ms acceptance budget, in-phase runs only; download offset 100 ms, extract offset 3000 ms, 5 repetitions (the protocol of docs/engineering/evidence/CIB-26/yield-retune-1-0-2026-12-12.md). Browser run on a local fixture, no live network. One bounded run per window; done once cancel-load.json exists (its own outcome, exit 0 complete / exit 3 incomplete, is read from that file). One run is one sample, not a variance statement: replicates are a separate step. Needs Chrome for Testing (CHROME_BIN), the built arm in EXT_DIR and that arm's background bundle in SW_BUNDLE. Arm: the current build, EXT_DIR = apps/extension/.output/chrome-mv3; SW_BUNDLE from CODEBAX_CANCEL_SW_BUNDLE.",
+      "version": "MVP1.1",
+      "argv": [
+        "env",
+        "EXT_DIR={REPO}/apps/extension/.output/chrome-mv3",
+        "SW_BUNDLE={ENV:CODEBAX_CANCEL_SW_BUNDLE}",
+        "OUT_DIR={HOME}/.cache/codebax-dispatch/cib26-cancel-measure",
+        "PORT=9371",
+        "TLS_PORT=9372",
+        "CANCEL_DOWNLOAD_OFFSETS=100",
+        "CANCEL_EXTRACT_OFFSETS=3000",
+        "CANCEL_REPS=5",
+        "node",
+        "tools/chrome-e2e/tierATiming.mjs",
+        "cancelLoad"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{HOME}/.cache/codebax-dispatch/cib26-cancel-measure/cancel-load.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/tierATiming.mjs",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_CANCEL_SW_BUNDLE}",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_CANCEL_SW_BUNDLE"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "cib26-cancel-before-yield",
+      "description": "CIB-26 cancel-to-ACK measurement (phase cancelLoad of tools/chrome-e2e/tierATiming.mjs, driver cancelLoad.mjs) of a real index job against the 250 ms acceptance budget, in-phase runs only; download offset 100 ms, extract offset 3000 ms, 5 repetitions (the protocol of docs/engineering/evidence/CIB-26/yield-retune-1-0-2026-12-12.md). Browser run on a local fixture, no live network. One bounded run per window; done once cancel-load.json exists (its own outcome, exit 0 complete / exit 3 incomplete, is read from that file). One run is one sample, not a variance statement: replicates are a separate step. Needs Chrome for Testing (CHROME_BIN), the built arm in EXT_DIR and that arm's background bundle in SW_BUNDLE. Arm: the A/B comparison build from BEFORE the tar yield (9e9f21f6), built by the operator; EXT_DIR from CODEBAX_CANCEL_BEFORE_YIELD_EXT and SW_BUNDLE from CODEBAX_CANCEL_BEFORE_YIELD_SW_BUNDLE; --before-yield only labels the report.",
+      "version": "MVP1.1",
+      "argv": [
+        "env",
+        "EXT_DIR={ENV:CODEBAX_CANCEL_BEFORE_YIELD_EXT}",
+        "SW_BUNDLE={ENV:CODEBAX_CANCEL_BEFORE_YIELD_SW_BUNDLE}",
+        "OUT_DIR={HOME}/.cache/codebax-dispatch/cib26-cancel-before-yield",
+        "PORT=9373",
+        "TLS_PORT=9374",
+        "CANCEL_DOWNLOAD_OFFSETS=100",
+        "CANCEL_EXTRACT_OFFSETS=3000",
+        "CANCEL_REPS=5",
+        "node",
+        "tools/chrome-e2e/tierATiming.mjs",
+        "--before-yield",
+        "cancelLoad"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "test",
+        "-s",
+        "{HOME}/.cache/codebax-dispatch/cib26-cancel-before-yield/cancel-load.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/tierATiming.mjs",
+        "{ENV:CHROME_BIN}",
+        "{ENV:CODEBAX_CANCEL_BEFORE_YIELD_SW_BUNDLE}",
+        "{ENV:CODEBAX_CANCEL_BEFORE_YIELD_EXT}/manifest.json"
+      ],
+      "requires_env": [
+        "CHROME_BIN",
+        "CODEBAX_CANCEL_BEFORE_YIELD_EXT",
+        "CODEBAX_CANCEL_BEFORE_YIELD_SW_BUNDLE"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "cib144-g2-live",
+      "description": "CIB-144 live G2 golden journey on the real github.com repository sindresorhus/ky (golden/cli.mjs --layer g2 --lang typescript), real Chrome for Testing and the built extension (the harness writes its own Tier A ON copy). Uses about 12 of the 60 per hour anonymous GitHub API calls shared with every other session, so it is never registered automatically: it needs the founder-resolved decision 'live-github-run-approved'. A correctness run, not a performance baseline; its first record is docs/engineering/evidence/CIB-144/live-g2-2026-12-10.md. One-shot: done once golden-report.json exists; max_failures 1 so a failed attempt never silently spends another API budget.",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/golden/cli.mjs",
+        "--layer",
+        "g2",
+        "--lang",
+        "typescript",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/cib144-g2-live",
+        "--port",
+        "9365"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "interactive",
+      "window_min": 20,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 1,
+      "done_check": [
+        "test",
+        "-s",
+        "{HOME}/.cache/codebax-dispatch/cib144-g2-live/golden-report.json"
+      ],
+      "requires_decisions": [
+        "live-github-run-approved"
+      ],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/golden/cli.mjs",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
     }
   ]
 }
