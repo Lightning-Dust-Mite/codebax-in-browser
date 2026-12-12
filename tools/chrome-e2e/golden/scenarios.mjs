@@ -16,6 +16,7 @@ export const KY = Object.freeze({
 });
 
 export const PARTIAL_SENTENCE = "Partial index: definitions are shown only where verified.";
+export const CANCELLED_SENTENCE = "Indexing was cancelled.";
 export const OFFER_SENTENCE = "This version is not indexed yet.";
 
 /** Literal expectations per layer. G1 is the deterministic fixture repository; G2 is live ky@3541888. */
@@ -102,14 +103,28 @@ export const SCENARIOS = Object.freeze([
     language: "typescript",
     title: "Dismiss on the idle indexing view removes it",
     expect: "no message card is left after pressing Dismiss on the idle view",
-    layers: { g1: { flows: ["f1"] }, g2: { gap: "the live journey does not dismiss the idle view" } },
+    layers: { g1: { flows: ["f1"] }, g2: { flows: ["idle-dismiss"] } },
   },
   {
     id: "GJ-TS-IDLE-002",
     language: "typescript",
     title: "Escape on the idle indexing view removes it",
     expect: "no message card is left after Escape on the idle view",
-    layers: { g1: { flows: ["f2"] }, g2: { gap: "the live journey does not dismiss the idle view" } },
+    layers: { g1: { flows: ["f2"] }, g2: { flows: ["idle-escape"] } },
+  },
+  {
+    id: "GJ-TS-CANCEL-001",
+    language: "typescript",
+    title: "Cancel on a running job says it was cancelled and offers Try again",
+    expect: `after Cancel on the running job a card says "${CANCELLED_SENTENCE}" whose visible buttons include Try again and not Cancel`,
+    layers: { g2: { flows: ["cancel-retry"] } },
+  },
+  {
+    id: "GJ-TS-RETRY-001",
+    language: "typescript",
+    title: "Try again after Cancel runs a second job to the plain Partial card",
+    expect: `after Try again a second running job (Cancel visible) ends in exactly one card saying "${PARTIAL_SENTENCE}" with visible buttons exactly [Dismiss]`,
+    layers: { g2: { flows: ["cancel-retry"] } },
   },
   {
     id: "GJ-TS-NEXT-001",
