@@ -1,8 +1,8 @@
 {
   "summary": {
     "total": 30,
-    "pass": 28,
-    "fail": 1,
+    "pass": 29,
+    "fail": 0,
     "neutral": 1,
     "byKind": {
       "references": {
@@ -11,8 +11,8 @@
         "neutral": 0
       },
       "hover": {
-        "pass": 16,
-        "fail": 1,
+        "pass": 17,
+        "fail": 0,
         "neutral": 1
       }
     }
@@ -126,8 +126,8 @@
     {
       "id": "HOV-MOD-k",
       "kind": "hover",
-      "actual": "const k: string",
-      "verdict": "FAIL",
+      "actual": "export const k: string",
+      "verdict": "PASS",
       "expected": "export const k: string"
     },
     {

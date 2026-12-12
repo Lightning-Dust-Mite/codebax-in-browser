@@ -4,19 +4,24 @@ Scope: the four hand-authored fixture projects under `tests/fixtures/ground-trut
 
 Command: `cd apps/extension && GT_REPORT=<file> npx vitest run --no-file-parallelism src/indexer/ts/groundTruth.test.ts`, exit 0, focused run (no heavy lane, no browser). Revision: head of this branch (stacked on the fixtures PR #634). Analyzer: the production TypeScript compiler API path via `analyze` (references, CBXR) and `indexSnapshot` with hover on (CBXH), in node, not a real browser.
 
-## Result
+## Result history
+
+### Post-fix run (current; JSON: `ground-truth-run-2026-12-12.json`)
+
+Revision: this branch head after merging origin/mvp-1.1 at `32f2f70a237187aac910a004588678df0a42d296`, which contains #639 (hover keeps the `export` modifier on exported variables). Same command as above, exit 0, node, focused, no label changed.
 
 | Kind | PASS | FAIL | NEUTRAL | Total |
 |---|---|---|---|---|
 | references | 12 | 0 | 0 | 12 |
-| hover | 16 | 1 | 1 | 18 |
+| hover | 17 | 0 | 1 | 18 |
 
-References: all 12 cases PASS (required usages all returned; no declaration site, comment or string position returned; shadowed, overload, re-export and alias cases correct).
+- `HOV-MOD-k` is now PASS (`export const k: string`).
+- `HOV-EXT-parseInt` stays NEUTRAL (external lib symbol, either outcome allowed by ADR-0004 rule 5); it is not counted as PASS.
+- All other cases PASS as before. Analyzer behaviour changed only through #639; labels and provenance were not edited.
 
-Hover FAIL (1):
-- `HOV-MOD-k` (hover on `k` in `let u: U = k;`): expected `export const k: string`, analyzer returned `const k: string`. The analyzer omits the `export` modifier for an exported variable, while it keeps it for functions, classes, interfaces, enums and type aliases. HOVER-SEMANTICS H2 treats `export` as part of the declaration header. This is a real divergence (likely because `export` sits on the variable statement, not the declaration list), reported as FAIL; the label was not changed. Whether to fix the analyzer or amend H2 is a follow-up decision.
+### Pre-fix run (history; JSON: `ground-truth-run-2026-12-12.pre-fix.json`)
 
-Hover NEUTRAL (1): `HOV-EXT-parseInt` (external lib symbol; either outcome allowed by ADR-0004 rule 5). Not counted as PASS.
+Revision: the branch head 1c282f62e90ec1f82053a51c9b96303a9fbb4edc era, i.e. mvp-1.1 before #639. references 12 PASS, 0 FAIL; hover 16 PASS, 1 FAIL, 1 NEUTRAL. The FAIL was `HOV-MOD-k`: expected `export const k: string`, analyzer returned `const k: string` (dropped `export` on exported variables only). That finding led to #639; it is kept here as a record of what the scorer caught, not as a current result.
 
 ## What this does and does not show
 
