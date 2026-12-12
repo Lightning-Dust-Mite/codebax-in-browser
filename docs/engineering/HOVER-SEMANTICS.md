@@ -1,6 +1,6 @@
 # Hover semantics for TypeScript (decision record, CIB-103 and CIB-12, 2026-12-12)
 
-Status: DECIDED under the founder authorization of 2026-12-12 ("resolve routine HOVER semantics from existing requirements, standards and documented reasoning", `DECISION-REGISTRY.md`). Level 0/1 engineering decision: no product guarantee, trust boundary, data retention rule or public compatibility is changed. This record closes the "expected hover behaviour is not specified" gap named in `CIB-103-FIXTURE-JOURNEY-RECONCILIATION-2026-12-10.md` and in the `GJ-TS-HOVER-001` declared gap. It does not change any threshold or gate, and it does not make `GJ-TS-HOVER-001` PASS; that journey stays NOT_RUN until a real-Chrome assertion is added.
+Status: DECIDED under the founder authorization of 2026-12-12 ("resolve routine HOVER semantics from existing requirements, standards and documented reasoning", founder message 2026-12-12, campaign record outside this repository). Level 0/1 engineering decision: no product guarantee, trust boundary, data retention rule or public compatibility is changed. This record closes the "expected hover behaviour is not specified" gap named in `CIB-103-FIXTURE-JOURNEY-RECONCILIATION-2026-12-10.md` and in the `GJ-TS-HOVER-001` declared gap. It does not change any threshold or gate, and it does not make `GJ-TS-HOVER-001` PASS; that journey stays NOT_RUN until a real-Chrome assertion is added.
 
 ## Requirements this rests on (existing, quoted by location)
 
@@ -13,7 +13,7 @@ Status: DECIDED under the founder authorization of 2026-12-12 ("resolve routine 
 | ADR-0004, overload row | Every overload signature and the implementation are accepted answers for the group. |
 | ADR-0004, constructor row and `FOUNDER-DECISIONS-2026-12-03.md` item 3 | Class declaration is the default target; hover may show constructor signatures. |
 | ADR-0012 section 1 | Hover answers "what is the signature text of the declaration the token at this position refers to?" |
-| ADR-0012 section 3 | Hover text is held by the page with the per-route reply; it cannot depend on a live analyzer. |
+| ADR-0012 section 3 | Hover text arrives with the per-route reply and is held by the page like CBXS. |
 
 ## Decisions
 
