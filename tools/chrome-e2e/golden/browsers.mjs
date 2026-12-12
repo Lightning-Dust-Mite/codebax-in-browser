@@ -36,6 +36,8 @@ export const FIREFOX = Object.freeze({
   "GJ-TS-OPEN-001": { gap: NO_CARD_DRIVER },
   "GJ-TS-STALE-001": { gap: "the stale chip is in-page card UI; " + NO_CARD_DRIVER },
   "GJ-TS-PARTIAL-001": { gap: "the partial-index wording is card text; " + NO_CARD_DRIVER },
+  "GJ-TS-CANCEL-001": { gap: "the cancelled card and Try again are in-page card UI; " + NO_CARD_DRIVER },
+  "GJ-TS-RETRY-001": { gap: "the retry flow is in-page card UI; " + NO_CARD_DRIVER },
   "GJ-TS-HOVER-001": {
     gap: "the hover journey is a declared gap on mvp-1.0 (not defined yet) and in-page UI; " + NO_CARD_DRIVER,
   },
