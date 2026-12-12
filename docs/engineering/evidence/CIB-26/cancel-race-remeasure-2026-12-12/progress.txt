@@ -1,0 +1,14 @@
+START ctl40-L1 18:28:31 load averages: 3.94 3.48 3.39 ADMIT heavy |
+END ctl40-L1 18:33:22
+START fix40-L1 18:33:33 load averages: 3.71 3.64 3.49 ADMIT heavy |
+END fix40-L1 18:38:24
+START fix45-L1 18:38:34 load averages: 3.07 3.54 3.48 ADMIT heavy |
+END fix45-L1 18:43:22
+START fix50-L1 18:43:33 load averages: 4.49 3.98 3.68 ADMIT heavy |
+END fix50-L1 18:48:19
+START ctl40-L2 18:57:43 load averages: 3.78 3.51 3.50 ADMIT heavy |
+END ctl40-L2 19:02:27
+START fix40-L2 19:08:10 load averages: 3.37 3.27 3.33 ADMIT heavy |
+END fix40-L2 19:12:55
+REFUSED fix45-L2 REFUSE heavy |
+STOPPED
