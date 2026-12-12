@@ -74,13 +74,13 @@ Run rules: the driver reads `api.github.com/rate_limit` (free) before and betwee
 
 Preconditions: `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy` must print ADMIT in the same minute as the launch and the heavy lane must be free; `chromeGuard.mjs` `assertPortsFree` on the chosen port and the driver's own `terminateOwn` and `installReaper` (exact spawned PID only); an explicit free port in 9500 to 9599, never 9333, 9339, 9340, 3333, 9350 (`liveSoftNav.mjs` also forbids 9361, 9362, 9461, 9471, 9481); a built extension from `pnpm build` in `apps/extension` with the Tier A switch on, as used for the G2 run; a Chrome for Testing binary pinned by `tools/chrome-e2e/chrome-for-testing.json`.
 
-Command, once the driver of section 8 exists (it does not exist at `9ea94666`):
+Command (the driver is added by PR #653; it does not exist at `9ea94666`):
 
 ```
 node tools/chrome-e2e/liveWrongCommit.mjs --chrome <CHROME_FOR_TESTING_BIN> --ext <apps/extension build dir> --out <fresh dir outside the repo> --port <free port 9500-9599> --max-calls 36
 ```
 
-then `node tools/chrome-e2e/wrongCommitCheck.mjs <out>/report.json` for the recomputed verdict.
+then recompute the verdict from the recorded observations with `judgeLiveReport` in `tools/chrome-e2e/liveWrongCommitLib.mjs`. `wrongCommitCheck.mjs` pins the four fixture cases, does not yet route live reports, and must not be used to judge this report. Driver and lib are in PR #653 (base mvp-1.0); exit codes 0 PASS, 1 FAIL, 2 NOT_VERIFIED, 3 BLOCKED, 4 usage.
 
 Evidence to commit after a run: the report with the rate limit before and after, the Chrome version, the extension build checksums (`background.js`, `lazy.js`), the head sha, the SW request list per scenario, and the status per scenario. Screenshots stay uncommitted unless reviewed.
 
