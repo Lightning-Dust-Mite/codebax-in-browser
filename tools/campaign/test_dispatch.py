@@ -212,6 +212,29 @@ class RegistrySeed(Base):
         ):
             self.assertIn(needed, ids)
 
+    def test_cancel_and_live_g2_workloads_are_registered_heavy_with_their_gates(self) -> None:
+        by_id = {w["id"]: w for w in json.loads(SEED.read_text(encoding="utf-8"))["workloads"]}
+        for wid in ("cib26-cancel-measure", "cib26-cancel-before-yield", "cib144-g2-live"):
+            self.assertEqual(by_id[wid]["weight"], "heavy", wid)
+        for wid in ("cib26-cancel-measure", "cib26-cancel-before-yield"):
+            self.assertEqual(by_id[wid]["argv"][-1], "cancelLoad", wid)
+            self.assertIn("CHROME_BIN", by_id[wid]["requires_env"], wid)
+            self.assertEqual(by_id[wid]["requires_decisions"], [], wid)
+        self.assertIn("--before-yield", by_id["cib26-cancel-before-yield"]["argv"])
+        self.assertNotIn("--before-yield", by_id["cib26-cancel-measure"]["argv"])
+        # Env-assigned ports (not --port flags) must be unique across the whole registry, including the golden --port ones.
+        seen: dict[int, str] = {}
+        for w in by_id.values():
+            nums = [int(a.split("=", 1)[1]) for a in w["argv"] if a.startswith(("PORT=", "TLS_PORT=")) and a.split("=", 1)[1].isdigit()]
+            for n in [*nums, *explicit_ports(w["argv"])]:
+                self.assertNotIn(n, dispatch.FORBIDDEN_PORTS, w["id"])
+                self.assertNotIn(n, seen, f"{w['id']} reuses port {n} of {seen.get(n)}")
+                seen[n] = w["id"]
+        # The live run spends the shared anonymous GitHub API budget: it needs the recorded approval and is one-shot.
+        live = by_id["cib144-g2-live"]
+        self.assertEqual(live["requires_decisions"], ["live-github-run-approved"])
+        self.assertEqual(live["max_failures"], 1)
+
     def test_gateb_entry_matches_the_live_registration_except_for_the_corrected_done_check(self) -> None:
         reg = load_registry(SEED)
         w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
