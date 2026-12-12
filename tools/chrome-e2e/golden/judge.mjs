@@ -130,9 +130,11 @@ export function judgeCancel(flow) {
   else if (flow.afterCancel === null) reasons.push("the state after Cancel was never observed");
   else {
     const card = flow.afterCancel.find((c) => c.text.includes(CANCELLED_SENTENCE));
-    if (card === undefined) reasons.push(`no card says "${CANCELLED_SENTENCE}": ${JSON.stringify(textOf(flow.afterCancel))}`);
+    if (card === undefined)
+      reasons.push(`no card says "${CANCELLED_SENTENCE}": ${JSON.stringify(textOf(flow.afterCancel))}`);
     else {
-      if (!card.shown.includes("Try again")) reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected Try again`);
+      if (!card.shown.includes("Try again"))
+        reasons.push(`visible buttons are ${JSON.stringify(card.shown)}, expected Try again`);
       if (card.shown.includes("Cancel")) reasons.push("Cancel is still offered after the job was cancelled");
     }
   }

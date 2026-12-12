@@ -274,7 +274,10 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
         flow.retryPressed = await press("Try again");
         if (flow.retryPressed) {
           flow.retryRunning = (await waitButton("Cancel", 20_000)) ? await cards() : null;
-          await waitFor(async () => (await cards()).some((c) => /Partial index:|Indexing complete/.test(c.text)), FLOW_BUDGET_MS);
+          await waitFor(
+            async () => (await cards()).some((c) => /Partial index:|Indexing complete/.test(c.text)),
+            FLOW_BUDGET_MS,
+          );
           flow.retryEnded = await cards();
           await shot("retry-finished");
         }
