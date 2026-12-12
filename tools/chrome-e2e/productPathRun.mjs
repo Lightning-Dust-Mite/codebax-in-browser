@@ -3,7 +3,17 @@
 // lifecycle (index request -> download -> analysis -> release). Writes a measurement JSON and, through tools/bench, a growth analysis.
 // It asserts nothing about pass/fail beyond writing them. Growth parameters are PROPOSED, not ratified (parametersRatified: false).
 //
-// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M]
+// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle] [--sample-storage]
+//        --no-extension is the CONTROL: same Chrome for Testing, flags, TLS fixture, navigation schedule and sampling, but no
+//        --load-extension and no index/indexStatus messaging. It records the same per-process samples and growth analysis (judged on
+//        tree@pre only) and only informs attribution of the whole-browser growth; it is not a pass criterion.
+//        --extension-idle is the IDLE ARM: the built extension is loaded exactly as in the normal mode (same --load-extension, its content
+//        script runs on every page), same schedule, fixture and sampling, but NO index/indexStatus message is ever sent. Judged on
+//        tree@pre like the control; it separates "extension present" from "extension indexing".
+//        --sample-storage (OPT-IN, default off in every mode) records, after each navigation, navigator.storage.estimate() (usage, quota) as
+//        `storage` on the post_+0s sample and the navigation record: from the extension's service worker when the extension is loaded and that
+//        worker is running (never woken for this), else from the page origin; a failed reading is null and never aborts the run. In
+//        extension modes it ATTACHES a CDP session to the service worker, a perturbation: such a run is not comparable with unsampled runs.
 //        node productPathRun.mjs --plan            (prints the runtime estimate and lane window advice; no browser)
 // env:   CHROME_BIN (Chrome for Testing; branded Chrome 137+ ignores --load-extension)
 //        EXT_DIR (default: the built apps/extension/.output/chrome-mv3 of this checkout)
@@ -31,8 +41,10 @@ import {
   estimateMinutes,
   FORBIDDEN_PORTS,
   LifecycleTracker,
+  modeProvenance,
   PARAMS,
   parsePidRows,
+  parseRunArgs,
   runSession,
   sessionIdentities,
   treeHash,
@@ -44,16 +56,11 @@ const execFileP = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-const arg = (k) => {
-  const i = process.argv.indexOf(`--${k}`);
-  return i < 0 ? null : (process.argv[i + 1] ?? null);
-};
-const flag = (k) => process.argv.includes(`--${k}`);
-
-const navigations = Number(arg("navigations") ?? PARAMS.navigations);
+const cli = parseRunArgs(process.argv.slice(2));
+const { control, extensionIdle, sampleStorage, navigations } = cli;
 const plan = { ...PARAMS, navigations };
 
-if (flag("plan")) {
+if (cli.plan) {
   const est = estimateMinutes(plan);
   console.log(
     JSON.stringify(
@@ -75,15 +82,17 @@ const need = (k, v) => {
   return v;
 };
 const CHROME_BIN = need("CHROME_BIN", process.env.CHROME_BIN);
-const EXT_DIR = path.resolve(process.env.EXT_DIR ?? path.join(repoRoot, "apps", "extension", ".output", "chrome-mv3"));
+const EXT_DIR = control
+  ? null
+  : path.resolve(process.env.EXT_DIR ?? path.join(repoRoot, "apps", "extension", ".output", "chrome-mv3"));
 const BENCH_DIST = path.resolve(process.env.BENCH_DIST ?? path.join(repoRoot, "tools", "bench", "dist"));
-const OUT = path.resolve(need("--out", arg("out")));
-const HEADED = flag("headed");
-const maxMinutes = Number(arg("max-minutes") ?? Math.ceil(estimateMinutes(plan) * 1.5 + 5));
+const OUT = path.resolve(need("--out", cli.out));
+const HEADED = cli.headed;
+const maxMinutes = cli.maxMinutes;
 for (const f of ["sample-once.js", "analyze-session.js"])
   if (!fs.existsSync(path.join(BENCH_DIST, f)))
     throw new Error(`${path.join(BENCH_DIST, f)} is missing: build the bench first`);
-if (!fs.existsSync(path.join(EXT_DIR, "manifest.json")))
+if (!control && !fs.existsSync(path.join(EXT_DIR, "manifest.json")))
   throw new Error(`${EXT_DIR}/manifest.json is missing: build the extension first`);
 
 const t0 = performance.now();
@@ -219,7 +228,22 @@ const perturbations = [
   "--ignore-certificate-errors with a self-signed fixture certificate (browser-wide), and --host-resolver-rules mapping three GitHub names to the local fixture server",
   "one page target is attached over CDP with Runtime, Page and ServiceWorker domains enabled; no session is attached to the service worker or the offscreen document",
   "browser-level target discovery (Target.setDiscoverTargets) is on for the whole session",
-  "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
+  ...(control
+    ? [
+        "CONTROL: the extension is not loaded (no --load-extension) and no index or indexStatus message is sent; the measurement is the harness and fixture baseline only",
+      ]
+    : extensionIdle
+      ? [
+          "EXTENSION-IDLE: the extension is loaded (--load-extension) and its content script runs on each page, but no index or indexStatus message is sent",
+        ]
+      : [
+          "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
+        ]),
+  ...(sampleStorage
+    ? [
+        "--sample-storage: after each navigation navigator.storage.estimate() is read, from a short-lived CDP session attached to the extension's RUNNING service worker when the extension is loaded (a stopped worker gives null and is not woken), from the page origin otherwise; the attach perturbs the worker lifecycle, so this run is not comparable with unsampled runs",
+      ]
+    : []),
   HEADED ? "headed browser" : "headless=new browser",
 ];
 try {
@@ -238,14 +262,15 @@ try {
     throw new Error("browser debugging port is a forbidden port");
   cdp = await Cdp.connect(wsUrl);
   const version = await cdp.send("Browser.getVersion");
-  const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
-  const hash = treeHash(treeEntries(EXT_DIR));
+  const manifest = control ? null : JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
+  const hash = control ? null : treeHash(treeEntries(EXT_DIR));
   provenance = {
     harness: "chrome-e2e productPathRun.mjs (single session)",
     gitCommit: tryExec("git", ["-C", repoRoot, "rev-parse", "HEAD"]),
     chromeProduct: version.product,
     chromeVersion: tryExec(CHROME_BIN, ["--version"]),
-    extension: { name: manifest.name, version: manifest.version, ...hash },
+    ...modeProvenance(cli),
+    extension: control ? null : { name: manifest.name, version: manifest.version, ...hash },
     nodeVersion: process.version,
     host: {
       arch: os.arch(),
@@ -289,7 +314,9 @@ try {
     return r.result.value;
   };
   const isolatedId = () =>
-    pickIsolatedContext(page.contexts, { extensionId: "", extensionName: manifest.name })?.id ?? null;
+    control
+      ? null
+      : (pickIsolatedContext(page.contexts, { extensionId: "", extensionName: manifest.name })?.id ?? null);
   const send = async (message) => {
     const ctx = await waitFor("the extension's isolated world", isolatedId, 20_000);
     return evalPage(`chrome.runtime.sendMessage(${JSON.stringify(message)})`, { contextId: ctx, awaitPromise: true });
@@ -326,7 +353,7 @@ try {
           )) === true,
         30_000,
       );
-      await waitFor("the extension's isolated world", isolatedId, 20_000);
+      if (!control) await waitFor("the extension's isolated world", isolatedId, 20_000);
     },
     async requestIndex(id) {
       const r = await send({ kind: "index", href: blobHref(id), observed: id.sha });
@@ -346,6 +373,31 @@ try {
         await sleepMs(500);
       }
       return null;
+    },
+    async sampleStorage() {
+      const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";
+      const read = async (sessionId) => {
+        const r = await cdp.send(
+          "Runtime.evaluate",
+          { expression: expr, returnByValue: true, awaitPromise: true },
+          sessionId,
+          10_000,
+        );
+        if (r.exceptionDetails) throw new Error(`storage estimate failed: ${r.exceptionDetails.text}`);
+        return r.result.value;
+      };
+      if (control) return { source: "page-origin", ...(await read(page.sessionId)) };
+      const { targetInfos } = await cdp.send("Target.getTargets");
+      const sw = targetInfos.find(
+        (t) => t.type === "service_worker" && String(t.url).startsWith("chrome-extension://"),
+      );
+      if (sw === undefined) return null; // worker stopped: reading would wake it, which the measurement must not do
+      const { sessionId } = await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true });
+      try {
+        return { source: "extension-service-worker", ...(await read(sessionId)) };
+      } finally {
+        await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+      }
     },
     takeApiCalls: () => {
       const n = apiSinceTake;
@@ -389,6 +441,9 @@ try {
     clock,
     tracker,
     persist: writeJson,
+    control,
+    extensionIdle,
+    sampleStorage,
     shouldStop: () => {
       if (stopRequested === null && Date.now() > deadline) stopRequested = `exceeded --max-minutes ${maxMinutes}`;
       return stopRequested;
@@ -434,8 +489,8 @@ fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, `${JSON.stringify(final, null, 1)}\n`);
 log(`measurement written: ${OUT} (outcome ${final.outcome}${final.error ? `: ${final.error}` : ""})`);
 const growthOut = `${OUT.replace(/\.json$/, "")}.growth.json`;
-const an = spawnSync("node", [path.join(BENCH_DIST, "analyze-session.js"), OUT, "--out", growthOut], {
-  encoding: "utf8",
-});
+const analyzeArgs = [path.join(BENCH_DIST, "analyze-session.js"), OUT, "--out", growthOut];
+if (control || extensionIdle) analyzeArgs.push("--series", "tree@pre"); // no extension indexing happens in the control or the idle arm: judge the whole tree only
+const an = spawnSync("node", analyzeArgs, { encoding: "utf8" });
 console.log(an.stderr.trim() || an.stdout.trim());
 process.exitCode = final.outcome === "complete" && an.status === 0 ? 0 : 1;
