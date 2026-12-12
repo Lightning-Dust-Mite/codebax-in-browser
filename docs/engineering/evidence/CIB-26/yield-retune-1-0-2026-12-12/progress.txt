@@ -1,0 +1,50 @@
+START base-1 10:13:57 load averages: 4.48 4.03 3.91 ADMIT heavy |
+END base-1 10:15:24
+START c40a-1 10:15:35 load averages: 3.65 3.88 3.86 ADMIT heavy |
+END c40a-1 10:17:01
+START c40b-1 10:25:55 load averages: 3.77 3.93 4.02 ADMIT heavy |
+END c40b-1 10:27:22
+START c45-1 10:27:33 load averages: 4.39 4.32 4.17 ADMIT heavy |
+END c45-1 10:28:59
+START c50-1 10:29:09 load averages: 3.09 3.83 3.99 ADMIT heavy |
+END c50-1 10:30:35
+START c40uv-1 10:30:46 load averages: 4.51 3.90 3.99 ADMIT heavy |
+END c40uv-1 10:32:13
+START c40uv-2 10:32:23 load averages: 5.31 4.29 4.12 ADMIT heavy |
+END c40uv-2 10:33:50
+START c50-2 10:34:01 load averages: 3.97 4.01 4.02 ADMIT heavy |
+END c50-2 10:35:27
+START c45-2 10:35:37 load averages: 3.76 3.90 3.97 ADMIT heavy |
+END c45-2 10:37:03
+START c40b-2 10:37:14 load averages: 2.98 3.66 3.87 ADMIT heavy |
+END c40b-2 10:38:40
+START c40a-2 10:38:50 load averages: 3.08 3.59 3.83 ADMIT heavy |
+END c40a-2 10:40:16
+START base-2 10:40:27 load averages: 4.74 3.88 3.90 ADMIT heavy |
+END base-2 10:41:54
+START c45-3 10:42:04 load averages: 4.74 4.11 3.99 ADMIT heavy |
+END c45-3 10:43:32
+START base-3 10:43:43 load averages: 3.10 3.65 3.81 ADMIT heavy |
+END base-3 10:45:09
+START c40b-3 10:45:20 load averages: 2.41 3.28 3.65 ADMIT heavy |
+END c40b-3 10:46:46
+START c50-3 10:46:57 load averages: 3.72 3.41 3.65 ADMIT heavy |
+END c50-3 10:48:24
+START c40uv-3 10:48:35 load averages: 3.46 3.41 3.63 ADMIT heavy |
+END c40uv-3 10:50:01
+START c40a-3 10:50:12 load averages: 3.81 3.53 3.65 ADMIT heavy |
+END c40a-3 10:51:38
+ALLDONE
+START cancel-c45-1 10:58:03 load averages: 3.97 3.43 3.48
+END cancel-c45-1 11:01:32
+START cancel-c50-1 11:01:43 load averages: 5.23 4.24 3.81
+END cancel-c50-1 11:05:12
+START cancel-c40uv-1 11:05:23 load averages: 3.55 3.69 3.66
+END cancel-c40uv-1 11:09:04
+START cancel-c45-2 11:09:15 load averages: 6.63 4.12 3.78
+END cancel-c45-2 11:12:47
+START cancel-c50-2 11:12:57 load averages: 8.54 7.38 5.31
+END cancel-c50-2 11:16:26
+ALLDONE
+START probe-c40-late 11:16:50 load averages: 6.41 8.16 6.23
+END probe-c40-late 11:20:33
