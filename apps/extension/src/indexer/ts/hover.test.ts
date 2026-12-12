@@ -78,7 +78,7 @@ describe("TS hover producer (CBXH)", () => {
     expect(hoverOf(out, "a.ts", 1, "add")).toBe("export function add(a: number, b: number): number"); // the declaration site
     expect(hoverOf(out, "a.ts", 2, "a")).toBe("a: number");
     expect(hoverOf(out, "a.ts", 3, "t")).toBe("const t");
-    expect(hoverOf(out, "b.ts", 4, "k")).toBe("const k: string");
+    expect(hoverOf(out, "b.ts", 4, "k")).toBe("export const k: string");
     expect(hoverOf(out, "b.ts", 3, "C")).toBe("export class C<T>");
     expect(hoverOf(out, "b.ts", 3, "m")).toBe("m(x: T): void");
     expect(hoverOf(out, "b.ts", 4, "I")).toBe("export interface I");
@@ -113,7 +113,7 @@ describe("TS hover producer (CBXH)", () => {
   });
 
   it("documents today's headers for an arrow-function const, new C(), an accessor and destructured bindings", () => {
-    expect(hoverOf(out, "c.ts", 4, "arrow")).toBe("const arrow"); // the initializer is not part of the header
+    expect(hoverOf(out, "c.ts", 4, "arrow")).toBe("export const arrow"); // the initializer is not part of the header
     expect(hoverOf(out, "c.ts", 6, "K")).toBe("export class K"); // `new K()` shows the class, not the constructor signature
     expect(hoverOf(out, "c.ts", 8, "v")).toBe("get v(): number");
     expect(hoverOf(out, "c.ts", 10, "q")).toBe("q");
