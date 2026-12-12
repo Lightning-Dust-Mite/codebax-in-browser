@@ -136,7 +136,7 @@ def run_frame(args: tuple[str, int, int, int]) -> dict[str, Any]:
     rates = [0.0] * gf.N_REPOS
     for i in frame["repos"]:
         rates[i] = frame["rate"]
-    passes = dict.fromkeys(RULES, 0)
+    passes: dict[str, int] = dict.fromkeys(RULES, 0)
     for rep in range(reps):
         sym, repo = _sample(rates, RHO_SYMBOL, seed, rep, f"conc-{label}")
         for name, ok in decide(sym, repo, resamples, sp.derive_seed(seed, "boot", label, rep)).items():
@@ -149,7 +149,7 @@ def run_power(args: tuple[float, int, int, int]) -> dict[str, Any]:
     rho_repo, reps, resamples, seed = args
     _, weight, _ = _population()
     mean = gf.TARGET_ERR * pa.DESIGN_ALTERNATIVE_FRACTION
-    passes = dict.fromkeys(RULES, 0)
+    passes: dict[str, int] = dict.fromkeys(RULES, 0)
     for rep in range(reps):
         rng = random.Random(sp.derive_seed(seed, "power-rates", rho_repo, rep))
         rates = gf._repo_rates(rng, mean, rho_repo, "cond", weight)
