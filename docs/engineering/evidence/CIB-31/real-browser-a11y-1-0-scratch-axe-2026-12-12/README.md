@@ -30,7 +30,7 @@ The first launch aborted: `TypeError: p.renderMenu is not a function`. The S1 to
 | Controls (defect block trips each of the 4 rules) | PASS | all true |
 | Keyboard: usages 3-of-25, usages partial | PASS | row stops, Show more, no trap; ArrowDown/End move rows; Escape returns focus to opener, onClose once |
 | Keyboard: back chip | PASS | single Back Tab stop, no trap |
-| Keyboard: index view running | PASS | only Cancel is a visible button/Tab stop; dismiss focus return NOT_RUN |
+| Keyboard: index view running | PASS | only Cancel is a visible button/Tab stop; dismiss focus return was not exercised |
 | S1 touch menu (2 states + keyboard) | NOT_RUN | surface does not exist on 1.0 |
 
 Comparison with 1.1 (0 violations over 156 runs): 1.0 also shows 0 violations over 144 runs. The two sets are not the same surfaces, so this is not a like-for-like total.
