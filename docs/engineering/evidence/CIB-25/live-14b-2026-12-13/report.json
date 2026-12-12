@@ -1,0 +1,187 @@
+{
+  "label": "live github.com wrong-commit check, anonymous, no token (CIB-25 14b)",
+  "startedAt": "2026-12-12T16:15:41.625Z",
+  "browser": "Chrome/143.0.7499.4",
+  "head": "da93b07a2fc3e0b8ee9aae98067951140e58e30c",
+  "build": {
+    "background.js": "b023641c614a28e1478795c8d62c3d606deeb5edb7ac456f3597879e3ff45483",
+    "lazy.js": "fd4c5247a1dd1f253d609e6a3f996731d2a690cb084f1b98c75393eba773623a"
+  },
+  "rateLimitBefore": 60,
+  "rateLimitAfter": 47,
+  "callsUsed": 13,
+  "stoppedBecause": null,
+  "targets": {
+    "repo": "sindresorhus/ky",
+    "file": "source/errors/HTTPError.ts",
+    "shaA": "3541888878c4d303a8bc2ad61815f4e048f55a5d",
+    "shaB": "c426f19597777ba0c060250ba55f166422e8832b",
+    "tagA": "v2.2.0"
+  },
+  "observations": {
+    "S0": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 1,
+      "navigations": 0,
+      "replyShaMismatch": false
+    },
+    "S1": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": false,
+      "offerShown": true,
+      "swCalls": 3,
+      "swIsCommitCalls": 1,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "This version is not indexed yet.",
+          "shown": [
+            "Index this version",
+            "Dismiss"
+          ]
+        }
+      ]
+    },
+    "S2": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": true,
+      "offerShown": false,
+      "swCalls": 0,
+      "swIsCommitCalls": 0,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "This page may be out of date",
+          "shown": [
+            "Refresh"
+          ]
+        }
+      ]
+    },
+    "S3": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": true,
+      "offerShown": false,
+      "swCalls": 0,
+      "swIsCommitCalls": 0,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "This page may be out of date",
+          "shown": [
+            "Refresh"
+          ]
+        }
+      ]
+    },
+    "S4": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": true,
+      "offerShown": false,
+      "swCalls": 3,
+      "swIsCommitCalls": 0,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "This page may be out of date",
+          "shown": [
+            "Refresh"
+          ]
+        }
+      ]
+    },
+    "S5": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": false,
+      "offerShown": false,
+      "swCalls": 2,
+      "swIsCommitCalls": 0,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "Go to definition is unavailable.",
+          "shown": [
+            "Dismiss"
+          ]
+        }
+      ]
+    },
+    "S6": {
+      "precondition": true,
+      "tokenFound": true,
+      "answers": 0,
+      "navigations": 0,
+      "replyShaMismatch": false,
+      "staleChip": false,
+      "offerShown": true,
+      "swCalls": 1,
+      "swIsCommitCalls": 0,
+      "branchMoved": false,
+      "cards": [
+        {
+          "text": "This version is not indexed yet.",
+          "shown": [
+            "Index this version",
+            "Dismiss"
+          ]
+        }
+      ]
+    }
+  },
+  "verdict": {
+    "overall": "PASS",
+    "scenarios": {
+      "S0": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S1": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S2": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S3": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S4": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S5": {
+        "status": "PASS",
+        "problems": []
+      },
+      "S6": {
+        "status": "NOT_VERIFIED",
+        "problems": [
+          "the branch did not move between load and click"
+        ]
+      }
+    }
+  }
+}
