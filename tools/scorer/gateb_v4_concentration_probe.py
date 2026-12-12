@@ -1,17 +1,23 @@
 """Gate B v4 repository-concentration FULL-RULE probe (CIB-58, finding F1). DRAFT, NOT a validation run, nothing here is frozen.
 
-AI-assisted, HUMAN-UNVERIFIED. SYNTHETIC ONLY: no label, draw, agreement file, analyzer output or heldout tree is read. Implements the design of
-`docs/engineering/proposals/CIB-58-gate-b-f1-concentration-probe-DRAFT.md`: on 10 fixed concentrated frames (repository error rates fixed, one or
+AI-assisted, HUMAN-UNVERIFIED. SYNTHETIC ONLY: no label, draw, agreement file, analyzer output or heldout tree is read. Implements the
+design of
+`docs/engineering/proposals/CIB-58-gate-b-f1-concentration-probe-DRAFT.md`: on 10 fixed concentrated frames (repository error rates fixed,
+one or
 two repositories carry all errors, frame pooled rate exactly at the 1% target) it counts, on the SAME simulated samples, the passes of
 
-- `m1`: v3 single-metric rule minus the repository terms (CP on effective counts at nominal and stress ICC with the symbol linearised deff and
+- `m1`: v3 single-metric rule minus the repository terms (CP on effective counts at nominal and stress ICC with the symbol linearised deff
+and
   the Kish term, and the symbol cluster bootstrap);
 - `m2`: `m1` plus the structural cap n_eff <= R_eff / rho_max (rho_max 0.01; R_eff = Kish effective repository count by trials);
-- `v3`: the frozen-rule analogue WITH the repository linearised deff and the repository bootstrap (control; expected 0 passes: a pass flags a
+- `v3`: the frozen-rule analogue WITH the repository linearised deff and the repository bootstrap (control; expected 0 passes: a pass
+flags a
   harness fault, outcome O4).
 
-Decision per DRAFT section 3: a frame FAILS a rule iff its pass count reaches `power_analysis.critical_count(reps, 0.05/6, 0.01/10)`. A secondary
-power check (conditional alternative, one third of the permitted error, rho_repo in {0, 0.05, 0.2}) is reported with its one-sided 99% CP lower
+Decision per DRAFT section 3: a frame FAILS a rule iff its pass count reaches `power_analysis.critical_count(reps, 0.05/6, 0.01/10)`. A
+secondary
+power check (conditional alternative, one third of the permitted error, rho_repo in {0, 0.05, 0.2}) is reported with its one-sided 99% CP
+lower
 bound against 0.70 (rho_symbol 0.3). Heavy: run only in the lane after `memory-admission.py check --weight heavy` prints ADMIT.
 """
 
@@ -64,7 +70,8 @@ def _population() -> tuple[sp.Population, tuple[float, ...], tuple[int, ...]]:
 
 
 def frame_definitions() -> list[dict[str, Any]]:
-    """The fixed concentrated frames: offending repositories (by frame-share rank), their share, and the rate that puts the pooled rate at target."""
+    """The fixed concentrated frames: offending repositories (by frame-share rank), their share, and the rate that puts the pooled rate at
+    target."""
     _, weight, order = _population()
     frames = []
     for label, ranks in FRAME_RANKS:
