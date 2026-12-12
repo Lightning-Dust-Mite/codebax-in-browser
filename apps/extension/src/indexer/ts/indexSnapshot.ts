@@ -269,6 +269,11 @@ function headerOf(decl: ts.Declaration): Header {
     if (ts.isVariableDeclaration(decl) && ts.isVariableDeclarationList(decl.parent)) {
       const f = decl.parent.flags;
       prefix = f & ts.NodeFlags.Const ? "const " : f & ts.NodeFlags.Let ? "let " : "var ";
+      // `export`/`declare` sit on the enclosing statement, outside the declaration node (H2).
+      const stmt = decl.parent.parent;
+      if (ts.isVariableStatement(stmt))
+        prefix =
+          `${(stmt.modifiers ?? []).map((m) => sf.text.slice(m.getStart(sf), m.end)).join(" ")} ${prefix}`.trimStart();
     }
   } else {
     end = ts.getNameOfDeclaration(decl)?.end; // enum member, property assignment, binding element, ...
