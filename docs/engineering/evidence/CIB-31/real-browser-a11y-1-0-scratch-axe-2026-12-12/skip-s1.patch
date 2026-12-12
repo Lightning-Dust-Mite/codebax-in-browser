@@ -1,0 +1,29 @@
+diff --git a/tools/chrome-e2e/a11yEntry.ts.txt b/tools/chrome-e2e/a11yEntry.ts.txt
+index 4810ba17..71599dab 100644
+--- a/tools/chrome-e2e/a11yEntry.ts.txt
++++ b/tools/chrome-e2e/a11yEntry.ts.txt
+@@ -101,12 +101,6 @@ const SCENARIOS: Record<string, () => Handle> = {
+   "usages:needs-reload": () => panel({ status: "needs-reload" }),
+   "usages:unindexed": () => panel({ status: "unindexed" }),
+   "usages:unsupported-language": () => panel({ status: "unsupported-language" }),
+-  "s1-menu:actions": () =>
+-    menu([
+-      { id: "def", label: "Go to definition" },
+-      { id: "use", label: "Find usages" },
+-    ]),
+-  "s1-menu:pending": () => menu([]),
+   "chip:stale": () => createStaleChip({ parent: document.body, onRefresh: () => {} }),
+   "chip:back": () => showBackChip(document.body, "Jumped to definition", () => {}),
+   "notice:unindexed-offer": () =>
+diff --git a/tools/chrome-e2e/a11yReal.mjs b/tools/chrome-e2e/a11yReal.mjs
+index c973b18b..eb6cc8c4 100644
+--- a/tools/chrome-e2e/a11yReal.mjs
++++ b/tools/chrome-e2e/a11yReal.mjs
+@@ -217,7 +217,6 @@ try {
+   for (const name of [
+     "usages:3-of-25-show-more",
+     "usages:partial",
+-    "s1-menu:actions",
+     "index:running-indexing",
+     "chip:back",
+   ]) {
