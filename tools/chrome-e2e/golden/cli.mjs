@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { controlOutcome } from "./controls.mjs";
 import { flowsFromReport, G1_FLOW_KEYS, readHarnessOutput, runHarness, screenshotsOf } from "./g1.mjs";
-import { runG2 } from "./g2.mjs";
+import { FORBIDDEN_PORTS, runG2 } from "./g2.mjs";
 import { PY_FLOW_KEYS, pyFlowsFromReport, tamperedPyExpect } from "./pyJourney.mjs";
 import { buildIdentity, counts, evaluate, osInfo, overall, summary } from "./report.mjs";
 import { EXPECT, PY_EXPECT, planFor, SCENARIOS } from "./scenarios.mjs";
@@ -32,7 +32,7 @@ export function parseArgs(argv) {
     out: null,
     extDir: null,
     chrome: null,
-    port: 9350,
+    port: null, // required for a live (g2) run: no default, so no forbidden port is ever picked
     retries: 1,
     reuse: null,
     control: null,
@@ -56,8 +56,8 @@ export function parseArgs(argv) {
     else if (k === "--negative-control") a.control = v();
     else throw new Error(`unknown argument ${k}`);
   }
-  if (!Number.isInteger(a.port) || a.port < 1024 || [9333, 9339, 9340].includes(a.port))
-    throw new Error(`--port ${a.port} is not allowed (other sessions use 9333, 9339 and 9340)`);
+  if (a.port !== null && (!Number.isInteger(a.port) || a.port < 1024 || FORBIDDEN_PORTS.has(a.port)))
+    throw new Error(`--port ${a.port} is not allowed (other sessions use ${[...FORBIDDEN_PORTS].join(", ")})`);
   if (a.lang === "?") throw new Error("--lang is typescript or python");
   for (const l of a.layers) if (!["g1", "g2", "g3"].includes(l)) throw new Error(`unknown layer ${l}`);
   return a;
@@ -288,6 +288,7 @@ async function g1(args, outDir, control) {
 }
 
 async function g2(args, outDir, control) {
+  if (args.port === null) throw new Error("--layer g2 needs an explicit --port (not 9333, 9339, 9340, 3333 or 9350)");
   const t0 = Date.now();
   if (!needsRun("g2", args))
     return {
