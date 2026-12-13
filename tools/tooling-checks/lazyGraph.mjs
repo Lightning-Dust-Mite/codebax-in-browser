@@ -15,7 +15,7 @@ const TS_MARKERS = ["createSourceFile", "createProgram"];
 const STATIC_IMPORT = /(?:^|[;}\s)])import\s*(?:[\w$*{}\s,]*?\bfrom\s*)?["']([^"'\n]+)["']/g;
 const REEXPORT = /\bexport\s*(?:\*|\{[^}]*\})\s*from\s*["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*["']([^"'\n]+)["']/g;
-const WORKER = /\bnew\s+(?:Shared)?Worker\s*\(\s*["']([^"'\n]+)["']/g;
+const WORKER = /\bnew\s+(?:Shared)?Worker\s*\(\s*["'`]([^"'`\n]+)["'`]/g;
 const IMPORT_SCRIPTS = /\bimportScripts\s*\(([^)]*)\)/g;
 const STRING = /["'`]([^"'`\n]+)["'`]/g;
 const HTML_SCRIPT = /<script\b[^>]*\bsrc=["']([^"']+)["']/gi;
