@@ -59,15 +59,15 @@ test("a missing runner report is BLOCKED", () => {
 
 test("version, name and a path hash (not the path) are recorded", () => {
   const r = runLane(args({ browser: "brave" }), {
-    resolve: () => ({ path: "/Users/someone/secret/brave", source: "explicit" }),
+    resolve: () => ({ path: "/opt/fake-browser/secret-dir/brave", source: "explicit" }),
     probe: () => "140.1.80.2",
     run: () => ({ code: 0, report: freshReport() }),
   });
   assert.equal(r.browser.version, "140.1.80.2");
   assert.equal(r.browser.name, "Brave");
-  assert.equal(r.browser.binaryPathSha256, binaryPathHash("/Users/someone/secret/brave"));
+  assert.equal(r.browser.binaryPathSha256, binaryPathHash("/opt/fake-browser/secret-dir/brave"));
   assert.match(r.browser.binaryPathSha256, /^[0-9a-f]{64}$/);
-  assert.ok(!JSON.stringify(r).includes("someone"), "the binary path must not appear in the report");
+  assert.ok(!JSON.stringify(r).includes("secret-dir"), "the binary path must not appear in the report");
   assert.equal(r.verdict.status, "PASS");
 });
 
