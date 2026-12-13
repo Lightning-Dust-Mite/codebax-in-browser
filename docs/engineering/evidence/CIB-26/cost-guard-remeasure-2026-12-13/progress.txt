@@ -1,0 +1,25 @@
+START base-C1 11:45:28 load averages: 3.40 3.72 3.56 ADMIT heavy |
+END base-C1 11:46:56
+START fix40-C1 11:47:06 load averages: 3.88 3.81 3.61 ADMIT heavy |
+END fix40-C1 11:48:32
+START fix45-C1 11:48:43 load averages: 3.31 3.64 3.56 ADMIT heavy |
+END fix45-C1 11:50:09
+START fix50-C1 11:50:20 load averages: 3.46 3.69 3.59 ADMIT heavy |
+END fix50-C1 11:51:46
+START fix50-C2 11:51:57 load averages: 3.19 3.62 3.58 ADMIT heavy |
+END fix50-C2 11:53:22
+START fix45-C2 11:53:33 load averages: 3.94 3.74 3.63 ADMIT heavy |
+END fix45-C2 11:54:59
+START fix40-C2 11:55:10 load averages: 3.82 3.76 3.65 ADMIT heavy |
+END fix40-C2 11:56:36
+START base-C2 11:56:47 load averages: 3.54 3.64 3.60 ADMIT heavy |
+END base-C2 11:58:13
+START fix45-C3 11:58:24 load averages: 3.10 3.44 3.53 ADMIT heavy |
+END fix45-C3 11:59:50
+START base-C3 12:00:01 load averages: 3.70 3.43 3.50 ADMIT heavy |
+END base-C3 12:01:27
+START fix50-C3 12:01:38 load averages: 2.97 3.36 3.47 ADMIT heavy |
+END fix50-C3 12:03:04
+START fix40-C3 12:03:15 load averages: 2.81 3.17 3.38 ADMIT heavy |
+END fix40-C3 12:04:41
+ALLDONE
