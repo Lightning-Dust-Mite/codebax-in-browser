@@ -1,0 +1,9 @@
+START fix45-L2 08:01:12 load averages: 3.20 2.96 3.02 ADMIT heavy |
+END fix45-L2 08:05:59
+START fix50-L2 08:08:00 load averages: 3.34 3.61 3.35 ADMIT heavy |
+END fix50-L2 08:12:48
+START base-C1 08:12:58 load averages: 3.06 3.46 3.36 ADMIT heavy |
+END base-C1 08:14:25
+REFUSED fix40-C1 REFUSE heavy |
+STOPPED
+refusal reason: disk gate: heavy refused in tier low; tier=low free=100.0 GiB
