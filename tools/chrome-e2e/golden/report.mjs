@@ -52,6 +52,19 @@ export function evaluate(layer, flows, opts = {}) {
       });
       continue;
     }
+    if (plan.needs === "hover-observation" && flows.hover === undefined) {
+      out.push({
+        ...base,
+        status: "NOT_RUN",
+        mandatory: false,
+        reasons: [
+          "declared gap: no hover observation was recorded; the harness drives no hover step and the shipped extension shows no in-page hover text yet (NOT_VERIFIED, never PASS)",
+        ],
+        observed: null,
+        screenshots: [],
+      });
+      continue;
+    }
     const perFlow = [];
     let status = "PASS";
     const reasons = [];
