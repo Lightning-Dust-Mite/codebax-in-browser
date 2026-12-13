@@ -1,0 +1,15 @@
+PASS	A1	page-load graph (content scripts, static edges) holds no analyzer file
+PASS	A2	page-load graph, even following lazy edges, reaches no TypeScript compiler or Python engine file
+PASS	A3	service-worker initial graph (static edges) holds no analyzer file
+PASS	A4	Python worker and engine files are not on any statically reachable initial path
+PASS	A5	Python worker file is reached only through a lazy (Worker) edge, from exactly one file
+NOT_VERIFIED	A6	Python engine files are named only by the Python worker (engine not in this build (engine-less flavour))
+PASS	A7	Python worker static+lazy closure holds no TypeScript compiler file
+PASS	A8	TypeScript compiler file names no Python engine or worker file as a static dependency
+PASS	A9	Python worker file has at most one importScripts call (one engine load site)
+initial	other	84256	26978	background.js
+initial	typescript	4021621	1338072	chunks/offscreen-Q0QHqddD.js
+initial	other	14125	5175	chunks/options-CsR2Aeeb.js
+initial	other	5529	2130	content-scripts/content.js
+lazy   	other	55152	19119	lazy.js
+lazy   	python-worker	13335	5087	pyWorker.js

@@ -198,6 +198,11 @@
       "path": "tools/firefox-e2e/productFixture.test.mjs",
       "kind": "none",
       "reason": "tools/firefox-e2e has no package.json and no workflow runs its test files (mvp-1.1 only; added after the mvp-1.0 manifest). Wiring needs a workflow edit: see the CIB-38 proposal."
+    },
+    {
+      "path": "tools/website-audit/website-audit.test.mjs",
+      "kind": "none",
+      "reason": "tools/website-audit has no package.json and no workflow runs its test; wiring needs a workflow edit (protected path). Run locally: node --test tools/website-audit/website-audit.test.mjs."
     }
   ],
   "bare": [
