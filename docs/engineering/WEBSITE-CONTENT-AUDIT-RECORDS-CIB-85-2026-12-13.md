@@ -13,7 +13,7 @@ node tools/website-audit/website-audit.mjs links            # section 4
 node --test tools/website-audit/website-audit.test.mjs      # unit tests of the helpers
 ```
 
-The script is read-only (`git ls-files`, file reads, `git cat-file -e`); it writes nothing and runs no repository code. Rules it applies, all in the script source:
+Re-running after this record is merged adds one classification row and four exposure rows for this file itself, plus the same for the 2026-12-12 audit document that is already counted: both quote the patterns they describe, and they are internal-only. Apart from those, output matches the tables below at the base revision. The script is read-only (`git ls-files`, file reads, `git cat-file -e`); it writes nothing and runs no repository code. Rules it applies, all in the script source:
 
 - **Scope.** Every tracked file under `docs/` except `docs/engineering/evidence/**` gets one row (146 files; section 2). Evidence is summarised one row per ticket directory. Website pages are the tracked `.md`/`.mdx` files under `apps/website/site-content`.
 - **Linked from website** means a page under `apps/website/site-content` contains a `github.com/Lightning-Dust-Mite/codebax-in-browser/(blob|tree)/<branch>/<path>` URL naming that path. Links in `apps/website/src` and `docusaurus.config.ts` were searched with `grep` and contain no such repository-file links (only the issues/new link and run/PR links).
