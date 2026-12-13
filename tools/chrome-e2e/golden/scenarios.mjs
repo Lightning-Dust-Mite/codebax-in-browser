@@ -28,6 +28,39 @@ export const EXPECT = Object.freeze({
       "https://github.com/fixture-owner/fixture-repo/blob/fedcba0987654321fedcba0987654321fedcba09/src/util.ts#L1",
     minProgressStates: 2,
     requireCancelOnRunning: true, // the running card is the one that offers Cancel (not only a text match)
+    // GJ-TS-HOVER-001 (CIB-103): the literal hover answers for fixture tokens, written by hand from docs/engineering/HOVER-SEMANTICS.md decision H2
+    // ("the source text of the declaration from its first modifier or keyword (`export` counts) through the end of its signature, excluding any
+    // function body or class member list") applied to the fixture text of tools/chrome-e2e/fixture.mjs, and cross-checked against the independent
+    // ground-truth label HOV-MOD-add-decl (tests/fixtures/ground-truth/labels.json) which carries the same header for the same declaration. Never
+    // taken from the analyzer or the product. H4: whitespace runs are collapsed to one space on both sides before comparing.
+    hover: Object.freeze({
+      cases: Object.freeze([
+        Object.freeze({
+          id: "add-declaration",
+          file: "src/util.ts",
+          line: 1,
+          token: "add",
+          expected: "export function add(a: number, b: number): number",
+          decision: "H1, H2",
+        }),
+        Object.freeze({
+          id: "add-use",
+          file: "src/main.ts",
+          line: 4,
+          token: "add",
+          expected: "export function add(a: number, b: number): number",
+          decision: "H1, H2",
+        }),
+        Object.freeze({
+          id: "class-declaration",
+          file: "src/util.ts",
+          line: 4,
+          token: "Counter",
+          expected: "export class Counter",
+          decision: "H2",
+        }),
+      ]),
+    }),
   }),
   g2: Object.freeze({
     label: "Partial index: definition at source/errors/KyError.ts, line 8.",
@@ -58,6 +91,8 @@ export const PY_EXPECT = Object.freeze({
 // layers: for each layer the flow keys the scenario is judged on, or { gap } (a declared, non-mandatory NOT_RUN with the reason).
 // G1 flows: f1 = idle Dismiss by button, finished view left as is; f2 = idle Escape, finished Dismiss by button (ghPhase index-flow-1/2).
 // G2 flows: direct, dismiss, escape (what the founder ran on live github.com for CIB-99).
+// hover (CIB-103, GJ-TS-HOVER-001): `needs: "hover-observation"`: judged only in a run whose harness recorded hover observations
+// (report.github.informational.hoverObservations); the shipped product has no in-page hover UI yet, so today the scenario is a non-mandatory NOT_RUN.
 // f3 (CIB-103) is the third index flow: Escape on the finished view, progress sampling, key-state screenshots. "open" is the Tier A Open press.
 const G1_ALL = ["f1", "f2", "f3"];
 const G2_ALL = ["direct", "dismiss", "escape"];
@@ -185,12 +220,9 @@ export const SCENARIOS = Object.freeze([
     id: "GJ-TS-HOVER-001",
     language: "typescript",
     title: "Definition hover journey",
-    expect: "not defined yet",
-    layers: {
-      g1: {
-        gap: "the harness only captures a definition-hover screenshot (dropped when identical to the idle page) and asserts nothing about hover; the expected hover behaviour is not specified, so no literal is blessed",
-      },
-    },
+    expect:
+      "for each fixture token of EXPECT.g1.hover.cases the hover text equals the literal header of docs/engineering/HOVER-SEMANTICS.md H2 (whitespace collapsed, H4); a null, missing, wrong-token or differing text is a FAIL",
+    layers: { g1: { flows: ["hover"], needs: "hover-observation" } },
   },
   {
     id: "GJ-PY-INDEX-001",
