@@ -13,7 +13,7 @@ const CHROME_E2E = path.resolve(HERE, "..");
 export const FLOW_KEYS = ["f1", "f2", "f3"]; // ghPhase indexFlow(1..3, ...)
 // "open": the Tier A Open press (informational.openTrace); "stale": the wrong-commit hint negative control (stale chip); "partial": the
 // stored partial index click (member access says the partial-index text, worker reply is partial, nothing navigates).
-export const G1_FLOW_KEYS = [...FLOW_KEYS, "open", "stale", "partial"];
+export const G1_FLOW_KEYS = [...FLOW_KEYS, "open", "stale", "partial", "hover"];
 
 const readJson = (file) => {
   try {
@@ -94,6 +94,9 @@ export function flowsFromReport(report) {
       workerRequests: assertions.get("wrong-sha-hint-never-navigates")?.detail?.newWorkerApiRequests ?? null,
     };
   }
+  // hover (CIB-103): observations recorded by a harness hover step; none exists today, so the flow is absent and the scenario NOT_RUN
+  const hover = report?.github?.informational?.hoverObservations;
+  if (Array.isArray(hover)) flows.hover = { observations: hover };
   const partialIds = {
     memberText: "tier-a-member-access-says-partial-index-text",
     workerReply: "tier-a-worker-reply-is-partial-without-external",
