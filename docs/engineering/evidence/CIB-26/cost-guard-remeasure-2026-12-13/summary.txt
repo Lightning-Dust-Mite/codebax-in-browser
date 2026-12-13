@@ -1,0 +1,10 @@
+M worker marks
+  base job medians ms [1054.2, 1009.2, 1079.3]
+  fix40 n=15 per-round [1.119, 1.165, 1.086] paired median 1.125 min 0.961 max 1.175
+  fix45 n=15 per-round [0.949, 0.968, 0.948] paired median 0.949 min 0.859 max 1.008
+  fix50 n=15 per-round [0.968, 1.04, 1.035] paired median 1.035 min 0.933 max 1.118
+P polled
+  base job medians ms [1058, 1007, 1052]
+  fix40 n=15 per-round [1.156, 1.211, 1.151] paired median 1.158 min 1.016 max 1.233
+  fix45 n=15 per-round [0.975, 1.036, 0.981] paired median 0.985 min 0.894 max 1.067
+  fix50 n=15 per-round [0.997, 1.079, 1.084] paired median 1.074 min 0.951 max 1.153
