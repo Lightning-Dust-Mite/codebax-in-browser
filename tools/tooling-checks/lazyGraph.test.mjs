@@ -51,6 +51,15 @@ test("baseline sizes split initial from lazy and by role", () => {
   assert.ok(r.totals["python-engine"].lazyRaw > 0 && r.totals["python-engine"].initialRaw === 0);
 });
 
+test("minified template-literal spelling of the Worker site is still an edge", () => {
+  const a = baseline();
+  a.set("chunks/offscreen-1.js", enc(`${TS}x=()=>new Worker(\`/pyWorker.js\`);`));
+  const s = status(a);
+  assert.equal(s.A5, "PASS");
+  a.set("chunks/offscreen-1.js", enc(TS));
+  assert.equal(status(a).A5, "FAIL");
+});
+
 test("negative: content script statically imports the TypeScript chunk", () => {
   const s = variant("content-scripts/content.js", 'import"../chunks/offscreen-1.js";');
   assert.equal(s.A1, "FAIL");
