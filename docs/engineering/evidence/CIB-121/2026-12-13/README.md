@@ -65,6 +65,7 @@ Existing lifecycle and isolation tests re-run: `cd apps/extension && npx vitest 
 ## Caveats
 
 - Text-level heuristic on minified output, not a module-graph engine. It missed one spelling while being written (template-literal `new Worker(...)`); now fixed and tested.
+- Evasion (false PASS risk): a dynamic `import()` with a computed (non-literal) module name is not matched by the dynamic-import pattern, and a partially literal name (for example a literal prefix concatenated with a variable) evades the any-string-literal pass. Such a load would be MISSED by this check. The existing source-level closure tests and the negative controls do not cover it. A1-A9 PASS therefore means "no statically visible eager edge", not "no possible eager load".
 - Finding F1 is unchanged: the TypeScript compiler, its libs and the Python driver share one offscreen chunk, so chunk-level evidence cannot separate TS code from the Python driver inside it; that separation rests on the source-level closure tests.
 - `apps/extension/.output` is a build artifact and is not committed.
-- `node --test tools/tooling-checks/*.test.mjs` has a failing wiring test (`tools/chrome-e2e/*WrongCommit*.test.mjs` manifest kind), not touched by this change; the new tests pass in that run.
+- `node --test tools/tooling-checks/*.test.mjs` has a failing manifest-kind wiring test (offenders `tools/chrome-e2e/liveWrongCommitLib.test.mjs` and `tools/chrome-e2e/wrongCommitCheckLib.test.mjs`). The reviewer found it also fails on a clean `origin/mvp-1.1`, so it is a pre-existing failure unrelated to this PR; the new tests pass in that run. Whether hosted CI runs that command is NOT_VERIFIED.
