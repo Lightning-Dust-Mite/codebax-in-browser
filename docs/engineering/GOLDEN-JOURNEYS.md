@@ -101,6 +101,8 @@ pnpm test:e2e:golden:python --ext-dir DIR   # G1 Python journey: PY_VERIFY harne
                                             # BLOCKED (exit 2) when DIR has no pyright/codebaxEngine.js
 pnpm test:e2e:golden:live         # G2 live github.com (network; 3 flows, each one real index job on GitHub)
 pnpm test:e2e:golden:mobile       # NOT_RUN placeholder (exit 3)
+pnpm test:e2e:golden:chromium-lane -- --browser cft|chrome|edge|brave|arc [--binary PATH]   # CIB-109: same G1 registry on a chosen Chromium-family
+                                  # binary; absent binary NOT_RUN (exit 3), binary that will not start BLOCKED (exit 2), never PASS
 pnpm test:e2e:golden:unit         # judges, exit codes, negative controls, G2 policy (no browser, seconds)
 node tools/chrome-e2e/golden/cli.mjs --layer g1 --scenario GJ-TS-RESULT-001 --out DIR
 ```

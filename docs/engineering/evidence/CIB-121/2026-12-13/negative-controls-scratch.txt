@@ -1,0 +1,11 @@
+== scratch variant a
+FAIL	A1	page-load graph (content scripts, static edges) holds no analyzer file :: chunks/offscreen-Q0QHqddD.js
+FAIL	A2	page-load graph, even following lazy edges, reaches no TypeScript compiler or Python engine file :: chunks/offscreen-Q0QHqddD.js, pyWorker.js
+== scratch variant b
+FAIL	A3	service-worker initial graph (static edges) holds no analyzer file :: chunks/offscreen-Q0QHqddD.js
+== scratch variant c
+FAIL	A4	Python worker and engine files are not on any statically reachable initial path :: pyWorker.js
+FAIL	A5	Python worker file is reached only through a lazy (Worker) edge, from exactly one file :: chunks/offscreen-Q0QHqddD.js
+FAIL	A8	TypeScript compiler file names no Python engine or worker file as a static dependency :: pyWorker.js
+== scratch variant d
+FAIL	A9	Python worker file has at most one importScripts call (one engine load site) :: 3 importScripts calls
