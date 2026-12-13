@@ -16,12 +16,15 @@ test("scanText leaves clean text and plain slashes alone", () => {
 });
 
 test("extractRepoLinks returns branch and path without anchors", () => {
-  const t = "[a](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/mvp-1.0/docs/x.md#h) and https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/1";
+  const t =
+    "[a](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/mvp-1.0/docs/x.md#h) and https://github.com/Lightning-Dust-Mite/codebax-in-browser/actions/runs/1";
   assert.deepEqual(extractRepoLinks(t), [{ line: 1, branch: "mvp-1.0", path: "docs/x.md" }]);
 });
 
 test("extractRelativeLinks strips anchors", () => {
-  assert.deepEqual(extractRelativeLinks("[a](../limitations.md#x) [b](https://e.com)"), [{ line: 1, target: "../limitations.md" }]);
+  assert.deepEqual(extractRelativeLinks("[a](../limitations.md#x) [b](https://e.com)"), [
+    { line: 1, target: "../limitations.md" },
+  ]);
 });
 
 test("classification: override, internal rule and exposure interplay", () => {

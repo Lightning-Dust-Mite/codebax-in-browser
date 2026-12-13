@@ -10,7 +10,10 @@ export const REPO_URL = "github.com/Lightning-Dust-Mite/codebax-in-browser";
 
 /** Exposure patterns. `kind` is the record's finding kind. */
 export const PATTERNS = [
-  { kind: "workstation path", re: /(\/Users\/[A-Za-z0-9._-]+|\/home\/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\|\/private\/tmp|\/var\/folders|\/tmp\/|~\/)/ },
+  {
+    kind: "workstation path",
+    re: /(\/Users\/[A-Za-z0-9._-]+|\/home\/[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\|\/private\/tmp|\/var\/folders|\/tmp\/|~\/)/,
+  },
   { kind: "private-packet reference", re: /founder-test\// },
 ];
 
@@ -19,14 +22,20 @@ export const RULES = [
   { re: /^docs\/discovery\/adr\/0014-/, base: "internal-only" },
   { re: /^docs\/discovery\/adr\/0021-/, base: "owner-review-first" },
   { re: /^docs\/discovery\/adr\//, base: "public-candidate" },
-  { re: /^docs\/discovery\/(FOUNDER-DECISIONS|CORRECTIONS|handoff\/|security-review-|chrome-web-store-policy-note)/, base: "internal-only" },
+  {
+    re: /^docs\/discovery\/(FOUNDER-DECISIONS|CORRECTIONS|handoff\/|security-review-|chrome-web-store-policy-note)/,
+    base: "internal-only",
+  },
   { re: /^docs\/discovery\/mobile\/(data|prototype)\//, base: "internal-only" },
   { re: /^docs\/discovery\/mobile\/measurement-plan/, base: "internal-only" },
   { re: /^docs\/discovery\/py-engine\/OVERLAY-/, base: "internal-only" },
   { re: /^docs\/corpus\//, base: "internal-only" },
   { re: /^docs\/engineering\/proposals\//, base: "internal-only" },
   { re: /^docs\/engineering\/evidence\//, base: "evidence" },
-  { re: /^docs\/engineering\/(QUALITY-GATES|HOSTED-CHROME-E2E|DEV-BUILD|SNAPSHOT-CAPS|WORKLOAD-CLASSIFICATION|PY-ENGINE-LICENCE-INVENTORY|DATA-RETENTION)\.md$/, base: "public-candidate" },
+  {
+    re: /^docs\/engineering\/(QUALITY-GATES|HOSTED-CHROME-E2E|DEV-BUILD|SNAPSHOT-CAPS|WORKLOAD-CLASSIFICATION|PY-ENGINE-LICENCE-INVENTORY|DATA-RETENTION)\.md$/,
+    base: "public-candidate",
+  },
   { re: /^docs\/engineering\//, base: "internal-only" },
   { re: /^docs\/DEPENDENCY-LICENSES\.md$/, base: "public-candidate" },
   { re: /^docs\/discovery\//, base: "public-candidate" },
@@ -64,7 +73,8 @@ export function action(cls, linked, hits) {
   if (cls.startsWith("internal-only (linked")) return "owner decision: unlink, or approve for publication";
   if (cls === "internal-only") return hits ? "keep unpublished (exposure noted)" : "keep unpublished";
   if (cls === "evidence") return "keep unpublished";
-  if (cls === "needs-scrub") return linked ? "owner decision: scrub or unlink (linked today)" : "scrub before any publication";
+  if (cls === "needs-scrub")
+    return linked ? "owner decision: scrub or unlink (linked today)" : "scrub before any publication";
   if (cls === "owner-review-first") return "owner review before listing";
   return linked ? "none from this scan; human read NOT_VERIFIED" : "none from this scan; owner decides publication";
 }
@@ -89,7 +99,10 @@ export function extractRelativeLinks(text) {
 }
 
 const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 1 << 28 });
-const tracked = (...p) => git("ls-files", "-z", "--", ...p).split("\0").filter(Boolean);
+const tracked = (...p) =>
+  git("ls-files", "-z", "--", ...p)
+    .split("\0")
+    .filter(Boolean);
 
 function siteFiles() {
   return tracked("apps/website/site-content").filter((f) => /\.mdx?$/.test(f));
@@ -137,7 +150,10 @@ function classification() {
   const hitsBy = new Map();
   for (const r of exposureRows()) hitsBy.set(r.path, (hitsBy.get(r.path) ?? 0) + 1);
   const files = tracked("docs").filter((f) => !f.startsWith("docs/engineering/evidence/"));
-  const lines = ["| path | class | linked from website | exposure hits | recommended action |", "|---|---|---|---|---|"];
+  const lines = [
+    "| path | class | linked from website | exposure hits | recommended action |",
+    "|---|---|---|---|---|",
+  ];
   for (const f of files) {
     const n = hitsBy.get(f) ?? 0;
     const isLinked = linked.has(f);
@@ -152,30 +168,48 @@ function classification() {
     if (/\.(md|txt|json|ts|js|css|html|svg|yml|patch)$/.test(f)) e.hits += scanText(readFileSync(f, "utf8")).length;
     ev.set(d, e);
   }
-  lines.push("", "Evidence directories (one row per directory; class evidence, never linked as raw evidence):", "", "| directory | files | exposure hits | recommended action |", "|---|---|---|---|");
+  lines.push(
+    "",
+    "Evidence directories (one row per directory; class evidence, never linked as raw evidence):",
+    "",
+    "| directory | files | exposure hits | recommended action |",
+    "|---|---|---|---|",
+  );
   for (const [d, e] of [...ev].sort()) lines.push(`| \`${d}/\` | ${e.files} | ${e.hits} | keep unpublished |`);
   return lines.join("\n");
 }
 
 function exposure() {
   const rows = exposureRows();
-  const lines = ["| path:line | kind | linked from website | severity | owner decision needed |", "|---|---|---|---|---|"];
+  const lines = [
+    "| path:line | kind | linked from website | severity | owner decision needed |",
+    "|---|---|---|---|---|",
+  ];
   for (const r of rows) {
     const cls = finalClass(baseClass(r.path), r.linked, 1);
     const sev = r.linked ? "Medium" : "Low";
-    const dec = r.linked ? "scrub / unlink / accept" : cls === "evidence" || cls.startsWith("internal-only") ? "accept (unpublished)" : "scrub before publication";
+    const dec = r.linked
+      ? "scrub / unlink / accept"
+      : cls === "evidence" || cls.startsWith("internal-only")
+        ? "accept (unpublished)"
+        : "scrub before publication";
     lines.push(`| \`${r.path}:${r.line}\` | ${r.kind} | ${r.linked ? "yes" : "no"} | ${sev} | ${dec} |`);
   }
   return lines.join("\n");
 }
 
 function links() {
-  const lines = ["| website page | line | target | branch | exists in this tree | exists on branch ref |", "|---|---|---|---|---|---|"];
+  const lines = [
+    "| website page | line | target | branch | exists in this tree | exists on branch ref |",
+    "|---|---|---|---|---|---|",
+  ];
   const rel = ["| website page | line | relative target | resolves |", "|---|---|---|---|"];
   for (const f of siteFiles()) {
     const text = readFileSync(f, "utf8");
     for (const l of extractRepoLinks(text)) {
-      lines.push(`| \`${f}\` | ${l.line} | \`${l.path}\` | ${l.branch} | ${existsSync(l.path) ? "yes" : "NO"} | ${branchHas(l.branch, l.path)} |`);
+      lines.push(
+        `| \`${f}\` | ${l.line} | \`${l.path}\` | ${l.branch} | ${existsSync(l.path) ? "yes" : "NO"} | ${branchHas(l.branch, l.path)} |`,
+      );
     }
     for (const l of extractRelativeLinks(text)) {
       const base = normalize(join(dirname(f), l.target));
