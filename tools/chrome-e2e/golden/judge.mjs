@@ -239,6 +239,29 @@ export function judgePartial(flow) {
   return verdict(reasons, flow);
 }
 
+const collapse = (t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : t);
+
+/**
+ * Hover (GJ-TS-HOVER-001, HOVER-SEMANTICS.md H2/H4): flow = { observations: [{ file, line, token, text }] } with `text` the hover string shown
+ * for that token, or null when none was shown. Every expected case needs an observation for exactly its (file, line, token) whose collapsed
+ * text equals the collapsed literal; no observation, a null text or a different token is a FAIL.
+ */
+export function judgeHover(flow, expected) {
+  const reasons = [];
+  const obs = flow.observations ?? null;
+  if (!Array.isArray(obs)) reasons.push("no hover observations were recorded");
+  else
+    for (const c of expected.hover.cases) {
+      const o = obs.find((x) => x.file === c.file && x.line === c.line && x.token === c.token);
+      if (o === undefined) reasons.push(`${c.id}: no hover was observed for ${c.token} at ${c.file}:${c.line}`);
+      else if (o.text === null || o.text === undefined)
+        reasons.push(`${c.id}: no hover text was shown (expected "${c.expected}")`);
+      else if (collapse(o.text) !== collapse(c.expected))
+        reasons.push(`${c.id}: hover text is "${o.text}", expected exactly "${c.expected}"`);
+    }
+  return verdict(reasons, obs);
+}
+
 /** scenario id -> (flow, expectedForLayer, flowKey) -> verdict */
 export const JUDGES = Object.freeze({
   "GJ-TS-INDEX-001": (f) => judgeOffer(f),
@@ -256,6 +279,7 @@ export const JUDGES = Object.freeze({
   "GJ-TS-OPEN-001": (f, e) => judgeOpen(f, e),
   "GJ-TS-STALE-001": (f) => judgeStale(f),
   "GJ-TS-PARTIAL-001": (f) => judgePartial(f),
+  "GJ-TS-HOVER-001": (f, e) => judgeHover(f, e),
   // Python (CIB-103; pyJourney.mjs). `e` is PY_EXPECT[layer]; the offer, the idle dismissal and the Open URL reuse the judges above.
   "GJ-PY-INDEX-001": (f) => judgeOffer(f),
   "GJ-PY-INDEX-002": (f) => judgePyIndexing(f),
