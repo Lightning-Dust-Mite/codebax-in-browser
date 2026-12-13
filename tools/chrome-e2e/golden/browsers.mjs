@@ -39,7 +39,7 @@ export const FIREFOX = Object.freeze({
   "GJ-TS-CANCEL-001": { gap: "the cancelled card and Try again are in-page card UI; " + NO_CARD_DRIVER },
   "GJ-TS-RETRY-001": { gap: "the retry flow is in-page card UI; " + NO_CARD_DRIVER },
   "GJ-TS-HOVER-001": {
-    gap: "the hover journey is a declared gap on mvp-1.0 (not defined yet) and in-page UI; " + NO_CARD_DRIVER,
+    gap: "the hover journey needs an in-page hover UI that the extension does not show yet; " + NO_CARD_DRIVER,
   },
   "GJ-PY-INDEX-001": { gap: NO_PY_ON_FIREFOX },
   "GJ-PY-INDEX-002": { gap: NO_PY_ON_FIREFOX },
