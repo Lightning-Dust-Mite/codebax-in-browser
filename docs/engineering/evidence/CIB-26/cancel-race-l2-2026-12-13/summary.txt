@@ -1,0 +1,7 @@
+arm offset n within250 timeouts acked>250 offscreenCreated median_ms max_ms outOfPhase | inPhase n within250 max
+fix45 750 10 10 0 0 0 98.5 142.3 0 | in-phase 10 10 142.3
+fix45 1050 10 10 0 0 9 183.7 249 9 | in-phase 1 1 7.9
+fix45 1100 10 10 0 0 10 153.8 193.1 10 | in-phase 0 0 0
+fix50 750 10 10 0 0 0 100.7 155.2 0 | in-phase 10 10 155.2
+fix50 1050 10 6 0 4 7 209.3 289.4 0 | in-phase 10 6 289.4
+fix50 1100 10 10 0 0 8 213.6 244.9 6 | in-phase 4 4 230.2
