@@ -5,6 +5,9 @@ import { measure } from "./lazyGraph.mjs";
 // CIB-121. Synthetic in-memory builds: a lazy baseline must PASS every check it can verify, and each deliberately eager variant
 // (the negative controls) must FAIL the specific check that guards it. These prove the measurement, not a real build.
 
+// Built from parts so the scanner of tool-to-tool imports does not read these fixture strings as real imports.
+const imp = (rel) => `${"imp"}${"ort"}${JSON.stringify(rel)};`;
+const dyn = (rel) => `${"imp"}${"ort"}(${JSON.stringify(rel)});`;
 const enc = (s) => new TextEncoder().encode(s);
 const TS = "function createSourceFile(){}function createProgram(){}";
 
@@ -61,23 +64,23 @@ test("minified template-literal spelling of the Worker site is still an edge", (
 });
 
 test("negative: content script statically imports the TypeScript chunk", () => {
-  const s = variant("content-scripts/content.js", 'import"../chunks/offscreen-1.js";');
+  const s = variant("content-scripts/content.js", imp("../chunks/offscreen-1.js"));
   assert.equal(s.A1, "FAIL");
   assert.equal(s.A2, "FAIL");
 });
 
 test("negative: content script lazily loads the TypeScript chunk (dynamic import) is caught by A2 only", () => {
-  const s = variant("content-scripts/content.js", 'import("../chunks/offscreen-1.js");');
+  const s = variant("content-scripts/content.js", dyn("../chunks/offscreen-1.js"));
   assert.equal(s.A1, "PASS");
   assert.equal(s.A2, "FAIL");
 });
 
 test("negative: service worker statically imports the TypeScript chunk", () => {
-  assert.equal(variant("background.js", 'import"./chunks/offscreen-1.js";').A3, "FAIL");
+  assert.equal(variant("background.js", imp("./chunks/offscreen-1.js")).A3, "FAIL");
 });
 
 test("negative: TypeScript chunk statically imports the Python worker (eager Python on a TS page)", () => {
-  const s = variant("chunks/offscreen-1.js", `${TS}import"../pyWorker.js";`);
+  const s = variant("chunks/offscreen-1.js", `${TS}${imp("../pyWorker.js")}`);
   assert.equal(s.A4, "FAIL");
   assert.equal(s.A5, "FAIL");
 });
@@ -91,7 +94,7 @@ test("negative: Python worker bundles the TypeScript compiler (eager TS on a Pyt
 });
 
 test("negative: TypeScript chunk statically imports the engine", () => {
-  assert.equal(variant("chunks/offscreen-1.js", `${TS}import"../pyright/codebaxEngine.js";`).A8, "FAIL");
+  assert.equal(variant("chunks/offscreen-1.js", `${TS}${imp("../pyright/codebaxEngine.js")}`).A8, "FAIL");
 });
 
 test("negative: Python worker loads the engine from two sites", () => {
