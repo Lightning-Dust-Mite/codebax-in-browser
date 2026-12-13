@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { measure } from "./lazyGraph.mjs";
+
+// CIB-121. Synthetic in-memory builds: a lazy baseline must PASS every check it can verify, and each deliberately eager variant
+// (the negative controls) must FAIL the specific check that guards it. These prove the measurement, not a real build.
+
+const enc = (s) => new TextEncoder().encode(s);
+const TS = "function createSourceFile(){}function createProgram(){}";
+
+function baseline() {
+  return new Map(
+    Object.entries({
+      "manifest.json": JSON.stringify({
+        background: { service_worker: "background.js" },
+        content_scripts: [{ js: ["content-scripts/content.js"] }],
+      }),
+      "background.js": 'import{a}from"./chunks/sw-1.js";a();',
+      "chunks/sw-1.js": "export const a=()=>1;",
+      "content-scripts/content.js": '(()=>{chrome.runtime.getURL("lazy.js")})();',
+      "lazy.js": "export const lazy=1;",
+      "offscreen.html": '<!doctype html><script type="module" src="/chunks/offscreen-1.js"></script>',
+      "chunks/offscreen-1.js": `${TS}new Worker("/pyWorker.js");`,
+      "pyWorker.js": 'importScripts("/pyright/codebaxEngine.js","/pyright/typeshed-stdlib.js");',
+      "pyright/codebaxEngine.js": "var engine=1;",
+      "pyright/typeshed-stdlib.js": "var types=1;",
+    }).map(([k, v]) => [k, enc(v)]),
+  );
+}
+
+const status = (assets) => Object.fromEntries(measure(assets).results.map((r) => [r.id, r.status]));
+const variant = (path, text) => {
+  const a = baseline();
+  a.set(path, enc(text));
+  return status(a);
+};
+
+test("lazy baseline passes every check", () => {
+  const s = status(baseline());
+  for (const [id, v] of Object.entries(s)) assert.equal(v, "PASS", id);
+  assert.equal(Object.keys(s).length, 9);
+});
+
+test("baseline sizes split initial from lazy and by role", () => {
+  const r = measure(baseline());
+  const by = Object.fromEntries(r.files.map((f) => [f.path, f]));
+  assert.equal(by["chunks/offscreen-1.js"].role, "typescript");
+  assert.equal(by["chunks/offscreen-1.js"].initial, true);
+  assert.equal(by["pyWorker.js"].initial, false);
+  assert.equal(by["pyright/codebaxEngine.js"].role, "python-engine");
+  assert.ok(r.totals["python-engine"].lazyRaw > 0 && r.totals["python-engine"].initialRaw === 0);
+});
+
+test("negative: content script statically imports the TypeScript chunk", () => {
+  const s = variant("content-scripts/content.js", 'import"../chunks/offscreen-1.js";');
+  assert.equal(s.A1, "FAIL");
+  assert.equal(s.A2, "FAIL");
+});
+
+test("negative: content script lazily loads the TypeScript chunk (dynamic import) is caught by A2 only", () => {
+  const s = variant("content-scripts/content.js", 'import("../chunks/offscreen-1.js");');
+  assert.equal(s.A1, "PASS");
+  assert.equal(s.A2, "FAIL");
+});
+
+test("negative: service worker statically imports the TypeScript chunk", () => {
+  assert.equal(variant("background.js", 'import"./chunks/offscreen-1.js";').A3, "FAIL");
+});
+
+test("negative: TypeScript chunk statically imports the Python worker (eager Python on a TS page)", () => {
+  const s = variant("chunks/offscreen-1.js", `${TS}import"../pyWorker.js";`);
+  assert.equal(s.A4, "FAIL");
+  assert.equal(s.A5, "FAIL");
+});
+
+test("negative: Python engine is named by a file other than the worker", () => {
+  assert.equal(variant("chunks/offscreen-1.js", `${TS}fetch("/pyright/codebaxEngine.js")`).A6, "FAIL");
+});
+
+test("negative: Python worker bundles the TypeScript compiler (eager TS on a Python page)", () => {
+  assert.equal(variant("pyWorker.js", `${TS}importScripts("/pyright/codebaxEngine.js");`).A7, "FAIL");
+});
+
+test("negative: TypeScript chunk statically imports the engine", () => {
+  assert.equal(variant("chunks/offscreen-1.js", `${TS}import"../pyright/codebaxEngine.js";`).A8, "FAIL");
+});
+
+test("negative: Python worker loads the engine from two sites", () => {
+  assert.equal(
+    variant("pyWorker.js", 'importScripts("/pyright/codebaxEngine.js");importScripts("/pyright/typeshed-stdlib.js");')
+      .A9,
+    "FAIL",
+  );
+});
+
+test("engine-less build: engine checks are NOT_VERIFIED, never PASS", () => {
+  const a = baseline();
+  a.delete("pyright/codebaxEngine.js");
+  a.delete("pyright/typeshed-stdlib.js");
+  const s = status(a);
+  assert.equal(s.A6, "NOT_VERIFIED");
+  assert.equal(measure(a).engineInBuild, false);
+});
+
+test("missing Python worker and manifest scripts give NOT_VERIFIED, not PASS", () => {
+  const a = baseline();
+  a.delete("pyWorker.js");
+  a.set("manifest.json", enc("{}"));
+  const s = status(a);
+  for (const id of ["A1", "A2", "A3", "A4", "A5", "A7", "A9"]) assert.equal(s[id], "NOT_VERIFIED", id);
+});
