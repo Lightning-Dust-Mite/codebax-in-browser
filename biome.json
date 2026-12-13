@@ -13,6 +13,7 @@
       "tools/scorer/**",
       "tools/tooling-checks/**",
       "tools/ticket-id/**",
+      "tools/website-audit/**",
       "!**/.output",
       "!**/.output-report",
       "!**/.output-report-firefox",
