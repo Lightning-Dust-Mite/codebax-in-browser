@@ -1,0 +1,151 @@
+{
+ "version": "1.0",
+ "n": 5,
+ "revision": "24c809852cf1a50d6dcb50cf1a7ab3f9ee24935b",
+ "statistic": "nearest-rank over the 5 per-run values",
+ "assertions": [
+  {
+   "run": 1,
+   "passed": 26,
+   "failed": 0,
+   "verdict": "PASS",
+   "outcome": "complete"
+  },
+  {
+   "run": 2,
+   "passed": 26,
+   "failed": 0,
+   "verdict": "PASS",
+   "outcome": "complete"
+  },
+  {
+   "run": 3,
+   "passed": 26,
+   "failed": 0,
+   "verdict": "PASS",
+   "outcome": "complete"
+  },
+  {
+   "run": 4,
+   "passed": 26,
+   "failed": 0,
+   "verdict": "PASS",
+   "outcome": "complete"
+  },
+  {
+   "run": 5,
+   "passed": 26,
+   "failed": 0,
+   "verdict": "PASS",
+   "outcome": "complete"
+  }
+ ],
+ "latency": {
+  "small-4KiB-shard.p50Ms": {
+   "values": [
+    0.6,
+    1.1,
+    0.8,
+    0.7,
+    1.6
+   ],
+   "min": 0.6,
+   "median": 0.8,
+   "p95_nearest_rank": 1.6,
+   "max": 1.6
+  },
+  "small-4KiB-shard.p95Ms": {
+   "values": [
+    1.2,
+    1.6,
+    1.4,
+    1.4,
+    3.5
+   ],
+   "min": 1.2,
+   "median": 1.4,
+   "p95_nearest_rank": 3.5,
+   "max": 3.5
+  },
+  "small-4KiB-shard.p99Ms": {
+   "values": [
+    1.4,
+    2.2,
+    1.9,
+    1.9,
+    7.9
+   ],
+   "min": 1.4,
+   "median": 1.9,
+   "p95_nearest_rank": 7.9,
+   "max": 7.9
+  },
+  "small-4KiB-shard.maxMs": {
+   "values": [
+    3.2,
+    62.7,
+    3.1,
+    2.8,
+    30.2
+   ],
+   "min": 2.8,
+   "median": 3.2,
+   "p95_nearest_rank": 62.7,
+   "max": 62.7
+  },
+  "small-4KiB-shard.runs_with_p95_le_1ms": 0,
+  "large-256KiB-shard.p50Ms": {
+   "values": [
+    1.2,
+    1.5,
+    1.6,
+    1.2,
+    2.6
+   ],
+   "min": 1.2,
+   "median": 1.5,
+   "p95_nearest_rank": 2.6,
+   "max": 2.6
+  },
+  "large-256KiB-shard.p95Ms": {
+   "values": [
+    2.1,
+    2.3,
+    2.3,
+    1.7,
+    4.6
+   ],
+   "min": 1.7,
+   "median": 2.3,
+   "p95_nearest_rank": 4.6,
+   "max": 4.6
+  },
+  "large-256KiB-shard.p99Ms": {
+   "values": [
+    2.7,
+    3.3,
+    3,
+    2.2,
+    10.8
+   ],
+   "min": 2.2,
+   "median": 3,
+   "p95_nearest_rank": 10.8,
+   "max": 10.8
+  },
+  "large-256KiB-shard.maxMs": {
+   "values": [
+    15.4,
+    45.2,
+    18.2,
+    25.2,
+    47.5
+   ],
+   "min": 15.4,
+   "median": 25.2,
+   "p95_nearest_rank": 47.5,
+   "max": 47.5
+  },
+  "large-256KiB-shard.runs_with_p95_le_1ms": 0
+ }
+}
