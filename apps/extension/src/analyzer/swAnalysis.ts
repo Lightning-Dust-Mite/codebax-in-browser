@@ -8,8 +8,15 @@ import { isWellFormedKey, type SnapshotKey } from "../snapshot";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import type { Coverage } from "../snapshotLoader";
 import type { ShardStore } from "../store/shardStore";
+import type { Cooperative } from "../sw/cooperative";
 import { cacheClientVerdict } from "./analysisCache";
-import { type AnalyzerLanguage, configFingerprint, snapshotKeyFor, TS_ANALYZER } from "./analysisKey";
+import {
+  type AnalyzerLanguage,
+  configFingerprint,
+  configFingerprintSliced,
+  snapshotKeyFor,
+  TS_ANALYZER,
+} from "./analysisKey";
 import type { AnalyzerClient, CancelOutcome, ClientUnavailableReason, ClientVerdict } from "./client";
 import { type FilesPayload, LIMITS, type PartialReason } from "./protocol";
 
@@ -60,6 +67,12 @@ export type AnalysisDeps = {
   backoff?: BusyBackoff;
   /** Resolves after `ms`, or early when `signal` aborts. Default: a timer that exists only while a retry is pending. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /**
+   * CIB-26: builds the slicing helper for one request, given the predicate that turns true when that request is cancelled. With it
+   * the payload, the fingerprint and the hand-over to the client run in slices, so a cancel queued behind them is acknowledged
+   * within one slice. Absent (the worker host, tests): the same steps run synchronously, as before.
+   */
+  cooperative?: (stop: () => boolean) => Cooperative;
 };
 
 const unavailable = (reason: AnalysisUnavailableReason): AnalysisReply => ({ status: "unavailable", reason });
@@ -96,6 +109,25 @@ export function payloadOf(files: ReadonlyMap<string, Uint8Array>): FilesPayload 
     entries.push({ path, bytes });
   }
   return { kind: "bytes", entries };
+}
+
+/** `payloadOf` in slices (CIB-26): the same payload (or null) for every input; "aborted" when `co`'s stop predicate fired. */
+export async function payloadOfSliced(
+  files: ReadonlyMap<string, Uint8Array>,
+  co: Cooperative,
+): Promise<FilesPayload | null | "aborted"> {
+  if (files.size > LIMITS.maxFiles) return null;
+  const cap = Math.min(SW_MAX_PAYLOAD_BYTES, LIMITS.maxTotalBytes);
+  let total = 0;
+  const entries: { path: string; bytes: Uint8Array }[] = [];
+  const verdict = await co.eachSliced([...files], ([path, bytes]) => {
+    total += bytes.byteLength;
+    if (total > cap) return true;
+    entries.push({ path, bytes });
+    return false;
+  });
+  if (verdict === "aborted") return "aborted";
+  return verdict === "stopped" ? null : { kind: "bytes", entries };
 }
 
 // A busy client frees up when the running job ends; a send that failed right after the document was created may succeed once its
@@ -145,10 +177,18 @@ async function run(
 export function createAnalysis(deps: AnalysisDeps): AnalyzeSnapshot {
   return async (job) => {
     try {
-      const files = payloadOf(job.files);
+      const co = deps.cooperative?.(() => (job.signal ?? deps.signal)?.aborted === true);
+      const files = co === undefined ? payloadOf(job.files) : await payloadOfSliced(job.files, co);
+      if (files === "aborted") return unavailable("cancelled");
       if (files === null) return unavailable("payload-too-large");
-      const key = snapshotKeyFor(job.identity, await configFingerprint(job.files, job.language), job.language);
+      const fingerprint =
+        co === undefined
+          ? await configFingerprint(job.files, job.language)
+          : await configFingerprintSliced(job.files, job.language, co);
+      if (fingerprint === null) return unavailable("cancelled");
+      const key = snapshotKeyFor(job.identity, fingerprint, job.language);
       if (!isWellFormedKey(key)) return unavailable("bad-key");
+      if (co !== undefined && !(await co.checkpoint())) return unavailable("cancelled");
       const verdict = await run(deps, key, job, files);
       switch (verdict.status) {
         case "unavailable":

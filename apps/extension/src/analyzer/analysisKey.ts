@@ -4,6 +4,7 @@
 
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import type { SnapshotIdentity } from "../snapshot/identity";
+import type { Cooperative } from "../sw/cooperative";
 import { PY_ENGINE_SHA256, PYRIGHT_VERSION } from "./pyEngineIdentity";
 
 /** The languages an analyzer can be chosen for. `python` is routed only while the service worker's Python switch is on (swHandler). */
@@ -79,8 +80,36 @@ export async function configFingerprint(
       parts.push(enc.encode(path), files.get(path) ?? new Uint8Array());
     }
   }
+  return digestHex(parts, subtle);
+}
+
+async function digestHex(parts: Uint8Array[], subtle: Pick<SubtleCrypto, "digest">): Promise<string> {
   const digest = await subtle.digest("SHA-256", frame(parts) as BufferSource);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * `configFingerprint` with the O(files) path scan sliced by `co` (CIB-26): the same fingerprint for every input, but a cancel can
+ * run between slices. Null when `co`'s stop predicate fired.
+ */
+export async function configFingerprintSliced(
+  files: ReadonlyMap<string, Uint8Array>,
+  language: AnalyzerLanguage,
+  co: Cooperative,
+  subtle: Pick<SubtleCrypto, "digest"> = crypto.subtle,
+): Promise<string | null> {
+  const parts: Uint8Array[] = [enc.encode(language === "python" ? PY_OPTIONS_TAG : TS_OPTIONS_TAG)];
+  if (language !== "python") {
+    const configs: string[] = [];
+    const verdict = await co.eachSliced([...files.keys()], (p) => {
+      if (CONFIG.test(p)) configs.push(p);
+      return undefined;
+    });
+    if (verdict === "aborted") return null;
+    for (const path of configs.sort()) parts.push(enc.encode(path), files.get(path) ?? new Uint8Array());
+  }
+  if (!(await co.checkpoint())) return null;
+  return digestHex(parts, subtle);
 }
 
 /** The key under which this snapshot's shards are published and against which the client checks the request. */

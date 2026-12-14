@@ -9,6 +9,7 @@
 import { MAX_PATH_BYTES } from "../defShard";
 import { isSafePath } from "../pathSafety";
 import { isWellFormedKey, type SnapshotKey } from "../snapshot";
+import type { Cooperative } from "../sw/cooperative";
 import { REF_OMITTED, type RefCoverage, type RefsOmitted } from "./refCoverage";
 
 export { isSafePath };
@@ -99,26 +100,49 @@ function plainObject(x: unknown, keys: readonly string[]): Record<string, unknow
 const isId = (x: unknown): x is string => typeof x === "string" && LIMITS.idPattern.test(x);
 const isCount = (x: unknown): x is number =>
   Number.isSafeInteger(x) && !Object.is(x, -0) && (x as number) >= 0 && (x as number) <= LIMITS.maxCount;
-function parseEntries(x: unknown, budget: number = LIMITS.maxTotalBytes, maxEntry = budget): FileEntry[] | null {
-  if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
+/** One accepting step per entry: the checks of `parseEntries`, shared by its synchronous and sliced forms so they cannot drift. */
+function entryAccumulator(budget: number, maxEntry: number): { out: FileEntry[]; take: (e: unknown) => boolean } {
   const seen = new Set<string>();
   const out: FileEntry[] = [];
   let total = 0;
-  for (const e of x as unknown[]) {
-    const o = plainObject(e, ["path", "bytes"]);
-    if (o === null) return null;
-    // Each property is read once into a local: a getter cannot return a different value to the check and to the use.
-    const path = o["path"];
-    const bytes = o["bytes"];
-    if (!isSafePath(path) || !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) return null;
-    const folded = path.toLowerCase();
-    if (seen.has(folded)) return null; // duplicate or case-insensitive collision
-    seen.add(folded);
-    total += bytes.byteLength;
-    if (bytes.byteLength > maxEntry || total > budget) return null;
-    out.push({ path, bytes });
-  }
-  return out;
+  return {
+    out,
+    take(e) {
+      const o = plainObject(e, ["path", "bytes"]);
+      if (o === null) return false;
+      // Each property is read once into a local: a getter cannot return a different value to the check and to the use.
+      const path = o["path"];
+      const bytes = o["bytes"];
+      if (!isSafePath(path) || !(bytes instanceof Uint8Array) || !(bytes.buffer instanceof ArrayBuffer)) return false;
+      const folded = path.toLowerCase();
+      if (seen.has(folded)) return false; // duplicate or case-insensitive collision
+      seen.add(folded);
+      total += bytes.byteLength;
+      if (bytes.byteLength > maxEntry || total > budget) return false;
+      out.push({ path, bytes });
+      return true;
+    },
+  };
+}
+
+function parseEntries(x: unknown, budget: number = LIMITS.maxTotalBytes, maxEntry = budget): FileEntry[] | null {
+  if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
+  const acc = entryAccumulator(budget, maxEntry);
+  for (const e of x as unknown[]) if (!acc.take(e)) return null;
+  return acc.out;
+}
+
+/**
+ * `parseEntries` in slices (CIB-26): the same checks per entry, with a checkpoint between entries so a cancel message can run. The
+ * length is read once and every entry is read once and copied into the output as it is validated, so a caller who changes the
+ * array between slices cannot make the output differ from what was checked; nothing of the caller's array is held across a yield.
+ * Resolves "aborted" when the cooperative `stop()` fired.
+ */
+async function parseEntriesSliced(x: unknown, co: Cooperative): Promise<FileEntry[] | null | "aborted"> {
+  if (!Array.isArray(x) || x.length > LIMITS.maxFiles) return null;
+  const acc = entryAccumulator(LIMITS.maxTotalBytes, LIMITS.maxTotalBytes);
+  const verdict = await co.eachSliced(x as unknown[], (e) => !acc.take(e));
+  return verdict === "aborted" ? "aborted" : verdict === "stopped" ? null : acc.out;
 }
 
 function parseKey(x: unknown): SnapshotKey | null {
@@ -175,7 +199,10 @@ export function wrap<T extends SwToOffscreen | OffscreenToSw>(msg: T): Envelope<
   return { channel: CHANNEL, v: PROTOCOL_VERSION, ...msg };
 }
 
-export function parseSwToOffscreen(x: unknown): Parsed<SwToOffscreen> {
+type AnalyzeHead = { id: string; key: SnapshotKey; language: string; inputComplete: boolean; rawFiles: unknown };
+
+/** Everything of a SW-to-offscreen message except the entry walk of a `bytes` payload (cheap, synchronous). */
+function parseSwHead(x: unknown): Parsed<SwToOffscreen> | { head: AnalyzeHead } {
   const env = envelope(x);
   if (env === null) return bad("not on the analyzer channel");
   const o = strip(env);
@@ -192,9 +219,41 @@ export function parseSwToOffscreen(x: unknown): Parsed<SwToOffscreen> {
   if (typeof a["inputComplete"] !== "boolean") return bad("bad inputComplete");
   const key = parseKey(a["key"]);
   if (key === null) return bad("bad key");
-  const files = parseFiles(a["files"]);
-  if (files === null) return bad("bad files");
-  return { ok: true, value: { type: "analyze", id: a["id"], key, language, files, inputComplete: a["inputComplete"] } };
+  return { head: { id: a["id"], key, language, inputComplete: a["inputComplete"], rawFiles: a["files"] } };
+}
+
+const analyzeOf = (h: AnalyzeHead, files: FilesPayload): Parsed<SwToOffscreen> => ({
+  ok: true,
+  value: { type: "analyze", id: h.id, key: h.key, language: h.language, files, inputComplete: h.inputComplete },
+});
+
+export function parseSwToOffscreen(x: unknown): Parsed<SwToOffscreen> {
+  const h = parseSwHead(x);
+  if ("ok" in h) return h;
+  const files = parseFiles(h.head.rawFiles);
+  return files === null ? bad("bad files") : analyzeOf(h.head, files);
+}
+
+/**
+ * `parseSwToOffscreen` with the O(files) entry walk sliced by `co` (CIB-26, service-worker send path only): the same result for
+ * every input, but a cancel can run between slices. Resolves "aborted" when `co`'s stop predicate fired.
+ */
+export async function parseSwToOffscreenSliced(
+  x: unknown,
+  co: Cooperative,
+): Promise<Parsed<SwToOffscreen> | "aborted"> {
+  const h = parseSwHead(x);
+  if ("ok" in h) return h;
+  const raw = h.head.rawFiles;
+  if (typeof raw !== "object" || raw === null || (raw as Record<string, unknown>)["kind"] !== "bytes") {
+    const files = parseFiles(raw);
+    return files === null ? bad("bad files") : analyzeOf(h.head, files);
+  }
+  const o = plainObject(raw, ["kind", "entries"]);
+  if (o === null) return bad("bad files");
+  const entries = await parseEntriesSliced(o["entries"], co);
+  if (entries === "aborted") return "aborted";
+  return entries === null ? bad("bad files") : analyzeOf(h.head, { kind: "bytes", entries });
 }
 
 const PARTIAL: ReadonlySet<string> = new Set<PartialReason>(["input-incomplete", "index-partial", "files-skipped"]);
