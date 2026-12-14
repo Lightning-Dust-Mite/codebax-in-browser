@@ -82,15 +82,17 @@ describe("sliced steps agree with the synchronous ones", () => {
       { path: "src/c.ts", bytes: new Uint8Array(1) },
     ];
     const msg = analyzeMsg({ kind: "bytes", entries });
-    const { co } = workClock(1);
+    const { co } = workClock(HANDOFF_BUDGET_MS); // a yield before every entry
+    let yields = 0;
     const parsed = parseSwToOffscreenSliced(
       msg,
       co(undefined, () => {
-        entries[0] = { path: "../evil", bytes: new Uint8Array(1) }; // already validated and copied: must not show up
-        entries.length = 3;
+        // from the 2nd yield on, entry 0 is already validated and copied: overwriting it must not show up in the output
+        if (++yields >= 2) entries[0] = { path: "../evil", bytes: new Uint8Array(1) };
       }),
     );
     const out = await parsed;
+    expect(yields).toBeGreaterThanOrEqual(2); // the mutation really ran between slices
     expect(out).not.toBe("aborted");
     if (out === "aborted" || !out.ok || out.value.type !== "analyze" || out.value.files.kind !== "bytes")
       throw new Error("bad");
