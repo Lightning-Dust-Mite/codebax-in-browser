@@ -17,7 +17,7 @@ b() { # name rev expr
   git diff > $A/diff-$1.patch; git checkout -q -- .
   echo "built $1 $(git rev-parse HEAD) $(date +%T)" >> $A/build.log
 }
-b ctl45 e95d01a8 
+b ctl45 e95d01a8
 b new45 87e2ba4b
 b base 87e2ba4b
 echo BUILDDONE >> $A/build.log
