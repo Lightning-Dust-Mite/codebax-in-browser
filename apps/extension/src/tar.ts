@@ -530,7 +530,7 @@ interface PostTaskScheduler {
  * MessageChannel turn. A MessageChannel continuation is queued like any other message, so a cancel message arriving mid-extraction
  * waits behind the continuations already queued; a background task lets the queued messages run first (CIB-26).
  */
-function yieldToEventLoop(): Promise<void> {
+export function yieldToEventLoop(): Promise<void> {
   const scheduler = (globalThis as { scheduler?: PostTaskScheduler }).scheduler;
   if (typeof scheduler?.postTask === "function")
     return scheduler.postTask(() => {}, { priority: "background" }).then(() => {});
