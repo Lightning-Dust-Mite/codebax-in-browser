@@ -1,0 +1,35 @@
+START ctl45-L1-a 12:05:56 load averages: 4.95 5.19 6.70 free=111Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=8% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=1.6MiB/s compressor=8% load/core=0.4
+END ctl45-L1-a 12:10:44
+START new45-L1-a 12:11:06 load averages: 3.31 4.44 5.94 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=10% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.3
+END new45-L1-a 12:15:50
+START ctl45-L2-a 12:16:12 load averages: 3.93 4.00 5.27 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=10% load/core=0.3
+END ctl45-L2-a 12:20:58
+START new45-L2-a 12:21:19 load averages: 2.88 3.53 4.66 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=9% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=9% load/core=0.2
+END new45-L2-a 12:26:03
+START new45-L1-b 12:26:24 load averages: 3.44 3.86 4.50 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=11% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=2.1MiB/s compressor=11% load/core=0.3
+END new45-L1-b 12:31:10
+START ctl45-L1-b 12:31:31 load averages: 2.55 4.21 4.55 free=114Gi | ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=6% load/core=0.2 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=6% load/core=0.2
+END ctl45-L1-b 12:36:19
+START new45-L2-b 12:36:40 load averages: 4.09 3.62 4.11 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.5MiB/s compressor=10% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.3
+END new45-L2-b 12:41:26
+START ctl45-L2-b 12:41:47 load averages: 4.54 3.84 4.02 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=9% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=9% load/core=0.4
+END ctl45-L2-b 12:46:33
+START base-C1 12:46:54 load averages: 4.72 4.24 4.15 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=8% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=1.6MiB/s compressor=8% load/core=0.4
+END base-C1 12:48:20
+START ctl45-C1 12:48:42 load averages: 3.99 4.15 4.12 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.5MiB/s compressor=9% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=3.0MiB/s compressor=9% load/core=0.3
+END ctl45-C1 12:50:07
+START new45-C1 12:50:29 load averages: 4.09 4.11 4.10 free=115Gi | ADMIT heavy | pressure=1 swapIO=1.0MiB/s compressor=10% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=10.5MiB/s compressor=11% load/core=0.3
+END new45-C1 12:51:55
+START new45-C2 12:52:16 load averages: 3.43 3.93 4.04 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.8MiB/s compressor=9% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.9MiB/s compressor=9% load/core=0.3
+END new45-C2 12:53:42
+START base-C2 12:54:03 load averages: 4.29 4.05 4.06 free=115Gi | ADMIT heavy | pressure=1 swapIO=2.4MiB/s compressor=6% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=1.1MiB/s compressor=7% load/core=0.4
+END base-C2 12:55:29
+START ctl45-C2 12:55:51 load averages: 4.56 4.25 4.14 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=6% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.9MiB/s compressor=6% load/core=0.4
+END ctl45-C2 12:57:17
+START ctl45-C3 12:57:38 load averages: 4.71 4.49 4.25 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.6MiB/s compressor=7% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=7% load/core=0.4
+END ctl45-C3 12:59:05
+START new45-C3 12:59:26 load averages: 4.44 4.60 4.32 free=114Gi | ADMIT heavy | pressure=1 swapIO=1.8MiB/s compressor=5% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=2.2MiB/s compressor=5% load/core=0.4
+END new45-C3 13:00:52
+START base-C3 13:01:13 load averages: 3.22 4.18 4.19 free=114Gi | ADMIT heavy | pressure=1 swapIO=0.5MiB/s compressor=6% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.8MiB/s compressor=6% load/core=0.3
+END base-C3 13:02:39
+ALLDONE 13:02:39
