@@ -56,11 +56,11 @@ Falsification (is an unsliced segment or a browser/IPC stall still present?), ov
 | All runs: `fireLateMs` max / above 60 ms | 142.5 / 31 | 87.3 / 1 (a 900 ms run in `extracting`, no offscreen document, acked in 191.9 ms) |
 | All runs: inbound leg max / above 100 ms | 250.3 / 87 of 136 (4 runs have a null inbound leg) | 122.6 / 13 of 140 (all acked within 191.9 ms, no offscreen document; all in `extracting` at fire at offsets 750, 900, 950) |
 
-So the long late-fire (`indexing` mark before the fire) and the long inbound leg that dominate the ctl45 slow acks are absent in new45 in this sample. The residual new45 inbound legs of 100 to 122.6 ms (13 of 140, more than the 7 of 140 seen on mvp-1.1) and one `fireLateMs` of 87.3 ms are below the 250 ms bound but show the event loop is not free of 100 ms stalls under a non-idle host; they are not attributed to a cause here (NOT_VERIFIED). The worst new45 ack is 58.1 ms below the bound.
+So the long late-fire (`indexing` mark before the fire) and the long inbound leg that dominate the ctl45 slow acks are absent in new45 in this sample. The residual new45 inbound legs of 100 to 122.6 ms (13 of 140, more than the 7 of 140 for new45 in section 3 of `handoff-slicing-remeasure-2026-12-14.md` on mvp-1.1) and one `fireLateMs` of 87.3 ms are below the 250 ms bound but show the event loop is not free of 100 ms stalls under a non-idle host; they are not attributed to a cause here (NOT_VERIFIED). The worst new45 ack is 58.1 ms below the bound.
 
 ## 4. AC2: cost guard (paired median, uncancelled extraction, 1.10)
 
-n = 15 pairs per row, 3 interleaved rounds, all 45 extract runs per arm in phase (`indexing` at fire):
+n = 15 pairs per row, 3 interleaved rounds, all 15 extract runs per arm (3 rounds x 5 reps) in phase (`indexing` at fire):
 
 | Pair | Method | Per round (1, 2, 3) | Paired median | Min to max | Guard 1.10 |
 |---|---|---|---|---|---|
@@ -73,7 +73,7 @@ n = 15 pairs per row, 3 interleaved rounds, all 45 extract runs per arm in phase
 
 Base job medians (ms), rounds 1 to 3: M 1029.3, 1049.6, 1046.1; P 994, 1002, 1050. new45 M 1087.5, 1133.5, 1082.5; new45 P 950, 1000, 952.
 
-Reading: the guard passes on both methods against the 25 ms base on the `a31c5adf` tree. Cautions that should not be hidden: (1) Method M (marks) is 5.7% above base for new45 and 8.5% above ctl45; round 2 alone is 1.128 against ctl45 (informational), and the per-pair maximum on M is 1.140 (above 1.10 in some pairs), while Method P is below base; the two methods disagree in direction, as on mvp-1.1, consistent with the `indexing` mark in new45 being stamped later than the polled transition (not investigated; NOT_VERIFIED). (2) Two ctl45 slots in round 3 took 2253.6 and 2796.2 ms (worker marks), about 2.2 to 2.7 times a normal run; they cause the ctl45 pair maxima of 2.673 and 2.802 and the new45/ctl45 minima of 0.389 and 0.326. They are kept in the data (no run was discarded) and do not affect the new45/base rows or the medians; the cause (a host stall on a non-idle machine) is NOT_VERIFIED. (3) The base arm is built on the `a31c5adf` tree, so these ratios are against a base that includes #718.
+Reading: the guard passes on both methods against the 25 ms base on the `a31c5adf` tree. Cautions that should not be hidden: (1) Method M (marks) is 5.7% above base for new45 and 8.5% above ctl45; round 2 alone is 1.128 against ctl45 (informational), and the per-pair maximum on M is 1.140 (above 1.10 in some pairs); on Method P the median is below base (0.952) but its per-pair maximum is also above 1.10 (1.112); the guard is on the paired median, so the verdict is unaffected; the two methods disagree in direction, as on mvp-1.1, consistent with the `indexing` mark in new45 being stamped later than the polled transition (not investigated; NOT_VERIFIED). (2) Two ctl45 slots in round 3 took 2253.6 and 2796.2 ms (worker marks), about 2.2 to 2.7 times a normal run; they cause the ctl45 pair maxima of 2.673 and 2.802 and the new45/ctl45 minima of 0.389 and 0.326. They are kept in the data (no run was discarded) and do not affect the new45/base rows or the medians; the cause (a host stall on a non-idle machine) is NOT_VERIFIED. (3) The base arm is built on the `a31c5adf` tree, so these ratios are against a base that includes #718.
 
 ## 5. Statuses (mvp-1.0, measured on `a31c5adf` and `da93b07a`)
 
