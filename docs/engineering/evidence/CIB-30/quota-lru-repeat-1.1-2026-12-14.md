@@ -7,8 +7,8 @@ The single-run evidence (`real-chromium-quota-1-0-2026-12-12/`, `real-chromium-q
 - Harness: `tools/chrome-e2e/storeQuotaRun.mjs` (+ `storeQuotaLib.mjs`, `storeQuotaEntry.ts.txt`), identical on mvp-1.0 and mvp-1.1 at the time of the run. Clean fresh worktree of the head, `pnpm install --frozen-lockfile` and `pnpm build` in `apps/extension` once, then five sequential runs: `CHROME_BIN=<Chrome for Testing 143.0.7499.4 macOS x64 binary from the local toolchain cache> node tools/chrome-e2e/storeQuotaRun.mjs --out <runN.json>`.
 - Each run is a fresh Chrome launch with its own temp profile (created and removed by the harness), `--remote-debugging-port=0` (ephemeral, checked against the forbidden-port list by the harness), loopback fixture server only. The store is bundled unmodified from source. No other browser profile was touched.
 - Chrome 143 local build, not the 158 linux64 build pinned in `tools/chrome-e2e/chrome-for-testing.json`; the hosted lane was not run (NOT_RUN).
-- Heavy admission: `memory-admission.py check --weight heavy` returned two consecutive ADMITs (about 40 s apart) before the build and before each of the five launches. The first launch on mvp-1.0 waited through three REFUSEs (hysteresis) before ADMIT; nothing was run on a REFUSE and admission was never overridden. One heavy job at a time.
-- Host not idle (other sessions active); load averages at the start of each run are in `env.txt`. Timings are indicative only; an idle-machine claim is NOT_VERIFIED.
+- Heavy admission: `memory-admission.py check --weight heavy` returned two consecutive ADMITs (about 40 s apart) before each of the five Chrome launches (log: `admission.log`, no REFUSEs). Admission was never overridden. The build-time admission gate is not recorded in this log. One heavy job at a time.
+- Host not idle (other sessions active); load averages at the start of each run are in `env.txt`. Timings are indicative only; an idle-machine claim is NOT_VERIFIED. Load (1-minute average, from `env.txt`): 3.82 to 8.27 across the per-run pre/post samples; at the start of the session the 1/5/15-minute averages were 6.35 / 8.61 / 11.94.
 
 ## Result: assertions
 
@@ -16,7 +16,7 @@ Every run: outcome `complete`, verdict PASS, 26 assertions PASS, 0 FAIL, no scen
 
 ## Result: lookup latency (P95 goal <= 1 ms)
 
-How the harness defines it: for each shard class, 2000 timed `getShard` calls (the production read, including the awaited LRU touch write) on a store filled to about 82 percent of a 32 MiB quota (usage at measure 27,670,678 to 27,671,726 B across runs). Percentiles are nearest-rank over those 2000 per-call samples (`percentile()` in `storeQuotaLib.mjs`: sorted, rank = ceil(p/100 * n)). The harness reports `observedWithinGoal = (P95 <= 1 ms)` as data and fixes `goalVerdict` to NOT_VERIFIED. Timer resolution in this headless build is 0.1 ms. The "P95 over runs" row below is the nearest-rank P95 of the five per-run values, which with n=5 equals the maximum; it is shown only to match the requested min/median/P95/max form.
+How the harness defines it: for each shard class, 2000 timed `getShard` calls (the production read, including the awaited LRU touch write) on a store filled to about 82 percent of a 32 MiB quota (usage at measure 27,670,678 to 27,671,701 B across runs). Percentiles are nearest-rank over those 2000 per-call samples (`percentile()` in `storeQuotaLib.mjs`: sorted, rank = ceil(p/100 * n)). The harness reports `observedWithinGoal = (P95 <= 1 ms)` as data and fixes `goalVerdict` to NOT_VERIFIED. Timer resolution in this headless build is 0.1 ms. The "P95 over runs" row below is the nearest-rank P95 of the five per-run values, which with n=5 equals the maximum; it is shown only to match the requested min/median/P95/max form.
 
 Small 4 KiB shard (milliseconds):
 
@@ -52,6 +52,6 @@ Runs with per-run P95 <= 1 ms: 0 of 5.
 
 ## Verdict on the goal
 
-The goal P95 <= 1 ms is NOT_VERIFIED and is not ratified here. As measured on this host, the large 256 KiB class exceeded 1 ms P95 in every run, and the small 4 KiB class met it only in the runs counted above. Run-to-run variation is large (the worst small-shard run is a multiple of the best), which is consistent with host noise on a non-idle machine but is not shown to be. The earlier single-run values (see the two earlier notes) fall inside or near this spread. n=5, one machine, one headless build, one host state: too small to estimate a tail or to claim a stable distribution.
+The goal P95 <= 1 ms is NOT_VERIFIED and is not ratified here. As measured on this host, the large 256 KiB class exceeded 1 ms P95 in every run, and the small 4 KiB class met it in 2 of 5 runs. Run-to-run variation is large (the worst small-shard run is a multiple of the best), which is consistent with host noise on a non-idle machine but is not shown to be. The earlier single 1.0 run's small-shard P95 of 0.9 ms and the earlier 1.1 value of 1.0 ms are both inside the new 0.9 to 2.8 ms range here. n=5, one machine, one headless build, one host state: too small to estimate a tail or to claim a stable distribution.
 
 Not covered: headed profile, Firefox, browser-initiated best-effort eviction, a real extension origin, the pinned Chrome 158 linux64 build.
