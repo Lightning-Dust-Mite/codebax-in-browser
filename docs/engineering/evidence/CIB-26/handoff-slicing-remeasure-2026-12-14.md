@@ -51,10 +51,10 @@ Falsification (is an unsliced segment or a browser/IPC stall still present?), ov
 
 | Check | ctl45 | new45 |
 |---|---|---|
-| Offscreen document created | 105 runs; `fireLateMs` above 60 ms in 34 (up to 156.1, the `indexing` mark before the fire in those runs); inbound leg above 100 ms in 82 (max 252.8 ms) | 1 run: `fireLateMs` 0.0, inbound 18.1 ms, ack 20.9 ms |
+| Offscreen document created | 105 runs; `fireLateMs` above 60 ms in 34 (up to 156.1, the `indexing` mark before the fire in those runs); inbound leg above 100 ms in 82 of 102 with a measured inbound leg (3 null; max 252.8 ms) | 1 run: `fireLateMs` 0.0, inbound 18.1 ms, ack 20.9 ms |
 | Slow acks (> 250 ms) | 14: 9 are `extracting` at fire with `fireLateMs` 32 to 45 ms, inbound 139 to 253 ms and, in 8 of 9, outbound about 100 ms (275.7 to 301.9 ms); 5 are `indexing` at fire with `fireLateMs` 138 to 156 ms and inbound 103 to 121 ms (250.1 to 280.9 ms) | none |
 | All runs: `fireLateMs` max / above 60 ms | 156.1 / 34 | 60.8 / 1 (not an offscreen run, ack within 250 ms) |
-| All runs: inbound leg max / above 100 ms | 252.8 / 85 | 118.4 / 7 (all acked within 195.8 ms, no offscreen document) |
+| All runs: inbound leg max / above 100 ms | 252.8 / 85 of 137 (3 runs have a null inbound leg) | 118.4 / 7 of 140 (all acked within 195.8 ms, no offscreen document) |
 
 So no unsliced segment or stall above the thresholds remains in new45 in this sample: the long late-fire (`indexing` mark before the fire) and the long inbound leg that dominate the ctl45 slow acks are absent. The residual new45 inbound legs of 100 to 118 ms and one `fireLateMs` of 60.8 ms are below the 250 ms bound but show the event loop is not free of 100 ms stalls under a non-idle host; they are not attributed to a cause here (NOT_VERIFIED).
 
@@ -82,7 +82,7 @@ Reading: the guard passes on both methods against the 25 ms base on the `87e2ba4
 | AC1 every cancel due at the end offsets (900 to 1150, any phase at fire) acked within 250 ms, 0 `ack-timeout`, n >= 50, new45 | PASS as measured (120 of 120; 100 of 100 for 900 to 1100; worst 195.8 ms; 0 timeouts; one machine, host not idle) |
 | AC1 +750 ms mid-extraction offset <= 250 ms, new45 | PASS as measured (20 of 20, worst 151.1 ms) |
 | AC1 for ctl45 (same harness, before #712) | FAIL as measured (14 of 120 above 250 ms, worst 301.9 ms; 0 timeouts) |
-| Hypothesis: slow acks came from synchronous SW handoff steps, and #712 removes them | PASS as measured for removal of the slow acks in this A/B (ctl45 14 of 120 to new45 0 of 120; the long `fireLate` and inbound legs vanish); the causal attribution to individual handoff steps is NOT_VERIFIED beyond that A/B |
+| Hypothesis: slow acks came from synchronous SW handoff steps, and #712 removes them | SUPPORTED by the A/B comparison (ctl45 14 of 120 to new45 0 of 120; the long `fireLate` and inbound legs vanish); causal attribution to individual handoff steps NOT_VERIFIED |
 | AC2 paired median <= 1.10 vs base, new45, Method M | PASS as measured (1.049; round 3 is 1.143) |
 | AC2 paired median <= 1.10 vs base, new45, Method P | PASS as measured (0.952) |
 | AC3 `allEndedCancelled` and `allSlotsFree` in every job | PASS as measured (21 of 21 jobs) |
@@ -93,6 +93,7 @@ Reading: the guard passes on both methods against the 25 ms base on the `87e2ba4
 ## 6. Caveats and disclosures
 
 - One machine, one fixture, one Chrome 143.0.7499.4 (the pinned build, not the user's installed Chrome), non-idle host (load 2.8 to 6.0 at launches), n = 20 per offset per arm for cancels, n = 15 pairs for cost. Rare tails (a stall in 1 of several hundred runs) are not excluded by 120 cancels.
+- `ctl45` is `e95d01a8` with only the yield constant edited from 40 to 45 ms, so the "before" arm is NOT byte-identical to what shipped before #712 (production was 40 ms).
 - The out-of-phase cancels (extraction already over, or phase mark missing for 3 ctl45 runs) are included in AC1 and shown separately; they are not excluded from the pass count.
 - The `ctl45` control is `e95d01a8` with only the yield constant edited (40 to 45); it already contains #642. The cost `base` is the `87e2ba4b` tree with the 25 ms MessageChannel yield. Home directory strings were replaced or absent in the committed files.
 - The 1150 ms jobs (`L3`) were added after the first two rounds showed extraction ending at about 1100 to 1180 ms after arming (the "add 1150" condition of the protocol); they used the same harness settings and the same two builds.
