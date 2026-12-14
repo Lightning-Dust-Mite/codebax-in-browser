@@ -35,9 +35,23 @@ export type RuntimePortOptions = {
   poison: "analyze" | "result";
   /** The validated COPY of an outgoing message (envelope included), or null (it is then not sent). Only the copy is encoded. */
   validateOut: (message: unknown) => (Record<string, unknown> & { id: string }) | null;
+  /**
+   * Optional sliced form of `validateOut` for the service-worker send path (CIB-26): the same copy, produced in slices so a cancel
+   * can run between them. `stop` turns true when the message is cancelled; the result is then "aborted" and nothing is sent.
+   * When present it replaces `validateOut` in `send`; `validateOut` stays the contract it must agree with.
+   */
+  validateOutSliced?: (
+    message: unknown,
+    stop: () => boolean,
+  ) => Promise<(Record<string, unknown> & { id: string }) | null | "aborted">;
 };
 
 export interface RuntimePort extends AnalyzerPort {
+  /**
+   * `opts.id` is the id the caller already knows: it makes `abort(id)` reach a send that is still validating (sliced), before any
+   * frame exists. Without it a send can be aborted only once validation is done.
+   */
+  send(message: unknown, opts?: { id?: string }): Promise<void>;
   /** Stop sending the remaining frames of the message with this id (it was cancelled). */
   abort(id: string): void;
   /** Drop a message with this id that is still being reassembled. True if there was one. */
@@ -74,18 +88,31 @@ export function createRuntimePort(o: RuntimePortOptions): RuntimePort {
   };
 
   return {
-    async send(message) {
-      const v = o.validateOut(message); // a getter on `message` cannot differ between this check and the encoding below
-      if (v === null) throw new Error("refusing to send an invalid analyzer message");
+    async send(message, opts) {
       const state = { aborted: false };
-      sending.set(v.id, state);
+      const early = opts?.id;
+      if (early !== undefined) sending.set(early, state);
+      let registered = early;
       try {
+        // A getter on `message` cannot differ between this check and the encoding below.
+        const v =
+          o.validateOutSliced === undefined
+            ? o.validateOut(message)
+            : await o.validateOutSliced(message, () => state.aborted);
+        if (v === "aborted") return;
+        if (v === null) throw new Error("refusing to send an invalid analyzer message");
+        if (state.aborted) return;
+        if (registered !== v.id) {
+          if (registered !== undefined && sending.get(registered) === state) sending.delete(registered);
+          sending.set(v.id, state);
+          registered = v.id;
+        }
         for (const frame of encodeMessage(v)) {
           if (state.aborted) return;
           await o.runtime.sendMessage(frame);
         }
       } finally {
-        if (sending.get(v.id) === state) sending.delete(v.id);
+        if (registered !== undefined && sending.get(registered) === state) sending.delete(registered);
       }
     },
     subscribe(handler) {
