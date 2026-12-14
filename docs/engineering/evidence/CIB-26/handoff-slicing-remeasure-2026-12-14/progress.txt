@@ -1,0 +1,36 @@
+HOST Mon 14 Dec 2026 10:00:49 CST load averages: 4.66 3.60 3.56 free=116Gi
+START ctl45-L1-a 10:01:10 load averages: 4.14 3.55 3.55 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=12% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=12% load/core=0.3
+END ctl45-L1-a 10:05:58
+START new45-L1-a 10:06:20 load averages: 3.64 3.57 3.56 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=16% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=16% load/core=0.3
+END new45-L1-a 10:11:05
+START ctl45-L2-a 10:11:26 load averages: 3.86 3.69 3.60 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=17% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=17% load/core=0.3
+END ctl45-L2-a 10:16:13
+START new45-L2-a 10:16:34 load averages: 3.82 3.66 3.57 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=14% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=14% load/core=0.3
+END new45-L2-a 10:21:18
+START new45-L1-b 10:21:39 load averages: 4.98 4.04 3.76 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=14% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=14% load/core=0.4
+END new45-L1-b 10:26:24
+START ctl45-L1-b 10:26:46 load averages: 4.11 4.00 3.82 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=15% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=15% load/core=0.3
+END ctl45-L1-b 10:31:34
+START new45-L2-b 10:31:55 load averages: 3.59 3.95 3.85 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=14% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=14% load/core=0.3
+END new45-L2-b 10:36:39
+START ctl45-L2-b 10:37:00 load averages: 3.08 3.73 3.78 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=12% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.6MiB/s compressor=13% load/core=0.3
+END ctl45-L2-b 10:41:46
+START base-C1 10:42:08 load averages: 6.02 4.35 3.97 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.4MiB/s compressor=13% load/core=0.6 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=13% load/core=0.5
+END base-C1 10:43:34
+START ctl45-C1 10:43:55 load averages: 3.96 4.40 4.05 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=13% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=13% load/core=0.3
+END ctl45-C1 10:45:23
+START new45-C1 10:45:44 load averages: 4.82 4.51 4.13 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=13% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=13% load/core=0.4
+END new45-C1 10:47:10
+START new45-C2 10:47:31 load averages: 4.51 4.37 4.11 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=13% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=13% load/core=0.4
+END new45-C2 10:48:57
+START base-C2 10:49:18 load averages: 2.84 3.85 3.93 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=13% load/core=0.2 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=13% load/core=0.2
+END base-C2 10:50:44
+START ctl45-C2 10:51:06 load averages: 3.54 3.92 3.95 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=12% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=12% load/core=0.3
+END ctl45-C2 10:52:31
+START ctl45-C3 10:52:53 load averages: 3.86 3.85 3.91 free=116Gi | ADMIT heavy | pressure=1 swapIO=0.0MiB/s compressor=12% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=12% load/core=0.3
+END ctl45-C3 10:54:18
+START new45-C3 10:54:41 load averages: 5.67 4.32 4.08 free=115Gi | ADMIT heavy | pressure=1 swapIO=13.7MiB/s compressor=11% load/core=0.5 | ADMIT heavy | pressure=1 swapIO=0.8MiB/s compressor=11% load/core=0.5
+END new45-C3 10:56:08
+START base-C3 10:56:29 load averages: 4.50 4.24 4.07 free=115Gi | ADMIT heavy | pressure=1 swapIO=2.4MiB/s compressor=10% load/core=0.4 | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.4
+END base-C3 10:57:55
+ALLDONE 10:57:55
