@@ -1,0 +1,49 @@
+== AC1 by arm and offset range, by phase at fire (phase: {bucket: n})
+ctl45 900-1100 n 100 {'250-500': 19, '<=250': 81} max 339.3 {'extracting': {'250-500': 16, '<=250': 29}, None: {'<=250': 4}, 'indexing': {'250-500': 3, '<=250': 48}}
+ctl45 900-1150 n 120 {'250-500': 19, '<=250': 101} max 339.3 {'extracting': {'250-500': 16, '<=250': 29}, None: {'<=250': 4}, 'indexing': {'250-500': 3, '<=250': 68}}
+new45 900-1100 n 100 {'<=250': 100} max 191.9 {'extracting': {'<=250': 85}, 'indexing': {'<=250': 15}}
+new45 900-1150 n 120 {'<=250': 120} max 191.9 {'extracting': {'<=250': 89}, 'indexing': {'<=250': 31}}
+== all extract cancels per arm (n, offscreen created, fireLate max/>60, inbound max/>100/null, max ack)
+ctl45 140 106 142.5 31 250.3 87 4 339.3
+new45 140 0 87.3 1 122.6 13 0 191.9
+== slow acks (> 250 ms): arm offset phaseAtFire ack fireLateMs inboundMs outboundMs-if-present
+ctl45 900 extracting 273 32.4 {'inboundMs': 204.8, 'unwindMs': None, 'outboundMs': 35.8, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 900 extracting 279.5 39 {'inboundMs': 204.9, 'unwindMs': None, 'outboundMs': 35.6, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 900 extracting 333.5 33.6 {'inboundMs': 163.5, 'unwindMs': None, 'outboundMs': 136.4, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 268.8 40.8 {'inboundMs': 192.3, 'unwindMs': None, 'outboundMs': 35.7, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 254.2 42.5 {'inboundMs': 176.1, 'unwindMs': None, 'outboundMs': 35.6, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 329.7 42.3 {'inboundMs': 250.3, 'unwindMs': None, 'outboundMs': 37.1, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 270.3 45.2 {'inboundMs': 189.5, 'unwindMs': None, 'outboundMs': 35.6, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 indexing 286.1 140.1 {'inboundMs': 108.6, 'unwindMs': None, 'outboundMs': 37.4, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 289.5 2.8 {'inboundMs': 249.5, 'unwindMs': None, 'outboundMs': 37.2, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 325.7 32.3 {'inboundMs': 152.2, 'unwindMs': None, 'outboundMs': 141.2, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 indexing 264.7 121.4 {'inboundMs': 106.2, 'unwindMs': None, 'outboundMs': 37.1, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 318.8 32.5 {'inboundMs': 249.3, 'unwindMs': None, 'outboundMs': 37, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 320.8 36.4 {'inboundMs': 144.7, 'unwindMs': None, 'outboundMs': 139.7, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 339.3 42.6 {'inboundMs': 157.6, 'unwindMs': None, 'outboundMs': 139.1, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 950 extracting 256.1 26.6 {'inboundMs': 126.8, 'unwindMs': None, 'outboundMs': 102.7, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 263.2 44 {'inboundMs': 215.1, 'unwindMs': None, 'outboundMs': 4.1, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 292.3 44.4 {'inboundMs': 138.5, 'unwindMs': None, 'outboundMs': 109.4, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 indexing 250.4 142.5 {'inboundMs': 104.2, 'unwindMs': None, 'outboundMs': 3.7, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+ctl45 1000 extracting 297.4 42.5 {'inboundMs': 147.8, 'unwindMs': None, 'outboundMs': 107.1, 'reasons': {'inboundMs': None, 'unwindMs': 'no second abort stamped', 'outboundMs': None}, 'abortCount': 1, 'outboundFrom': 'abort1'}
+== new45 runs with offscreen created
+== new45 runs with fireLate>60 or inbound>100
+900 extracting 168.5 42.6 104.9 0
+900 extracting 154.5 32.8 104.4 0
+900 extracting 162.5 44.8 116 0
+950 extracting 146.2 37 107.3 0
+900 extracting 166.6 41.4 122.6 0
+900 extracting 191.9 87.3 78.6 0
+950 extracting 137.4 31 103.4 0
+950 extracting 146.4 39.3 102.4 0
+950 extracting 148.9 44 101.7 0
+750 extracting 173.9 34.2 101.2 0
+750 extracting 174.9 36 100.2 0
+750 extracting 135.6 38.4 103.7 0
+750 extracting 136.5 41.4 101.6 0
+750 extracting 132.3 38.6 100.1 0
+== in-phase (extracting at fire) cancels: n, with offscreen created
+ctl45 65 31
+new45 109 0
+== out-of-phase new45 cancels with offscreen created
+0
