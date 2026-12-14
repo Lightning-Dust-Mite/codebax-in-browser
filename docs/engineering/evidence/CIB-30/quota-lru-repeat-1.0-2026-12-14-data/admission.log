@@ -1,0 +1,13 @@
+13:55:51 REFUSE heavy | pressure=1 swapIO=27.6MiB/s compressor=12% load/core=0.5
+13:56:33 REFUSE heavy | pressure=1 swapIO=0.5MiB/s compressor=10% load/core=0.3
+13:57:14 REFUSE heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.3
+13:57:56 ADMIT heavy | pressure=1 swapIO=1.0MiB/s compressor=10% load/core=0.3
+13:58:38 ADMIT heavy | pressure=1 swapIO=2.0MiB/s compressor=11% load/core=0.3
+13:59:08 ADMIT heavy | pressure=1 swapIO=0.8MiB/s compressor=12% load/core=0.3
+13:59:50 ADMIT heavy | pressure=1 swapIO=3.1MiB/s compressor=12% load/core=0.3
+14:00:24 ADMIT heavy | pressure=1 swapIO=2.0MiB/s compressor=11% load/core=0.5
+14:01:06 ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=10% load/core=0.5
+14:01:28 ADMIT heavy | pressure=1 swapIO=0.6MiB/s compressor=11% load/core=0.5
+14:02:10 ADMIT heavy | pressure=1 swapIO=0.8MiB/s compressor=10% load/core=0.4
+14:02:32 ADMIT heavy | pressure=1 swapIO=9.9MiB/s compressor=9% load/core=0.4
+14:03:14 ADMIT heavy | pressure=1 swapIO=2.3MiB/s compressor=10% load/core=0.6
