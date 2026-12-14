@@ -1,6 +1,9 @@
 """CIB-26 handoff slicing re-measure. Usage: python3 -I analyze_handoff.py <dir>
 reads <dir>/<arm>-L<k>-<a|b>/cancel-load.json (cancel) and <dir>/<arm>-C<round>/cancel-load.json (cost)."""
-import json, statistics as S, sys
+
+import json
+import statistics as S
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -12,21 +15,38 @@ def load(p):
     return json.load(open(p))
 
 
+def cls(r):
+    if r["ackOutcome"] != "acked":
+        return "timeout"
+    if r["dueToAckMs"] <= 250:
+        return "<=250"
+    return "250-500" if r["dueToAckMs"] <= 500 else ">500"
+
+
 def cancel():
     rows = defaultdict(list)
     inv = []
     for p in sorted(ROOT.glob("*-L*/cancel-load.json")):
         arm = p.parent.name.split("-")[0]
         j = load(p)
-        inv.append((p.parent.name, j["outcome"], j["invariants"], j["outOfPhaseRuns"] if not isinstance(j["outOfPhaseRuns"], list) else len(j["outOfPhaseRuns"])))
+        inv.append(
+            (
+                p.parent.name,
+                j["outcome"],
+                j["invariants"],
+                j["outOfPhaseRuns"] if not isinstance(j["outOfPhaseRuns"], list) else len(j["outOfPhaseRuns"]),
+            )
+        )
         for r in j["runs"]:
             if r["phase"] == "extract":
                 rows[(arm, r["afterMs"])].append(r)
     print("== job invariants (name outcome invariants outOfPhaseRuns)")
     for x in inv:
         print(" ", *x)
-    cls = lambda r: ("timeout" if r["ackOutcome"] != "acked" else "<=250" if r["dueToAckMs"] <= 250 else "250-500" if r["dueToAckMs"] <= 500 else ">500")
-    print("== per arm/offset: n | <=250 250-500 >500 timeout | in-phase(extracting at fire) n/<=250 | out-of-phase n/<=250 | offscreen created | median max ms")
+    print(
+        "== per arm/offset: n | <=250 250-500 >500 timeout | in-phase(extracting at fire) n/<=250 | "
+        "out-of-phase n/<=250 | offscreen created | median max ms"
+    )
     for (arm, off), rs in sorted(rows.items()):
         c = defaultdict(int)
         for r in rs:
@@ -34,7 +54,27 @@ def cancel():
         ip = [r for r in rs if r["phaseAtFire"] == "extracting"]
         op = [r for r in rs if r["phaseAtFire"] != "extracting"]
         ms = [r["dueToAckMs"] for r in rs if r["dueToAckMs"] is not None]
-        print(arm, off, len(rs), "|", c["<=250"], c["250-500"], c[">500"], c["timeout"], "|", len(ip), sum(cls(r) == "<=250" for r in ip), "|", len(op), sum(cls(r) == "<=250" for r in op), "|", sum(1 for r in rs if r["offscreenCreateCalls"]), "|", round(S.median(ms), 1), max(ms))
+        print(
+            arm,
+            off,
+            len(rs),
+            "|",
+            c["<=250"],
+            c["250-500"],
+            c[">500"],
+            c["timeout"],
+            "|",
+            len(ip),
+            sum(cls(r) == "<=250" for r in ip),
+            "|",
+            len(op),
+            sum(cls(r) == "<=250" for r in op),
+            "|",
+            sum(1 for r in rs if r["offscreenCreateCalls"]),
+            "|",
+            round(S.median(ms), 1),
+            max(ms),
+        )
     print("== per arm, end offsets 900-1100 (AC1 set) by phase at fire")
     for arm in ARMS:
         for lo, hi, nm in ((900, 1100, "900-1100"), (750, 750, "750")):
@@ -47,16 +87,44 @@ def cancel():
     for (arm, off), rs in sorted(rows.items()):
         for r in rs:
             if r["offscreenCreateCalls"] or cls(r) != "<=250":
-                print(arm, off, r["phaseAtFire"], r["ackOutcome"], r["dueToAckMs"], r["offscreenCreateCalls"], r["fireLateMs"], r["split"]["inboundMs"], ([x["phase"] for x in (r["workerFire"] or {"marks": []})["marks"]] or [None])[-1])
+                print(
+                    arm,
+                    off,
+                    r["phaseAtFire"],
+                    r["ackOutcome"],
+                    r["dueToAckMs"],
+                    r["offscreenCreateCalls"],
+                    r["fireLateMs"],
+                    r["split"]["inboundMs"],
+                    ([x["phase"] for x in (r["workerFire"] or {"marks": []})["marks"]] or [None])[-1],
+                )
     print("== fireLate>60 / inbound>100 counts among offscreen-created runs per arm")
     for arm in ARMS:
         oc = [r for (a, o), v in rows.items() if a == arm for r in v if r["offscreenCreateCalls"]]
-        print(arm, "n", len(oc), "fireLate>60", sum((r["fireLateMs"] or 0) > 60 for r in oc), "inbound>100", sum((r["split"]["inboundMs"] or 0) > 100 for r in oc), "inbound null", sum(r["split"]["inboundMs"] is None for r in oc))
+        print(
+            arm,
+            "n",
+            len(oc),
+            "fireLate>60",
+            sum((r["fireLateMs"] or 0) > 60 for r in oc),
+            "inbound>100",
+            sum((r["split"]["inboundMs"] or 0) > 100 for r in oc),
+            "inbound null",
+            sum(r["split"]["inboundMs"] is None for r in oc),
+        )
     print("== AC3: cancel before lease (offscreenCreatesAtFire==0 and phaseAtFire extracting) with offscreen created later")
     for arm in ARMS:
         rs = [r for (a, o), v in rows.items() if a == arm for r in v]
         pre = [r for r in rs if r["phaseAtFire"] == "extracting"]
-        print(arm, "in-phase", len(pre), "offscreen created", sum(1 for r in pre if r["offscreenCreateCalls"]), "contexts>0", sum(1 for r in pre if r["offscreenContexts"]))
+        print(
+            arm,
+            "in-phase",
+            len(pre),
+            "offscreen created",
+            sum(1 for r in pre if r["offscreenCreateCalls"]),
+            "contexts>0",
+            sum(1 for r in pre if r["offscreenContexts"]),
+        )
 
 
 def ext(r):
