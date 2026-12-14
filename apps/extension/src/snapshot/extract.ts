@@ -17,8 +17,9 @@
 //    was hit: usable but never presented as the whole repository), `refused` (nothing is returned), `cancelled`.
 
 import { MAX_PATH_BYTES } from "../defShard";
-import { type Clock, DEFAULT_PHASE_BUDGETS } from "../phaseBudgets";
-import { extractTar, type SkipReason, type TarLimits } from "../tar";
+import { type Clock, DEFAULT_PHASE_BUDGETS, defaultClock } from "../phaseBudgets";
+import { createCooperative } from "../sw/cooperative";
+import { extractTar, type SkipReason, type TarLimits, yieldToEventLoop } from "../tar";
 import { isAllowlisted } from "./allowlist";
 import { DEFAULT_GUNZIP_LIMITS, gunzipBounded } from "./gunzip";
 import { isValidIdentity, rootMatchesSha, type SnapshotIdentity } from "./identity";
@@ -295,7 +296,16 @@ export async function extractSnapshot(
   // A run stopped by the clock before the first entry is a timeout (partial, nothing kept), not a missing wrapper.
   if (!rootSeen && !coverage.limits.timedOut) return refused("missing-root");
 
-  const files = new Map([...result.files].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+  // The sort of every kept path is the first of the handoff's O(files) passes (about 10-25 ms for 20k files): sliced, so a cancel
+  // queued behind the end of extraction is not held up by it (CIB-26).
+  const co = createCooperative({
+    now: options.now ?? defaultClock,
+    yieldFn: yieldToEventLoop,
+    stop: () => options.cancel?.isCancellationRequested() === true,
+  });
+  const ordered = await co.sorted([...result.files], (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  if (ordered === null) return { status: "cancelled", identity, coverage };
+  const files = new Map(ordered);
   const lost = Object.keys(coverage.droppedByReason).length > 0;
   const status = capped || lost || !result.complete ? "partial" : "complete";
   return { status, identity, files, coverage };

@@ -53,6 +53,10 @@ GIB = 1024**3
 TIER_BOUNDARY_BYTES = 100 * GIB  # the disk gate's low tier boundary (documentation of the figure; the gate stays authoritative)
 HEADROOM_BYTES = 10 * GIB
 DEFAULT_TARGET_BYTES = TIER_BOUNDARY_BYTES + HEADROOM_BYTES
+# Preventive trigger: when free space on the data volume falls below the floor plus this much, tick runs the same bounded reclaim
+# without waiting for a refused heavy job, and that run stops at the trigger level. Admission floors are not changed by it.
+PREVENTIVE_HEADROOM_BYTES = 15 * GIB
+PREVENTIVE_TRIGGER_BYTES = TIER_BOUNDARY_BYTES + PREVENTIVE_HEADROOM_BYTES
 DEFAULT_BUDGET_S = 300.0
 DEFAULT_MAX_REMOVALS = 400
 MIN_INTERVAL_S = 30 * 60.0
@@ -153,6 +157,10 @@ def read_lane() -> list[str] | LaneStateError:
 def data_volume_free(path: Path) -> int:
     st = os.statvfs(path)
     return st.f_bavail * st.f_frsize
+
+
+def free_on_data_volume() -> int:
+    return data_volume_free(DEFAULT_ROOT)
 
 
 @dataclass
