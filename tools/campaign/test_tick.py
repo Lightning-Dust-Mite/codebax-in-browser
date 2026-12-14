@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import lane
+import reclaim as reclaim_mod
 import tick
 from dispatch import Paths
 from test_dispatch import LDM, NOW, Base, registry_of, workload
@@ -150,6 +151,84 @@ class DiskReclaim(TickBase):
     def test_without_injected_admission_nothing_runs(self) -> None:
         res, _ = self.go(registry_of(workload("sim")))
         self.assertEqual(res.reclaim, {})
+
+
+class PreventiveReclaim(TickBase):
+    """CIB-153: free space below the housekeeping trigger runs the same bounded reclaim with no pending heavy job."""
+
+    def drive(
+        self, free: int, *, reg: dict[str, Any] | None = None, admit_answers: list[tuple[str, str]] | None = None, ran: bool = True
+    ) -> Any:
+        calls: list[dict[str, Any]] = []
+        asked: list[str] = []
+        queue = list(admit_answers or [("ADMIT", "ADMIT heavy")])
+
+        def admit(weight: str) -> tuple[str, str]:
+            asked.append(weight)
+            return queue.pop(0) if len(queue) > 1 else queue[0]
+
+        def reclaim(**kw: Any) -> dict[str, Any]:
+            calls.append(kw)
+            return {"ran": ran, "removed": 2}
+
+        paths = self.paths(reg or registry_of(workload("sim", weight="light")))
+        res = tick.tick(paths, self.env, NOW, gh=lambda: [], identity=self.identity, spawn=lambda *_: 1, admit=admit, reclaim=reclaim,
+                        free_bytes=lambda: free)  # fmt: skip
+        return res, calls, asked
+
+    def test_trigger_is_the_floor_plus_fifteen_gib_derived_from_the_named_constants(self) -> None:
+        self.assertEqual(reclaim_mod.PREVENTIVE_TRIGGER_BYTES, reclaim_mod.TIER_BOUNDARY_BYTES + 15 * reclaim_mod.GIB)
+        self.assertEqual(reclaim_mod.PREVENTIVE_TRIGGER_BYTES, 115 * reclaim_mod.GIB)
+
+    def test_below_the_trigger_reclaims_once_to_the_trigger_with_no_heavy_job_pending(self) -> None:
+        res, calls, asked = self.drive(76 * reclaim_mod.GIB)
+        self.assertEqual(calls, [{"target_bytes": reclaim_mod.PREVENTIVE_TRIGGER_BYTES}])
+        self.assertEqual(asked, [])
+        self.assertEqual(res.reclaim, {"ran": True, "removed": 2, "trigger": "preventive", "free_before": 76 * reclaim_mod.GIB})
+
+    def test_at_or_above_the_trigger_does_not_reclaim(self) -> None:
+        for free in (reclaim_mod.PREVENTIVE_TRIGGER_BYTES, 200 * reclaim_mod.GIB):
+            with self.subTest(free=free):
+                res, calls, _ = self.drive(free)
+                self.assertEqual((calls, res.reclaim), ([], {}))
+
+    def test_a_rate_limited_call_is_reported_and_not_repeated(self) -> None:
+        res, calls, _ = self.drive(90 * reclaim_mod.GIB, ran=False)
+        self.assertEqual(len(calls), 1)
+        self.assertFalse(res.reclaim["ran"])
+
+    def test_the_reactive_path_runs_once_and_the_preventive_one_does_not_add_a_second_run(self) -> None:
+        res, calls, asked = self.drive(
+            90 * reclaim_mod.GIB, reg=registry_of(workload("sim")), admit_answers=[("REFUSE", DISK_ONLY), ("ADMIT", "ADMIT heavy")]
+        )
+        self.assertEqual((calls, asked), ([{}], ["heavy", "heavy"]))
+        self.assertEqual(res.reclaim, {"ran": True, "removed": 2, "admission_after": "ADMIT"})
+
+    def test_an_admitted_heavy_job_does_not_prevent_the_preventive_run(self) -> None:
+        res, calls, asked = self.drive(90 * reclaim_mod.GIB, reg=registry_of(workload("sim")))
+        self.assertEqual((len(calls), asked), (1, ["heavy"]))
+        self.assertEqual(res.reclaim["trigger"], "preventive")
+
+    def test_dry_run_unreadable_free_space_and_missing_callables_never_reclaim(self) -> None:
+        calls: list[Any] = []
+        paths = self.paths(registry_of(workload("sim", weight="light")))
+        common: dict[str, Any] = {"gh": lambda: [], "identity": self.identity, "spawn": lambda *_: 1, "admit": lambda w: ("ADMIT", "")}
+
+        def rec(**kw: Any) -> dict[str, Any]:
+            calls.append(kw)
+            return {"ran": True}
+
+        tick.tick(paths, self.env, NOW, dry_run=True, reclaim=rec, free_bytes=lambda: 0, **common)
+        tick.tick(paths, self.env, NOW, reclaim=None, free_bytes=lambda: 0, **common)
+        tick.tick(paths, self.env, NOW, reclaim=rec, free_bytes=None, **common)
+        self.assertEqual(calls, [])
+
+        def broken() -> int:
+            raise OSError("no volume")
+
+        res = tick.tick(paths, self.env, NOW, reclaim=rec, free_bytes=broken, **common)
+        self.assertEqual((calls, res.reclaim), ([], {}))
+        self.assertTrue(any("free space unreadable" in w for w in res.warnings))
 
 
 class RegistrationAndRunner(TickBase):

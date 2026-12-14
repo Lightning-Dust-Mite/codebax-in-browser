@@ -460,6 +460,25 @@ class RateLimit(Fixture):
         self.assertTrue(third["ran"])
         self.assertFalse(r.exists())
 
+    def test_a_preventive_target_passes_through_and_shares_the_same_rate_limit(self) -> None:
+        self.wt("cbx-a")
+        self.free = 112 * GIB
+        kw = {"busy": lambda: set(), "free": lambda: self.free}
+        # 112 GiB is above the default 110 GiB target (nothing to do) but below the 115 GiB preventive trigger.
+        self.assertEqual(reclaim.PREVENTIVE_TRIGGER_BYTES, reclaim.TIER_BOUNDARY_BYTES + 15 * GIB)
+        none = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=9000.0 + 3600, **kw)
+        self.assertEqual(none["stopped"], "target already met")
+        shared = reclaim.reclaim_once(
+            self.repo, self.root, home=self.home, now=9000.0 + 3600 + 60, target_bytes=reclaim.PREVENTIVE_TRIGGER_BYTES, **kw
+        )
+        self.assertEqual(shared, {"ran": False, "reason": "rate limited (1800 s)"})
+        again = reclaim.reclaim_once(
+            self.repo, self.root, home=self.home, now=9000.0 + 3600 + 1800, target_bytes=reclaim.PREVENTIVE_TRIGGER_BYTES, **kw
+        )
+        self.assertTrue(again["ran"])
+        self.assertEqual(again["target"], reclaim.PREVENTIVE_TRIGGER_BYTES)
+        self.assertEqual(again["removed"], 1)
+
     def test_a_corrupt_state_file_allows_a_run(self) -> None:
         self.home.mkdir(parents=True)
         (self.home / "reclaim-state.json").write_text("{not json")

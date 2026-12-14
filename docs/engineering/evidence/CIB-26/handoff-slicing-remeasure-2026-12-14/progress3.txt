@@ -1,0 +1,9 @@
+START ctl45-L3-a 10:58:36 load averages: 4.95 4.76 4.31 free=115Gi | ADMIT heavy | pressure=1 swapIO=1.7MiB/s compressor=10% load/core=0.5 | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=10% load/core=0.4
+END ctl45-L3-a 11:01:00
+START new45-L3-a 11:01:22 load averages: 3.38 4.11 4.11 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=10% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=10% load/core=0.3
+END new45-L3-a 11:03:46
+START new45-L3-b 11:04:07 load averages: 3.51 3.84 3.99 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.3MiB/s compressor=11% load/core=0.3 | ADMIT heavy | pressure=1 swapIO=8.3MiB/s compressor=9% load/core=0.3
+END new45-L3-b 11:06:31
+START ctl45-L3-b 11:06:52 load averages: 2.82 3.71 3.94 free=115Gi | ADMIT heavy | pressure=1 swapIO=0.1MiB/s compressor=9% load/core=0.2 | ADMIT heavy | pressure=1 swapIO=0.2MiB/s compressor=9% load/core=0.2
+END ctl45-L3-b 11:09:16
+ALLDONE 11:09:16

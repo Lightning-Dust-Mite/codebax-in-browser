@@ -6,11 +6,28 @@
 // the client's `forceRelease` must be `() => void lifecycle.recycle()`, or a cancelled job that never releases keeps the document.
 // Replies are accepted only from this extension's own offscreen document (#100 predicate).
 
+import type { Cooperative } from "../sw/cooperative";
 import type { Lease, LeaseSource } from "./offscreenLifecycle";
-import { type MessageSender, parseSwToOffscreen, peekId, senderIsOffscreen, wrap } from "./protocol";
+import {
+  type MessageSender,
+  parseSwToOffscreen,
+  parseSwToOffscreenSliced,
+  peekId,
+  senderIsOffscreen,
+  wrap,
+} from "./protocol";
 import { createRuntimePort, OFFSCREEN_PATH, type RuntimeLike, type RuntimePort } from "./runtimePort";
 
-export type SwPortOptions = { runtime: RuntimeLike; offscreen: LeaseSource };
+export type SwPortOptions = {
+  runtime: RuntimeLike;
+  offscreen: LeaseSource;
+  /**
+   * CIB-26: builds the slicing helper for one send, given the predicate that turns true when that job is cancelled. With it both
+   * entry validations of an `analyze` run in slices (a cancel can then run between them); both still run. Without it they are
+   * the synchronous parsers, as before.
+   */
+  cooperative?: (stop: () => boolean) => Cooperative;
+};
 
 /** The URL replies must come from; the client takes the same value as `offscreenUrl`. */
 export const offscreenUrlOf = (runtime: RuntimeLike): string => runtime.getURL(OFFSCREEN_PATH);
@@ -29,6 +46,17 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
       const p = parseSwToOffscreen(m);
       return p.ok ? wrap(p.value) : null;
     },
+    ...(opts.cooperative === undefined
+      ? {}
+      : {
+          validateOutSliced: async (m: unknown, stop: () => boolean) => {
+            const p = await parseSwToOffscreenSliced(
+              m,
+              (opts.cooperative as NonNullable<typeof opts.cooperative>)(stop),
+            );
+            return p === "aborted" ? ("aborted" as const) : p.ok ? wrap(p.value) : null;
+          },
+        }),
   });
   // Analyze requests still waiting for their offscreen lease: nothing of them has reached the offscreen side yet.
   const unsent = new Map<string, { cancelled: boolean }>();
@@ -42,7 +70,24 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
   return {
     ...core,
     async send(message) {
-      const p = parseSwToOffscreen(message);
+      // With the slicing helper the first validation can yield, so the request is already "waiting" (cancellable locally) while it runs.
+      const early = { cancelled: false };
+      const isAnalyze = (message as { type?: unknown } | null)?.type === "analyze"; // a cancel shares its analyze's id
+      const hint = opts.cooperative === undefined || !isAnalyze ? null : peekId(message);
+      if (hint !== null) unsent.set(hint, early);
+      let p: ReturnType<typeof parseSwToOffscreen> | "aborted";
+      try {
+        p =
+          opts.cooperative === undefined
+            ? parseSwToOffscreen(message)
+            : await parseSwToOffscreenSliced(
+                message,
+                opts.cooperative(() => early.cancelled),
+              );
+      } finally {
+        if (hint !== null && unsent.get(hint) === early) unsent.delete(hint);
+      }
+      if (p === "aborted") return; // cancelled while validating: the local acknowledgement was already answered, nothing was leased
       if (!p.ok) throw new Error("refusing to send an invalid analyzer message");
       const { id } = p.value;
       if (p.value.type === "cancel") {
@@ -59,7 +104,8 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
         return core.send(wrap(p.value));
       }
       release(id);
-      const pending = { cancelled: false };
+      const pending = early;
+      if (pending.cancelled) return; // cancelled while validating, before any lease
       unsent.set(id, pending);
       let lease: Lease;
       try {
@@ -73,7 +119,7 @@ export function createSwPort(opts: SwPortOptions): RuntimePort {
       }
       leases.set(id, lease);
       try {
-        await core.send(wrap(p.value)); // the validated copy, never the caller's object
+        await core.send(wrap(p.value), { id }); // the validated copy, never the caller's object
       } catch (e) {
         release(id);
         throw e;

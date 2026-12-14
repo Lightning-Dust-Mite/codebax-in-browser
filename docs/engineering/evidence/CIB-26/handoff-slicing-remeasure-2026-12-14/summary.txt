@@ -1,0 +1,165 @@
+== job invariants (name outcome invariants outOfPhaseRuns)
+  ctl45-L1-a incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': False, 'ok': False} 2
+  ctl45-L1-b incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': False, 'ok': False} 1
+  ctl45-L2-a incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': False, 'ok': False} 14
+  ctl45-L2-b incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': False, 'ok': False} 18
+  ctl45-L3-a incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': False, 'ok': False} 9
+  ctl45-L3-b incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 10
+  new45-L1-a complete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 0
+  new45-L1-b complete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 0
+  new45-L2-a incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 3
+  new45-L2-b incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 1
+  new45-L3-a incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 9
+  new45-L3-b incomplete {'allEndedCancelled': True, 'allSlotsFree': True, 'offscreenNeverCreated': True, 'ok': True} 5
+== per arm/offset: n | <=250 250-500 >500 timeout | in-phase(extracting at fire) n/<=250 | out-of-phase n/<=250 | offscreen created | median max ms
+ctl45 750 20 | 20 0 0 0 | 20 20 | 0 0 | 0 | 104.7 152.2
+ctl45 900 20 | 18 2 0 0 | 18 16 | 2 2 | 11 | 187.4 301.9
+ctl45 950 20 | 15 5 0 0 | 15 11 | 5 4 | 15 | 209.8 300.9
+ctl45 1000 20 | 14 6 0 0 | 5 2 | 15 12 | 19 | 236.7 288.4
+ctl45 1050 20 | 19 1 0 0 | 2 2 | 18 17 | 20 | 186.3 262.5
+ctl45 1100 20 | 20 0 0 0 | 0 0 | 20 20 | 20 | 138.9 199.4
+ctl45 1150 20 | 20 0 0 0 | 1 1 | 19 19 | 20 | 92.6 211.9
+new45 750 20 | 20 0 0 0 | 20 20 | 0 0 | 0 | 100.2 151.1
+new45 900 20 | 20 0 0 0 | 20 20 | 0 0 | 0 | 159.9 195.8
+new45 950 20 | 20 0 0 0 | 20 20 | 0 0 | 0 | 110.7 191.8
+new45 1000 20 | 20 0 0 0 | 20 20 | 0 0 | 0 | 93.8 156.6
+new45 1050 20 | 20 0 0 0 | 19 19 | 1 1 | 0 | 61.1 97.1
+new45 1100 20 | 20 0 0 0 | 11 11 | 9 9 | 0 | 54.1 88
+new45 1150 20 | 20 0 0 0 | 3 3 | 17 17 | 1 | 28.7 64.9
+== per arm, end offsets 900-1100 (AC1 set) by phase at fire
+ctl45 900-1100 n 100 {'extracting': {'<=250': 31, '250-500': 9}, None: {'<=250': 3}, 'indexing': {'<=250': 52, '250-500': 5}}
+ctl45 750 n 20 {'extracting': {'<=250': 20}}
+new45 900-1100 n 100 {'extracting': {'<=250': 90}, 'indexing': {'<=250': 10}}
+new45 750 n 20 {'extracting': {'<=250': 20}}
+== falsification: runs with offscreen created, or ack >250 (arm offset phaseAtFire ack offscreen fireLateMs inboundMs)
+ctl45 900 extracting acked 248.2 1 40.5 205.3 extracting
+ctl45 900 extracting acked 237.7 1 38.9 196.4 extracting
+ctl45 900 None acked 192.8 1 35.1 None None
+ctl45 900 extracting acked 182.1 1 47.5 132.3 extracting
+ctl45 900 extracting acked 239.5 1 44.1 193.3 extracting
+ctl45 900 extracting acked 301.9 1 45.3 252.8 extracting
+ctl45 900 extracting acked 236.6 1 38.4 196 extracting
+ctl45 900 None acked 202 1 35.7 None None
+ctl45 900 extracting acked 279.2 1 37.4 141.5 extracting
+ctl45 900 extracting acked 249 1 42.1 204.7 extracting
+ctl45 900 extracting acked 231 1 36.8 191.9 extracting
+ctl45 950 indexing acked 229.7 1 120.9 104.8 indexing
+ctl45 950 extracting acked 275.7 1 36.3 138.8 extracting
+ctl45 950 extracting acked 162.7 1 52.5 107.8 extracting
+ctl45 950 extracting acked 289 1 43.9 142.4 extracting
+ctl45 950 extracting acked 300.9 1 43.8 154.7 extracting
+ctl45 950 None acked 157.5 1 37 None None
+ctl45 950 extracting acked 210.9 1 41.9 166.7 extracting
+ctl45 950 extracting acked 282.9 1 39.3 138.1 extracting
+ctl45 950 indexing acked 245.6 1 137.9 103.8 indexing
+ctl45 950 extracting acked 183.4 1 0.2 181 extracting
+ctl45 950 indexing acked 257.1 1 144.5 108.9 indexing
+ctl45 950 indexing acked 235.6 1 118.1 113.9 indexing
+ctl45 950 extracting acked 208.7 1 31.6 175 extracting
+ctl45 950 extracting acked 212.8 1 45.7 164.8 extracting
+ctl45 950 extracting acked 152.2 1 50.2 99.8 extracting
+ctl45 1000 indexing acked 213.3 1 89 119.9 indexing
+ctl45 1000 indexing acked 244.6 1 136.8 104 indexing
+ctl45 1000 indexing acked 213.5 1 104.1 106.9 indexing
+ctl45 1000 indexing acked 207.1 1 95.1 108.3 indexing
+ctl45 1000 indexing acked 252 1 145.3 102.9 indexing
+ctl45 1000 indexing acked 249.3 1 118.4 126.9 indexing
+ctl45 1000 extracting acked 228.8 1 38.2 188.3 extracting
+ctl45 1000 indexing acked 217.8 1 111.1 103.2 indexing
+ctl45 1000 indexing acked 205.4 1 96.4 105.1 indexing
+ctl45 1000 extracting acked 287.5 1 32.4 142.7 extracting
+ctl45 1000 indexing acked 250.1 1 138.1 109.1 indexing
+ctl45 1000 indexing acked 280.9 1 156.1 121 indexing
+ctl45 1000 indexing acked 238.5 1 113.9 121 indexing
+ctl45 1000 extracting acked 288.4 1 43.2 145.8 extracting
+ctl45 1000 indexing acked 240.8 1 130.5 105.8 indexing
+ctl45 1000 indexing acked 220.3 1 94.7 122.8 indexing
+ctl45 1000 extracting acked 284.9 1 39.5 140.7 extracting
+ctl45 1000 indexing acked 202.2 1 93.6 104.1 indexing
+ctl45 1000 indexing acked 234.9 1 126.6 104.6 indexing
+ctl45 1050 indexing acked 262.5 1 152.5 105.6 indexing
+ctl45 1050 indexing acked 187.9 1 75.1 108.5 indexing
+ctl45 1050 extracting acked 222 1 1.3 116.2 extracting
+ctl45 1050 indexing acked 187.9 1 79.6 104.3 indexing
+ctl45 1050 indexing acked 142.6 1 36.2 102.4 indexing
+ctl45 1050 indexing acked 210.4 1 84.6 121.8 indexing
+ctl45 1050 indexing acked 182.6 1 70.9 107.8 indexing
+ctl45 1050 indexing acked 247.6 1 140.3 103.4 indexing
+ctl45 1050 indexing acked 207.9 1 100.8 103.1 indexing
+ctl45 1050 extracting acked 164.3 1 0.6 161.3 extracting
+ctl45 1050 indexing acked 153.3 1 28.5 25.2 indexing
+ctl45 1050 indexing acked 184.7 1 74.2 106.3 indexing
+ctl45 1050 indexing acked 138 1 31.1 103 indexing
+ctl45 1050 indexing acked 156 1 41.2 111.6 indexing
+ctl45 1050 indexing acked 158.3 1 43.3 110.8 indexing
+ctl45 1050 indexing acked 148.2 1 38.6 105.5 indexing
+ctl45 1050 indexing acked 199.1 1 91.8 103.4 indexing
+ctl45 1050 indexing acked 195.4 1 85.8 105.6 indexing
+ctl45 1050 indexing acked 180.9 1 74 102.9 indexing
+ctl45 1050 indexing acked 210.2 1 104.7 101.7 indexing
+ctl45 1100 indexing acked 146.5 1 37.5 104.2 indexing
+ctl45 1100 indexing acked 151.2 1 36.6 110.5 indexing
+ctl45 1100 indexing acked 170.6 1 35 131.6 indexing
+ctl45 1100 indexing acked 154.1 1 37.6 111.9 indexing
+ctl45 1100 indexing acked 115.7 1 5.8 105.7 indexing
+ctl45 1100 indexing acked 102.4 1 50.8 48.2 indexing
+ctl45 1100 indexing acked 170.9 1 59.1 107.9 indexing
+ctl45 1100 indexing acked 155.2 1 26.2 125 indexing
+ctl45 1100 indexing acked 112.3 1 5.5 103 indexing
+ctl45 1100 indexing acked 126.5 1 19.3 103.3 indexing
+ctl45 1100 indexing acked 155 1 46.1 104.9 indexing
+ctl45 1100 indexing acked 132.2 1 18.9 108.2 indexing
+ctl45 1100 indexing acked 96.4 1 0.3 92.7 indexing
+ctl45 1100 indexing acked 133.8 1 23.3 106.2 indexing
+ctl45 1100 indexing acked 199.4 1 84.4 109.4 indexing
+ctl45 1100 indexing acked 92.7 1 0.1 88.8 indexing
+ctl45 1100 indexing acked 99.4 1 51.9 44.2 indexing
+ctl45 1100 indexing acked 167.4 1 55.2 107.8 indexing
+ctl45 1100 indexing acked 106.7 1 96 7.1 indexing
+ctl45 1100 indexing acked 143.9 1 14 126 indexing
+ctl45 1150 indexing acked 72.3 1 1.1 68.6 indexing
+ctl45 1150 indexing acked 110.7 1 1.5 105.4 indexing
+ctl45 1150 indexing acked 127.1 1 18 105.1 indexing
+ctl45 1150 indexing acked 84.3 1 6.8 74 indexing
+ctl45 1150 indexing acked 104 1 47.7 52.9 indexing
+ctl45 1150 extracting acked 211.9 1 0.2 123 extracting
+ctl45 1150 indexing acked 103.4 1 0.1 99.6 indexing
+ctl45 1150 indexing acked 114.7 1 4 106.9 indexing
+ctl45 1150 indexing acked 100.9 1 51.5 45.9 indexing
+ctl45 1150 indexing acked 149.8 1 36.1 110.6 indexing
+ctl45 1150 indexing acked 68.3 1 0.9 64.8 indexing
+ctl45 1150 indexing acked 62.8 1 52 7.7 indexing
+ctl45 1150 indexing acked 66.8 1 55 7.9 indexing
+ctl45 1150 indexing acked 54.3 1 0.6 50.2 indexing
+ctl45 1150 indexing acked 21.4 1 9.6 8.5 indexing
+ctl45 1150 indexing acked 41.6 1 29.6 8.2 indexing
+ctl45 1150 indexing acked 74.7 1 63.3 8.2 indexing
+ctl45 1150 indexing acked 106 1 0.6 101.3 indexing
+ctl45 1150 indexing acked 138.7 1 24.5 109.9 indexing
+ctl45 1150 indexing acked 39.8 1 0.3 36.1 indexing
+new45 1150 indexing acked 20.9 1 0 18.1 indexing
+== fireLate>60 / inbound>100 counts among offscreen-created runs per arm
+ctl45 n 105 fireLate>60 34 inbound>100 82 inbound null 3
+new45 n 1 fireLate>60 0 inbound>100 0 inbound null 0
+== AC3: cancel before lease (offscreenCreatesAtFire==0 and phaseAtFire extracting) with offscreen created later
+ctl45 in-phase 61 offscreen created 26 contexts>0 25
+new45 in-phase 113 offscreen created 0 contexts>0 0
+base 1 incomplete extract runs 5 in indexing at fire 5
+base 2 incomplete extract runs 5 in indexing at fire 5
+base 3 incomplete extract runs 5 in indexing at fire 5
+ctl45 1 incomplete extract runs 5 in indexing at fire 5
+ctl45 2 incomplete extract runs 5 in indexing at fire 5
+ctl45 3 incomplete extract runs 5 in indexing at fire 5
+new45 1 incomplete extract runs 5 in indexing at fire 5
+new45 2 incomplete extract runs 5 in indexing at fire 5
+new45 3 incomplete extract runs 5 in indexing at fire 5
+M worker marks
+  job medians ms {'base': [1052.4, 1049.1, 1016], 'ctl45': [1000.6, 992.9, 1030.3], 'new45': [1100.0, 1093.6, 1156.0]}
+  ctl45/base n=15 per-round [0.934, 0.953, 0.977] paired median 0.954 min 0.927 max 1.060
+  new45/base n=15 per-round [1.04, 1.049, 1.143] paired median 1.049 min 0.969 max 1.402
+  new45/ctl45 n=15 per-round [1.057, 1.086, 1.15] paired median 1.089 min 0.985 max 1.469
+P polled
+  job medians ms {'base': [1050, 1012, 998], 'ctl45': [1018, 1018, 1043], 'new45': [995, 952, 1003]}
+  ctl45/base n=15 per-round [0.994, 1.008, 1.047] paired median 1.008 min 0.950 max 1.195
+  new45/base n=15 per-round [0.952, 0.941, 1.008] paired median 0.952 min 0.858 max 1.249
+  new45/ctl45 n=15 per-round [0.942, 0.933, 0.962] paired median 0.944 min 0.868 max 1.273
