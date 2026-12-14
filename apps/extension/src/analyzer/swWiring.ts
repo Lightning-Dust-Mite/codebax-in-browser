@@ -4,6 +4,8 @@
 // for the analyzer. A cancelled job that does not release in time recycles the offscreen document (client `forceRelease`).
 
 import type { ShardStore } from "../store/shardStore";
+import { createCooperative } from "../sw/cooperative";
+import { yieldToEventLoop } from "../tar";
 import { type AnalyzerClient, type ClientOptions, createAnalyzerClient } from "./client";
 import type { HostChoice } from "./hostSelect";
 import { createOffscreenLifecycle } from "./offscreenLifecycle";
@@ -44,6 +46,10 @@ export type SwAnalyzerEnv = {
 
 export type SwAnalyzer = { analyze: AnalyzeSnapshot; client: () => AnalyzerClient };
 
+/** The slicing helper of the extraction-to-analysis handoff (CIB-26): wall clock, the background yield the extractor uses. */
+const cooperative = (stop: () => boolean) =>
+  createCooperative({ now: () => performance.now(), yieldFn: yieldToEventLoop, stop });
+
 export function createSwAnalyzer(env: SwAnalyzerEnv): SwAnalyzer {
   const { host } = env;
   if (host.kind === "none") {
@@ -62,12 +68,12 @@ export function createSwAnalyzer(env: SwAnalyzerEnv): SwAnalyzer {
     const lifecycle = createOffscreenLifecycle({ api: host.api, url: offscreenUrl });
     built = createAnalyzerClient({
       ...env.clientOptions,
-      port: createSwPort({ runtime: env.runtime, offscreen: lifecycle }),
+      port: createSwPort({ runtime: env.runtime, offscreen: lifecycle, cooperative }),
       runtimeId: env.runtime.id,
       offscreenUrl,
       forceRelease: () => void lifecycle.recycle(),
     });
     return built;
   };
-  return { client, analyze: createAnalysis({ client, openStore: env.openStore }) };
+  return { client, analyze: createAnalysis({ client, openStore: env.openStore, cooperative }) };
 }

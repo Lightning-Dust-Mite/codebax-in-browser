@@ -217,7 +217,8 @@ def tick(
     spawn: Spawn | None = None,
     lane_script: Path | None = None,
     admit: Callable[[str], tuple[str, str]] | None = None,
-    reclaim: Callable[[], dict[str, Any]] | None = None,
+    reclaim: Callable[..., dict[str, Any]] | None = None,
+    free_bytes: Callable[[], int] | None = None,
 ) -> TickResult:
     res = TickResult(mode="dry-run" if dry_run else "apply", now=now)
     store = dispatch.FileLane(paths.lane_home)
@@ -247,7 +248,8 @@ def tick(
     res.to_register, res.registered = report.to_register, report.registered
     jobs = dict(store.snapshot()["jobs"])
 
-    # (b2) disk gate: free space for a refused heavy job, bounded and rate limited, then the existing runner resumes it -----------
+    # (b2) disk housekeeping, bounded and rate limited. Reactive: free space for a refused heavy job, then the existing runner resumes
+    # it. Preventive: free space is below reclaim_mod.PREVENTIVE_TRIGGER_BYTES, whether or not a heavy job is pending. -----------------
     if admit and reclaim and not dry_run:
         heavy = [n for n in pending_jobs(jobs) if str(jobs.get(n, {}).get("weight", "heavy")) == "heavy"]
         if heavy:
@@ -256,6 +258,14 @@ def tick(
                 res.reclaim = reclaim()
                 if res.reclaim.get("ran"):
                     res.reclaim["admission_after"] = admit("heavy")[0]
+    if reclaim and free_bytes and not dry_run and not res.reclaim:
+        try:
+            free = free_bytes()
+        except OSError as e:
+            res.warnings.append(f"preventive reclaim skipped: free space unreadable ({type(e).__name__}: {e})")
+        else:
+            if free < reclaim_mod.PREVENTIVE_TRIGGER_BYTES:
+                res.reclaim = {**reclaim(target_bytes=reclaim_mod.PREVENTIVE_TRIGGER_BYTES), "trigger": "preventive", "free_before": free}
 
     # (c) lane runner -----------------------------------------------------------------------------------------------------------
     alive = lock_alive(paths.lane_home, identity)
@@ -393,7 +403,8 @@ def main(
     identity: Callable[[int], str | None] = lane.process_start,
     spawn: Spawn | None = None,
     admit: Callable[[str], tuple[str, str]] | None = None,
-    reclaim: Callable[[], dict[str, Any]] | None = None,
+    reclaim: Callable[..., dict[str, Any]] | None = None,
+    free_bytes: Callable[[], int] | None = None,
 ) -> int:
     p = argparse.ArgumentParser(
         prog="tick.py", description="Idempotent campaign step: reconcile, register, run the lane, list next actions."
@@ -442,6 +453,7 @@ def main(
             spawn=spawn,
             admit=admit,
             reclaim=reclaim,
+            free_bytes=free_bytes,
         )
         matrix_path = None if args.dry_run else write_matrix(paths.campaign, res)
     except (OSError, ValueError) as ex:
@@ -465,4 +477,4 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(admit=lane.system_admission, reclaim=reclaim_mod.reclaim_once))
+    raise SystemExit(main(admit=lane.system_admission, reclaim=reclaim_mod.reclaim_once, free_bytes=reclaim_mod.free_on_data_volume))
