@@ -475,6 +475,19 @@ describe("extractSnapshot: cancellation", () => {
     expect("files" in out).toBe(false);
   });
 
+  it("a cancel on the very last poll of an unsorted 3000-file extraction returns cancelled with no files", async () => {
+    const entries = [dir()];
+    for (let i = 0; i < 3000; i++) entries.push(file(`f${String(2999 - i).padStart(4, "0")}.py`, "1")); // unsorted: the sort really runs
+    const gz = archive(...entries);
+    let total = 0;
+    const done = await extractSnapshot(gz, id, { cancel: { isCancellationRequested: () => ++total < 0 } });
+    expect(done.status).toBe("complete"); // uncancelled control: same archive, same poll sequence
+    let polls = 0;
+    const out = await extractSnapshot(gz, id, { cancel: { isCancellationRequested: () => ++polls >= total } }); // only the last poll, in the sort
+    expect(out.status).toBe("cancelled");
+    expect("files" in out).toBe(false);
+  });
+
   it("polls per entry and per chunk and returns cancelled with no files", async () => {
     const entries = [dir()];
     for (let i = 0; i < 2000; i++) entries.push(file(`f${i}.py`, "1"));
