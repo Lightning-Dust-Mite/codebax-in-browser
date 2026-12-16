@@ -17,7 +17,9 @@ export function parseArgs(argv) {
     else throw new Error(`unknown or incomplete argument: ${argv[i]}`);
   }
   if (out.out === undefined || out.out === "")
-    throw new Error("usage: storeQuotaRun.mjs --out <results.json> [--arm awaited|deferred|deferred-contended|both|all]");
+    throw new Error(
+      "usage: storeQuotaRun.mjs --out <results.json> [--arm awaited|deferred|deferred-contended|both|all]",
+    );
   return out;
 }
 
