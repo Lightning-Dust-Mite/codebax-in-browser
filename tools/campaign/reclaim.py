@@ -5,6 +5,8 @@ leaves one git worktree per ticket (each with its own, really unshared node_modu
 are pure waste. This module classifies the worktrees and removes only the provably safe ones, oldest first, inside a time budget.
 
     python3 reclaim.py classify [--json]                 read-only (the default)
+    python3 reclaim.py retention [--execute] [--min-idle-days D]     idle-based worktree retention, dry-run unless --execute
+    python3 reclaim.py host-cache [--execute] [--only NAME]          allowlisted reproducible host caches, dry-run unless --execute
     python3 reclaim.py orphans [--execute] [--min-age-hours H] [--grace-s S]   read-only unless --execute (processes, not worktrees)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
@@ -60,6 +62,8 @@ PREVENTIVE_HEADROOM_BYTES = 15 * GIB
 PREVENTIVE_TRIGGER_BYTES = TIER_BOUNDARY_BYTES + PREVENTIVE_HEADROOM_BYTES
 DEFAULT_BUDGET_S = 300.0
 DEFAULT_MAX_REMOVALS = 400
+DEFAULT_RETENTION_IDLE_DAYS = 7.0
+NO_TARGET_BYTES = 1 << 62  # retention is by idleness, not by a free-space target
 MIN_INTERVAL_S = 30 * 60.0
 BUSY_TTL_S = 10.0
 NAME_PREFIXES = ("cbx-", "codebax-in-browser-repo-")
@@ -344,6 +348,7 @@ def apply(
     target_bytes: int = DEFAULT_TARGET_BYTES,
     budget_s: float = DEFAULT_BUDGET_S,
     max_removals: int = DEFAULT_MAX_REMOVALS,
+    min_idle_s: float = 0.0,
     audit_log: Path | None = None,
     git: Git = run_git,
     busy: Busy = busy_cwds,
@@ -369,7 +374,10 @@ def apply(
             {"ts": clock(), "event": "lane_state_unreadable", "reason": "jobs.json unreadable: every worktree kept", "executed": execute},
         )
         summary["stopped"] = "lane state unreadable"
-    cands = sorted((w for w in rep.classified if w.cls == RECLAIMABLE), key=lambda w: (w.mtime, w.path))
+    # min_idle_s > 0 is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
+    cands = sorted(
+        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)), key=lambda w: (w.mtime, w.path)
+    )
     summary["candidates"] = len(cands)
     busy_at, live = -1e9, set[str]()
     for w in cands:
@@ -775,6 +783,16 @@ def main(argv: Iterable[str] | None = None) -> int:
     a.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
     a.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
     a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    r = sub.add_parser("retention", help="remove clean, remote-contained worktrees idle for N days; dry-run unless --execute")
+    r.add_argument("--execute", action="store_true")
+    r.add_argument("--min-idle-days", type=float, default=DEFAULT_RETENTION_IDLE_DAYS)
+    r.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
+    r.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
+    r.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    h = sub.add_parser("host-cache", help="allowlisted reproducible host caches; dry-run unless --execute")
+    h.add_argument("--execute", action="store_true")
+    h.add_argument("--only", action="append", choices=[c.name for c in HOST_CACHES])
+    h.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     o = sub.add_parser("orphans", help="orphaned e2e Chrome / node --test processes; read-only unless --execute")
     o.add_argument("--execute", action="store_true")
     o.add_argument("--min-age-hours", type=float, default=DEFAULT_MIN_AGE_HOURS)
@@ -788,6 +806,21 @@ def main(argv: Iterable[str] | None = None) -> int:
                 root, execute=args.execute, min_age_hours=args.min_age_hours, grace_s=args.grace_s,
                 audit_log=Path(args.audit_log).expanduser(),
             )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "host-cache":
+            out = clean_host_caches(execute=args.execute, audit_log=Path(args.audit_log).expanduser(), only=args.only)
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "retention":
+            out = apply(
+                repo, root, execute=args.execute, target_bytes=NO_TARGET_BYTES, budget_s=args.budget_s, max_removals=args.max_removals,
+                min_idle_s=args.min_idle_days * 86400.0, audit_log=Path(args.audit_log).expanduser(),
+            )  # fmt: skip
+            out["note"] = (
+                "physical savings are usually small: worktrees share hardlinked package-store files; only freed_measured "
+                "(statvfs delta, --execute) is real, size_estimate in the audit log is logical size"
+            )
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
         if args.cmd == "apply":
