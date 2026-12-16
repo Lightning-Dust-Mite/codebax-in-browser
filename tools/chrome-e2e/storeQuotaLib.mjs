@@ -13,9 +13,11 @@ export function parseArgs(argv) {
   const out = { out: undefined };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out" && i + 1 < argv.length) out.out = argv[++i];
+    else if (argv[i] === "--arm" && i + 1 < argv.length && ARMS.includes(argv[i + 1])) out.arm = argv[++i];
     else throw new Error(`unknown or incomplete argument: ${argv[i]}`);
   }
-  if (out.out === undefined || out.out === "") throw new Error("usage: storeQuotaRun.mjs --out <results.json>");
+  if (out.out === undefined || out.out === "")
+    throw new Error("usage: storeQuotaRun.mjs --out <results.json> [--arm awaited|deferred|both]");
   return out;
 }
 
@@ -98,6 +100,36 @@ export function integrityProblems(raw) {
   for (const id of Object.keys(raw.shardCounts))
     if (!ids.has(id)) problems.push(`orphan shards without a manifest: ${id}`);
   return problems;
+}
+
+/** The A/B arms of the LRU-touch timing (`--arm`); "both" interleaves them iteration by iteration. */
+export const ARMS = ["awaited", "deferred", "both"];
+
+/**
+ * Per-arm split of `timeSplit` samples (`{arm, readMs, touchMs, totalMs}`): for each arm present, the latency of the caller-visible total,
+ * of the readonly read alone and of the touch portion alone. Same MEASURED/NOT_VERIFIED rules as `latencyReport`: data, never a verdict.
+ */
+export function splitReport(samples, goalMs = LOOKUP_GOAL_MS) {
+  const byArm = {};
+  for (const arm of ["awaited", "deferred"]) {
+    const xs = samples.filter((s) => s.arm === arm);
+    if (xs.length === 0) continue;
+    byArm[arm] = {
+      total: latencyReport(
+        xs.map((s) => s.totalMs),
+        goalMs,
+      ),
+      read: latencyReport(
+        xs.map((s) => s.readMs),
+        goalMs,
+      ),
+      touch: latencyReport(
+        xs.map((s) => s.touchMs),
+        goalMs,
+      ),
+    };
+  }
+  return byArm;
 }
 
 export const assertion = (id, pass, detail, extra = {}) => ({ id, status: pass ? "PASS" : "FAIL", detail, ...extra });
