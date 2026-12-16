@@ -741,7 +741,7 @@ def clean_host_caches(
         else:
             before = free_fn()
             try:
-                rc, _out = runner(list(check_allowed(c.argv)), c.timeout_s)
+                rc, _out = runner(list(check_allowed(c.argv)), min(c.timeout_s, budget_s - (clock() - started)))
                 rec["status"] = "ok" if rc == 0 else "failed"
                 rec["returncode"] = rc
             except subprocess.TimeoutExpired:
