@@ -376,7 +376,8 @@ def apply(
         summary["stopped"] = "lane state unreadable"
     # min_idle_s > 0 is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
     cands = sorted(
-        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)), key=lambda w: (w.mtime, w.path)
+        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)),
+        key=lambda w: (w.mtime, w.path),
     )
     summary["candidates"] = len(cands)
     busy_at, live = -1e9, set[str]()
