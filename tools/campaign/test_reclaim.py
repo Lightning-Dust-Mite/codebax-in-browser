@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import cast
 
 import reclaim
 
@@ -742,6 +743,204 @@ class DiskGateText(unittest.TestCase):
         self.assertFalse(reclaim.disk_gate_is_only_blocker(mixed))
         self.assertFalse(reclaim.disk_gate_is_only_blocker("REFUSE heavy | p   reason: memory pressure high"))
         self.assertFalse(reclaim.disk_gate_is_only_blocker("REFUSE heavy | p"))
+
+
+class HostCaches(Fixture):
+    """CIB-158: the allowlisted host-cache categories. Runner, tool lookup and free-space counter are injected; no real command runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ran: list[list[str]] = []
+        self.freed: dict[str, int] = {}
+
+    def runner(self, argv: list[str], timeout_s: float) -> tuple[int, str]:
+        self.ran.append(argv)
+        self.free += self.freed.get(argv[0] + " " + argv[1], 0)
+        return 0, ""
+
+    def run_caches(self, **kw: object) -> dict[str, object]:
+        args: dict[str, object] = {
+            "audit_log": self.audit, "runner": self.runner, "which": lambda t: f"/bin/{t}", "free": lambda: self.free, "clock": self.clock,
+        }  # fmt: skip
+        return reclaim.clean_host_caches(**{**args, **kw})  # type: ignore[arg-type]
+
+    def test_dry_run_is_the_default_and_runs_nothing(self) -> None:
+        out = self.run_caches()
+        self.assertEqual(self.ran, [])
+        self.assertFalse(out["executed"])
+        self.assertEqual({c["status"] for c in out["categories"].values()}, {"would_run"})  # type: ignore[attr-defined]
+        self.assertEqual({r["event"] for r in self.audit_records()}, {"host_cache"})
+
+    def test_the_category_list_is_exactly_the_allowlist(self) -> None:
+        cmds = {" ".join(c.argv) for c in reclaim.HOST_CACHES}
+        self.assertEqual(
+            cmds,
+            {
+                "brew cleanup", "docker image prune -f", "docker builder prune -f", "go clean -cache", "uv cache clean",
+                "pre-commit clean", "npm cache clean --force",
+            },
+        )  # fmt: skip
+        for c in reclaim.HOST_CACHES:
+            self.assertEqual(reclaim.check_allowed(c.argv), c.argv)
+            self.assertGreater(c.timeout_s, 0)
+
+    def test_forbidden_commands_are_refused_and_never_run(self) -> None:
+        for bad in (
+            ["docker", "volume", "prune", "-f"], ["docker", "system", "prune", "-a"], ["docker", "image", "prune", "-a", "-f"],
+            ["docker", "image", "prune", "-f", "-a"], ["rm", "-rf", "/tmp/x"], ["brew", "cleanup", "-s"], ["npm", "cache", "clean"],
+            [], ["docker", "builder", "prune", "--all", "-f"],
+        ):  # fmt: skip
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                reclaim.check_allowed(bad)
+        with self.assertRaises(ValueError):  # the default runner re-checks before it spawns anything
+            reclaim.run_cache_command(["docker", "volume", "prune", "-f"], 1.0)
+
+    def test_no_category_executes_rm_or_a_path(self) -> None:
+        for c in reclaim.HOST_CACHES:
+            self.assertNotIn("rm", c.argv)
+            self.assertTrue(all(not a.startswith(("/", "~")) for a in c.argv))
+
+    def test_absent_tool_is_skipped(self) -> None:
+        out = self.run_caches(execute=True, which=lambda t: None if t in ("docker", "go") else f"/bin/{t}")
+        cats = out["categories"]
+        self.assertEqual(cats["docker-dangling-images"]["status"], "skipped_tool_absent")  # type: ignore[index]
+        self.assertEqual(cats["go-build-cache"]["status"], "skipped_tool_absent")  # type: ignore[index]
+        self.assertNotIn("docker", {a[0] for a in self.ran} | {"go"} - {a[0] for a in self.ran})
+        self.assertEqual({a[0] for a in self.ran}, {"brew", "uv", "pre-commit", "npm"})
+
+    def test_measured_physical_delta_per_category_uses_the_free_space_counter(self) -> None:
+        self.free = 90 * GIB
+        self.freed = {"brew cleanup": 4 * GIB, "docker image": 3 * GIB, "docker builder": 1 * GIB}
+        out = self.run_caches(execute=True)
+        cats = out["categories"]
+        self.assertEqual(cats["homebrew"]["measured_delta"], 4 * GIB)  # type: ignore[index]
+        self.assertEqual(cats["docker-dangling-images"]["measured_delta"], 3 * GIB)  # type: ignore[index]
+        self.assertEqual(cats["go-build-cache"]["measured_delta"], 0)  # type: ignore[index]
+        self.assertEqual(out["freed_measured"], 8 * GIB)
+        logged = {r["category"]: r["measured_delta"] for r in self.audit_records()}
+        self.assertEqual(logged["homebrew"], 4 * GIB)
+
+    def test_a_timeout_or_failure_is_recorded_and_the_next_category_still_runs(self) -> None:
+        def runner(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            self.ran.append(argv)
+            if argv[0] == "brew":
+                raise subprocess.TimeoutExpired(argv, timeout_s)
+            if argv[0] == "docker":
+                return 1, "daemon not running"
+            if argv[0] == "go":
+                raise OSError("boom")
+            return 0, ""
+
+        out = self.run_caches(execute=True, runner=runner)
+        st = {k: v["status"] for k, v in out["categories"].items()}  # type: ignore[attr-defined]
+        self.assertEqual(
+            (st["homebrew"], st["docker-build-cache"], st["go-build-cache"], st["npm-cache"]), ("timeout", "failed", "error", "ok")
+        )
+        self.assertEqual(len(self.ran), 7)
+
+    def test_time_budget_skips_remaining_categories(self) -> None:
+        def runner(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            self.ran.append(argv)
+            self.t += 100.0
+            return 0, ""
+
+        out = self.run_caches(execute=True, runner=runner, budget_s=150.0)
+        self.assertEqual(len(self.ran), 2)
+        self.assertEqual(out["categories"]["npm-cache"]["status"], "skipped_budget")  # type: ignore[index]
+
+    def test_only_restricts_the_categories(self) -> None:
+        out = self.run_caches(execute=True, only=["uv-cache"])
+        self.assertEqual(list(out["categories"]), ["uv-cache"])  # type: ignore[arg-type]
+        self.assertEqual(self.ran, [["uv", "cache", "clean"]])
+
+    def test_reclaim_once_cleans_caches_only_below_target_and_never_blocks_on_failure(self) -> None:
+        p = self.wt("cbx-a")
+        self.free = 112 * GIB
+        cache_kw = {"runner": self.runner, "which": lambda t: f"/bin/{t}"}
+        kw = {"busy": lambda: set(), "free": lambda: self.free, "host_caches": True, "cache_kw": cache_kw}
+        above = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=100.0, target_bytes=110 * GIB, **kw)
+        self.assertEqual((self.ran, "host_caches" in above), ([], False))
+        self.free = 90 * GIB
+        self.freed = {"brew cleanup": 30 * GIB}
+        below = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=100.0 + 1800, target_bytes=110 * GIB, **kw)
+        self.assertEqual(below["host_caches"]["freed_measured"], 30 * GIB)
+        self.assertEqual(below["stopped"], "target already met")  # the caches alone met the target: the worktree is kept
+        self.assertTrue(p.is_dir())
+
+        def boom(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            raise RuntimeError("unexpected")
+
+        self.free = 90 * GIB
+        bad = {**kw, "cache_kw": {"runner": boom, "which": lambda t: f"/bin/{t}"}}
+        failed = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=100.0 + 3600, target_bytes=110 * GIB, **bad)
+        self.assertTrue(failed["ran"])
+        self.assertEqual(failed["removed"], 1)  # the worktree reclaim still ran
+        self.assertFalse(p.exists())
+
+    def test_reclaim_once_without_host_caches_runs_no_cache_command(self) -> None:
+        self.free = 90 * GIB
+        out = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0, busy=lambda: set(), free=lambda: self.free)
+        self.assertNotIn("host_caches", out)
+
+
+class Retention(Fixture):
+    """CIB-158: idle-based retention. Only clean, remote-contained, unprotected, idle worktrees are candidates."""
+
+    DAY = 86400.0
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.t = 1_000_000 + 30 * self.DAY
+
+    def retain(self, execute: bool = True, idle_days: float = 7.0) -> dict[str, object]:
+        return self.run_apply(execute=execute, target_bytes=reclaim.NO_TARGET_BYTES, min_idle_s=idle_days * self.DAY)
+
+    def test_only_idle_reclaimable_worktrees_are_candidates_and_a_dry_run_removes_nothing(self) -> None:
+        old = self.wt("cbx-old", age=0)
+        new = self.wt("cbx-new", age=29 * self.DAY)
+        dry = self.retain(execute=False)
+        self.assertEqual((dry["candidates"], old.is_dir(), new.is_dir()), (1, True, True))
+        done = self.retain()
+        self.assertEqual((done["removed"], old.exists(), new.is_dir()), (1, False, True))
+
+    def test_every_keep_class_survives_however_old(self) -> None:
+        dirty = self.wt("cbx-dirty")
+        (dirty / "scratch.txt").write_text("x")
+        unpushed = self.wt("cbx-unpushed")
+        self.commit_unpushed(unpushed)
+        marked = self.wt("cbx-marked")
+        (marked / ".lane-keep").write_text("")
+        product = self.wt("cbx-v2-product")
+        tick_wt = self.wt("cbx-tick")
+        active = self.wt("cbx-active")
+        self.live = {str(active)}
+        out = self.retain()
+        self.assertEqual((out["candidates"], out["removed"]), (0, 0))
+        self.assertTrue(all(p.is_dir() for p in (dirty, unpushed, marked, product, tick_wt, active)))
+
+    def test_a_worktree_of_a_not_done_lane_job_is_kept(self) -> None:
+        p = self.wt("cbx-lane")
+        self.lane_home.mkdir(parents=True)
+        (self.lane_home / "jobs.json").write_text(json.dumps({"jobs": {"j": {"cwd": str(p), "done": False}}}))
+        self.assertEqual(self.retain()["removed"], 0)
+        self.assertTrue(p.is_dir())
+
+    def test_reported_saving_is_the_measured_delta_not_the_logical_size(self) -> None:
+        p = self.wt("cbx-old", age=0)
+        (p / "big.bin").write_bytes(b"x" * 4096)
+        git(p, "add", "big.bin")
+        git(p, "commit", "-q", "-m", "big")
+        git(p, "push", "-q", "origin", "HEAD:refs/heads/big")
+        os.utime(p, (1_000_000, 1_000_000))
+        git(self.repo, "fetch", "-q", "origin")
+        self.free = 200 * GIB  # statvfs shows no change when the worktree goes (hardlinked store): the saving is 0, not the size
+        out = self.retain()
+        self.assertEqual((out["removed"], out["freed_measured"]), (1, 0))
+        rec = [r for r in self.audit_records() if r.get("event") == "removed"][0]
+        size = rec["size_estimate"]
+        self.assertIsInstance(size, int)
+        self.assertGreater(cast(int, size), 0)
+        self.assertEqual(rec["measured_delta"], 0)
 
 
 if __name__ == "__main__":

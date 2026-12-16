@@ -21,6 +21,7 @@ signals a process, never touches the running lane job. Exit codes: 0 something i
 
 import argparse
 import dataclasses
+import functools
 import json
 import os
 import re
@@ -477,4 +478,10 @@ def main(
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(admit=lane.system_admission, reclaim=reclaim_mod.reclaim_once, free_bytes=reclaim_mod.free_on_data_volume))
+    raise SystemExit(
+        main(
+            admit=lane.system_admission,
+            reclaim=functools.partial(reclaim_mod.reclaim_once, host_caches=True),
+            free_bytes=reclaim_mod.free_on_data_volume,
+        )
+    )

@@ -5,6 +5,8 @@ leaves one git worktree per ticket (each with its own, really unshared node_modu
 are pure waste. This module classifies the worktrees and removes only the provably safe ones, oldest first, inside a time budget.
 
     python3 reclaim.py classify [--json]                 read-only (the default)
+    python3 reclaim.py retention [--execute] [--min-idle-days D]     idle-based worktree retention, dry-run unless --execute
+    python3 reclaim.py host-cache [--execute] [--only NAME]          allowlisted reproducible host caches, dry-run unless --execute
     python3 reclaim.py orphans [--execute] [--min-age-hours H] [--grace-s S]   read-only unless --execute (processes, not worktrees)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
@@ -40,6 +42,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -59,6 +62,8 @@ PREVENTIVE_HEADROOM_BYTES = 15 * GIB
 PREVENTIVE_TRIGGER_BYTES = TIER_BOUNDARY_BYTES + PREVENTIVE_HEADROOM_BYTES
 DEFAULT_BUDGET_S = 300.0
 DEFAULT_MAX_REMOVALS = 400
+DEFAULT_RETENTION_IDLE_DAYS = 7.0
+NO_TARGET_BYTES = 1 << 62  # retention is by idleness, not by a free-space target
 MIN_INTERVAL_S = 30 * 60.0
 BUSY_TTL_S = 10.0
 NAME_PREFIXES = ("cbx-", "codebax-in-browser-repo-")
@@ -343,6 +348,7 @@ def apply(
     target_bytes: int = DEFAULT_TARGET_BYTES,
     budget_s: float = DEFAULT_BUDGET_S,
     max_removals: int = DEFAULT_MAX_REMOVALS,
+    min_idle_s: float = 0.0,
     audit_log: Path | None = None,
     git: Git = run_git,
     busy: Busy = busy_cwds,
@@ -368,7 +374,11 @@ def apply(
             {"ts": clock(), "event": "lane_state_unreadable", "reason": "jobs.json unreadable: every worktree kept", "executed": execute},
         )
         summary["stopped"] = "lane state unreadable"
-    cands = sorted((w for w in rep.classified if w.cls == RECLAIMABLE), key=lambda w: (w.mtime, w.path))
+    # min_idle_s > 0 is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
+    cands = sorted(
+        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)),
+        key=lambda w: (w.mtime, w.path),
+    )
     summary["candidates"] = len(cands)
     busy_at, live = -1e9, set[str]()
     for w in cands:
@@ -625,6 +635,103 @@ def orphans(
     return out
 
 
+# ---- host caches (CIB-158) ----------------------------------------------------------------------------------------------------------
+# Reproducible, regenerable package-manager and image caches. Deleting one costs only a later re-download or rebuild. The set is a closed
+# allowlist of exact argv tuples: nothing else is ever executed here, and this module never runs `rm`. Freed space is the measured
+# change of statvfs around each category (hardlinked or shared blocks make summed `du` figures meaningless).
+# Deliberately absent: `docker volume *`, `docker system prune`, `docker image prune -a`, VirtualBox, MobileSync, Downloads, anything
+# of another project (its preview artifacts, support directories), browser profiles, credentials, ports 9333/9339/9340/3333/9350.
+Runner = Callable[[list[str], float], tuple[int, str]]
+Which = Callable[[str], str | None]
+
+
+@dataclass(frozen=True)
+class HostCache:
+    name: str
+    argv: tuple[str, ...]
+    timeout_s: float
+
+    @property
+    def tool(self) -> str:
+        return self.argv[0]
+
+
+HOST_CACHES: tuple[HostCache, ...] = (
+    HostCache("homebrew", ("brew", "cleanup"), 600.0),
+    HostCache("docker-dangling-images", ("docker", "image", "prune", "-f"), 300.0),
+    HostCache("docker-build-cache", ("docker", "builder", "prune", "-f"), 300.0),
+    HostCache("go-build-cache", ("go", "clean", "-cache"), 300.0),
+    HostCache("uv-cache", ("uv", "cache", "clean"), 300.0),
+    HostCache("pre-commit-cache", ("pre-commit", "clean"), 120.0),
+    HostCache("npm-cache", ("npm", "cache", "clean", "--force"), 300.0),
+)
+ALLOWED_ARGV = frozenset(c.argv for c in HOST_CACHES)
+FORBIDDEN_TOKENS = frozenset({"volume", "system", "rm", "-a", "--all", "-af", "-fa"})
+DEFAULT_CACHE_BUDGET_S = 900.0
+
+
+def check_allowed(argv: Iterable[str]) -> tuple[str, ...]:
+    """The argv as a tuple when it is exactly an allowlisted host-cache command, else ValueError (nothing is run)."""
+    t = tuple(argv)
+    if t not in ALLOWED_ARGV or FORBIDDEN_TOKENS.intersection(t):
+        raise ValueError(f"command is not an allowlisted host-cache command: {' '.join(t)}")
+    return t
+
+
+def run_cache_command(argv: list[str], timeout_s: float) -> tuple[int, str]:
+    """Run one allowlisted command (re-checked here) with a timeout; raises subprocess.TimeoutExpired or OSError."""
+    cmd = check_allowed(argv)
+    r = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout_s, check=False)
+    return r.returncode, (r.stdout or "")[-300:]
+
+
+def clean_host_caches(
+    *,
+    execute: bool = False,
+    audit_log: Path | None = None,
+    runner: Runner = run_cache_command,
+    which: Which = shutil.which,
+    free: Free | None = None,
+    clock: Callable[[], float] = time.time,
+    budget_s: float = DEFAULT_CACHE_BUDGET_S,
+    only: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Run each allowlisted cache cleaner whose tool exists. Dry-run unless `execute`. A failure or timeout of one category is recorded
+    and never stops the next one. Returns per-category status and the MEASURED physical delta, plus their sum."""
+    free_fn: Free = free or (lambda: data_volume_free(DEFAULT_ROOT))
+    log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
+    wanted = None if only is None else set(only)
+    started = clock()
+    cats: dict[str, dict[str, Any]] = {}
+    total = 0
+    for c in HOST_CACHES:
+        if wanted is not None and c.name not in wanted:
+            continue
+        rec: dict[str, Any] = {"command": " ".join(c.argv), "status": ""}
+        if which(c.tool) is None:
+            rec["status"] = "skipped_tool_absent"
+        elif clock() - started >= budget_s:
+            rec["status"] = "skipped_budget"
+        elif not execute:
+            rec["status"] = "would_run"
+        else:
+            before = free_fn()
+            try:
+                rc, _out = runner(list(check_allowed(c.argv)), c.timeout_s)
+                rec["status"] = "ok" if rc == 0 else "failed"
+                rec["returncode"] = rc
+            except subprocess.TimeoutExpired:
+                rec["status"] = "timeout"
+            except (OSError, subprocess.SubprocessError, ValueError) as e:
+                rec["status"] = "error"
+                rec["error"] = f"{type(e).__name__}: {e}"
+            rec["measured_delta"] = free_fn() - before
+            total += rec["measured_delta"]
+        cats[c.name] = rec
+        append_audit(log, {"ts": clock(), "event": "host_cache", "category": c.name, "executed": execute, **rec})
+    return {"executed": execute, "categories": cats, "freed_measured": total}
+
+
 def due(state: Path, now: float, min_interval_s: float = MIN_INTERVAL_S) -> bool:
     try:
         last = float(json.loads(state.read_text(encoding="utf-8")).get("last_run", 0))
@@ -640,9 +747,13 @@ def reclaim_once(
     home: Path = DEFAULT_HOME,
     now: float | None = None,
     min_interval_s: float = MIN_INTERVAL_S,
+    host_caches: bool = False,
+    cache_kw: dict[str, Any] | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
-    """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts."""
+    """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts. With
+    `host_caches`, regenerable host caches are cleaned first (only while free space is under the target; a failure there is recorded and
+    never stops the worktree reclaim)."""
     t = time.time() if now is None else now
     state = home / "reclaim-state.json"
     if not due(state, t, min_interval_s):
@@ -650,10 +761,18 @@ def reclaim_once(
     home.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"last_run": t}), encoding="utf-8")
     kw.setdefault("audit_log", home / "reclaim-audit.jsonl")
+    out: dict[str, Any] = {"ran": True}
+    if host_caches:
+        ckw = {"free": kw.get("free") or (lambda: data_volume_free(root)), "audit_log": kw["audit_log"], **(cache_kw or {})}
+        try:
+            if ckw["free"]() < kw.get("target_bytes", DEFAULT_TARGET_BYTES):
+                out["host_caches"] = clean_host_caches(execute=True, **ckw)
+        except Exception as e:  # noqa: BLE001 - housekeeping must never break the tick
+            out["host_caches"] = {"error": f"{type(e).__name__}: {e}"}
     try:
-        return {"ran": True, **apply(repo, root, execute=True, **kw)}
+        return {**out, **apply(repo, root, execute=True, **kw)}
     except OSError as e:
-        return {"ran": True, "error": f"{type(e).__name__}: {e}"}
+        return {**out, "error": f"{type(e).__name__}: {e}"}
 
 
 def disk_gate_is_only_blocker(detail: str) -> bool:
@@ -677,6 +796,16 @@ def main(argv: Iterable[str] | None = None) -> int:
     a.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
     a.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
     a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    r = sub.add_parser("retention", help="remove clean, remote-contained worktrees idle for N days; dry-run unless --execute")
+    r.add_argument("--execute", action="store_true")
+    r.add_argument("--min-idle-days", type=float, default=DEFAULT_RETENTION_IDLE_DAYS)
+    r.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
+    r.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
+    r.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    h = sub.add_parser("host-cache", help="allowlisted reproducible host caches; dry-run unless --execute")
+    h.add_argument("--execute", action="store_true")
+    h.add_argument("--only", action="append", choices=[c.name for c in HOST_CACHES])
+    h.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     o = sub.add_parser("orphans", help="orphaned e2e Chrome / node --test processes; read-only unless --execute")
     o.add_argument("--execute", action="store_true")
     o.add_argument("--min-age-hours", type=float, default=DEFAULT_MIN_AGE_HOURS)
@@ -690,6 +819,21 @@ def main(argv: Iterable[str] | None = None) -> int:
                 root, execute=args.execute, min_age_hours=args.min_age_hours, grace_s=args.grace_s,
                 audit_log=Path(args.audit_log).expanduser(),
             )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "host-cache":
+            out = clean_host_caches(execute=args.execute, audit_log=Path(args.audit_log).expanduser(), only=args.only)
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "retention":
+            out = apply(
+                repo, root, execute=args.execute, target_bytes=NO_TARGET_BYTES, budget_s=args.budget_s, max_removals=args.max_removals,
+                min_idle_s=args.min_idle_days * 86400.0, audit_log=Path(args.audit_log).expanduser(),
+            )  # fmt: skip
+            out["note"] = (
+                "physical savings are usually small: worktrees share hardlinked package-store files; only freed_measured "
+                "(statvfs delta, --execute) is real, size_estimate in the audit log is logical size"
+            )
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
         if args.cmd == "apply":
