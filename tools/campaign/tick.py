@@ -21,7 +21,6 @@ signals a process, never touches the running lane job. Exit codes: 0 something i
 
 import argparse
 import dataclasses
-import functools
 import json
 import os
 import re
@@ -477,11 +476,16 @@ def main(
     return 0
 
 
+def host_cache_reclaim(**kw: Any) -> dict[str, Any]:
+    """The reclaim the real tick runs: worktree reclaim preceded by the allowlisted host caches (CIB-158)."""
+    return reclaim_mod.reclaim_once(host_caches=True, **kw)
+
+
 if __name__ == "__main__":
     raise SystemExit(
         main(
             admit=lane.system_admission,
-            reclaim=functools.partial(reclaim_mod.reclaim_once, host_caches=True),
+            reclaim=host_cache_reclaim,
             free_bytes=reclaim_mod.free_on_data_volume,
         )
     )

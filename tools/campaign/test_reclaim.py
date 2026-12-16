@@ -8,8 +8,11 @@ import subprocess
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
+from unittest import mock
 
 import reclaim
 
@@ -882,6 +885,67 @@ class HostCaches(Fixture):
         out = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0, busy=lambda: set(), free=lambda: self.free)
         self.assertNotIn("host_caches", out)
 
+    def test_a_category_timeout_never_exceeds_the_remaining_shared_budget(self) -> None:
+        seen: list[float] = []
+
+        def runner(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            seen.append(timeout_s)
+            self.t += 100.0
+            return 0, ""
+
+        self.run_caches(execute=True, runner=runner, budget_s=250.0)
+        self.assertEqual(seen, [250.0, 150.0, 50.0])  # brew would get 600 s, docker 300 s: both clamped to what is left
+
+    def test_the_default_runner_uses_a_scrubbed_env_and_an_absolute_executable(self) -> None:
+        bindir = Path(self.tmp.name).resolve() / "bin"
+        bindir.mkdir()
+        tool = bindir / "uv"
+        tool.write_text("#!/bin/sh\n")
+        tool.chmod(0o755)
+        env = {
+            "PATH": f"relbin::{bindir}", "HOME": "/h", "TMPDIR": "/t", "LANG": "C", "DOCKER_HOST": "tcp://x", "DOCKER_CONTEXT": "c",
+            "DOCKER_CONFIG": "/d", "GOCACHE": "/g", "UV_CACHE_DIR": "/u", "HTTPS_PROXY": "http://p", "http_proxy": "http://p",
+        }  # fmt: skip
+        calls: list[tuple[list[str], dict[str, str]]] = []
+
+        def fake_run(cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+            calls.append((cmd, kw["env"]))
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(reclaim.subprocess, "run", fake_run):
+            self.assertEqual(reclaim.run_cache_command(["uv", "cache", "clean"], 5.0), (0, ""))
+        self.assertEqual(calls[0][0], [str(tool), "cache", "clean"])
+        self.assertEqual(calls[0][1], {"PATH": str(bindir), "HOME": "/h", "TMPDIR": "/t", "LANG": "C"})
+
+    def test_a_tool_found_only_through_a_relative_or_empty_path_entry_is_absent(self) -> None:
+        d = Path(self.tmp.name).resolve() / "cwd"
+        d.mkdir()
+        tool = d / "uv"
+        tool.write_text("#!/bin/sh\n")
+        tool.chmod(0o755)
+        old = os.getcwd()
+        os.chdir(d)
+        try:
+            for path in (".", "", ":", f":{d.parent}"):
+                with self.subTest(path=path), mock.patch.dict(os.environ, {"PATH": path}, clear=True):
+                    self.assertIsNone(reclaim.safe_which("uv"))
+                    with self.assertRaises(FileNotFoundError):
+                        reclaim.run_cache_command(["uv", "cache", "clean"], 1.0)
+                    out = reclaim.clean_host_caches(
+                        execute=True, audit_log=self.audit, runner=self.runner, free=lambda: 0, only=["uv-cache"]
+                    )
+                    self.assertEqual(out["categories"]["uv-cache"]["status"], "skipped_tool_absent")
+        finally:
+            os.chdir(old)
+        self.assertEqual(self.ran, [])
+
+    def test_main_host_cache_is_a_dry_run_by_default(self) -> None:
+        with mock.patch.object(reclaim, "clean_host_caches", return_value={}) as spy, redirect_stdout(StringIO()):
+            self.assertEqual(reclaim.main(["host-cache", "--audit-log", str(self.audit)]), 0)
+            self.assertIs(spy.call_args.kwargs["execute"], False)
+            reclaim.main(["host-cache", "--execute", "--audit-log", str(self.audit)])
+            self.assertIs(spy.call_args.kwargs["execute"], True)
+
 
 class Retention(Fixture):
     """CIB-158: idle-based retention. Only clean, remote-contained, unprotected, idle worktrees are candidates."""
@@ -941,6 +1005,30 @@ class Retention(Fixture):
         self.assertIsInstance(size, int)
         self.assertGreater(cast(int, size), 0)
         self.assertEqual(rec["measured_delta"], 0)
+
+    def test_main_retention_is_a_dry_run_by_default_with_a_seven_day_idle_filter(self) -> None:
+        with mock.patch.object(reclaim, "apply", return_value={}) as spy, redirect_stdout(StringIO()):
+            self.assertEqual(reclaim.main(["retention", "--audit-log", str(self.audit)]), 0)
+            self.assertIs(spy.call_args.kwargs["execute"], False)
+            self.assertEqual(spy.call_args.kwargs["min_idle_s"], 7 * self.DAY)
+            reclaim.main(["retention", "--execute", "--audit-log", str(self.audit)])
+            self.assertIs(spy.call_args.kwargs["execute"], True)
+
+    def test_a_non_positive_or_non_finite_idle_time_is_rejected_by_the_cli_and_by_apply(self) -> None:
+        old = self.wt("cbx-old", age=0)
+        for bad in ("0", "-1", "nan", "inf", "x"):
+            with self.subTest(bad=bad), mock.patch.object(reclaim, "apply") as spy:
+                with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as cm:
+                    reclaim.main(["retention", "--min-idle-days", bad])
+                self.assertEqual(cm.exception.code, 2)
+                spy.assert_not_called()
+        for bad_s in (0.0, -5.0, float("nan")):
+            with self.subTest(bad_s=bad_s), self.assertRaises(ValueError):
+                self.retain_s(bad_s)
+        self.assertTrue(old.is_dir())
+
+    def retain_s(self, idle_s: float) -> dict[str, object]:
+        return self.run_apply(execute=True, target_bytes=reclaim.NO_TARGET_BYTES, min_idle_s=idle_s)
 
 
 if __name__ == "__main__":

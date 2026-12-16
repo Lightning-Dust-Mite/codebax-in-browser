@@ -2,8 +2,10 @@
 Nothing here reaches the network, starts a process or touches ~/.cache or ~/lightning-dust-mite."""
 
 import json
+import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import lane
 import reclaim as reclaim_mod
@@ -229,6 +231,15 @@ class PreventiveReclaim(TickBase):
         res = tick.tick(paths, self.env, NOW, reclaim=rec, free_bytes=broken, **common)
         self.assertEqual((calls, res.reclaim), ([], {}))
         self.assertTrue(any("free space unreadable" in w for w in res.warnings))
+
+
+class HostCacheWiring(unittest.TestCase):
+    """CIB-158: the reclaim the real tick passes to main() cleans host caches; reclaim_once is spied, nothing runs."""
+
+    def test_the_production_reclaim_turns_host_caches_on_and_forwards_the_rest(self) -> None:
+        with mock.patch.object(reclaim_mod, "reclaim_once", return_value={"ran": False}) as spy:
+            self.assertEqual(tick.host_cache_reclaim(target_bytes=5), {"ran": False})
+        spy.assert_called_once_with(host_caches=True, target_bytes=5)
 
 
 class RegistrationAndRunner(TickBase):

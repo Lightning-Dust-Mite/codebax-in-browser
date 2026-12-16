@@ -47,7 +47,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -348,7 +348,7 @@ def apply(
     target_bytes: int = DEFAULT_TARGET_BYTES,
     budget_s: float = DEFAULT_BUDGET_S,
     max_removals: int = DEFAULT_MAX_REMOVALS,
-    min_idle_s: float = 0.0,
+    min_idle_s: float | None = None,
     audit_log: Path | None = None,
     git: Git = run_git,
     busy: Busy = busy_cwds,
@@ -356,6 +356,8 @@ def apply(
     clock: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
     """Remove reclaimable worktrees oldest first. Dry-run unless `execute`. Returns a summary with the measured freed bytes."""
+    if min_idle_s is not None and not min_idle_s > 0:  # also rejects NaN: the retention idle filter is never disabled by accident
+        raise ValueError(f"min_idle_s must be > 0 (got {min_idle_s})")
     free_fn: Free = free or (lambda: data_volume_free(root))
     log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
     started = clock()
@@ -374,9 +376,9 @@ def apply(
             {"ts": clock(), "event": "lane_state_unreadable", "reason": "jobs.json unreadable: every worktree kept", "executed": execute},
         )
         summary["stopped"] = "lane state unreadable"
-    # min_idle_s > 0 is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
+    # min_idle_s set is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
     cands = sorted(
-        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)),
+        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s is None or clock() - w.mtime >= min_idle_s)),
         key=lambda w: (w.mtime, w.path),
     )
     summary["candidates"] = len(cands)
@@ -678,10 +680,34 @@ def check_allowed(argv: Iterable[str]) -> tuple[str, ...]:
     return t
 
 
+CACHE_ENV_KEEP = ("PATH", "HOME", "TMPDIR", "LANG")
+
+
+def scrubbed_cache_env(env: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Only PATH, HOME, TMPDIR and LANG survive: DOCKER_HOST/CONTEXT/CONFIG, GOCACHE, UV_CACHE_DIR, *_PROXY and the rest are dropped.
+    PATH keeps only absolute entries (no empty or relative one, which would resolve a tool from the current directory)."""
+    src = os.environ if env is None else env
+    out = {k: src[k] for k in CACHE_ENV_KEEP if k in src}
+    if "PATH" in out:
+        out["PATH"] = os.pathsep.join(p for p in out["PATH"].split(os.pathsep) if p and os.path.isabs(p))
+    return out
+
+
+def safe_which(tool: str, env: Mapping[str, str] | None = None) -> str | None:
+    """Absolute path of `tool` found only on the absolute entries of PATH, else None."""
+    path = scrubbed_cache_env(env).get("PATH", "")
+    found = shutil.which(tool, path=path) if path else None
+    return found if found and os.path.isabs(found) else None
+
+
 def run_cache_command(argv: list[str], timeout_s: float) -> tuple[int, str]:
-    """Run one allowlisted command (re-checked here) with a timeout; raises subprocess.TimeoutExpired or OSError."""
+    """Run one allowlisted command (re-checked here) by absolute path with a scrubbed environment and a timeout; raises
+    subprocess.TimeoutExpired or OSError (FileNotFoundError when the tool is not on the safe PATH)."""
     cmd = check_allowed(argv)
-    r = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout_s, check=False)
+    exe = safe_which(cmd[0])
+    if exe is None:
+        raise FileNotFoundError(f"{cmd[0]} not found on an absolute PATH entry")
+    r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout_s, check=False, env=scrubbed_cache_env())
     return r.returncode, (r.stdout or "")[-300:]
 
 
@@ -690,7 +716,7 @@ def clean_host_caches(
     execute: bool = False,
     audit_log: Path | None = None,
     runner: Runner = run_cache_command,
-    which: Which = shutil.which,
+    which: Which = safe_which,
     free: Free | None = None,
     clock: Callable[[], float] = time.time,
     budget_s: float = DEFAULT_CACHE_BUDGET_S,
@@ -717,7 +743,7 @@ def clean_host_caches(
         else:
             before = free_fn()
             try:
-                rc, _out = runner(list(check_allowed(c.argv)), c.timeout_s)
+                rc, _out = runner(list(check_allowed(c.argv)), min(c.timeout_s, budget_s - (clock() - started)))
                 rec["status"] = "ok" if rc == 0 else "failed"
                 rec["returncode"] = rc
             except subprocess.TimeoutExpired:
@@ -783,6 +809,16 @@ def disk_gate_is_only_blocker(detail: str) -> bool:
     return bool(reasons) and all("disk gate" in r for r in reasons)
 
 
+def _positive_days(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not v > 0 or v == float("inf"):
+        raise argparse.ArgumentTypeError(f"must be a finite number > 0 (got {text})")
+    return v
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     p.add_argument("--repo", default=str(DEFAULT_REPO))
@@ -798,7 +834,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     r = sub.add_parser("retention", help="remove clean, remote-contained worktrees idle for N days; dry-run unless --execute")
     r.add_argument("--execute", action="store_true")
-    r.add_argument("--min-idle-days", type=float, default=DEFAULT_RETENTION_IDLE_DAYS)
+    r.add_argument("--min-idle-days", type=_positive_days, default=DEFAULT_RETENTION_IDLE_DAYS)
     r.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
     r.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
     r.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
