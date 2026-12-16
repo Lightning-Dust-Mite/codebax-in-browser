@@ -348,7 +348,7 @@ def apply(
     target_bytes: int = DEFAULT_TARGET_BYTES,
     budget_s: float = DEFAULT_BUDGET_S,
     max_removals: int = DEFAULT_MAX_REMOVALS,
-    min_idle_s: float = 0.0,
+    min_idle_s: float | None = None,
     audit_log: Path | None = None,
     git: Git = run_git,
     busy: Busy = busy_cwds,
@@ -356,6 +356,8 @@ def apply(
     clock: Callable[[], float] = time.time,
 ) -> dict[str, Any]:
     """Remove reclaimable worktrees oldest first. Dry-run unless `execute`. Returns a summary with the measured freed bytes."""
+    if min_idle_s is not None and not min_idle_s > 0:  # also rejects NaN: the retention idle filter is never disabled by accident
+        raise ValueError(f"min_idle_s must be > 0 (got {min_idle_s})")
     free_fn: Free = free or (lambda: data_volume_free(root))
     log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
     started = clock()
@@ -374,9 +376,9 @@ def apply(
             {"ts": clock(), "event": "lane_state_unreadable", "reason": "jobs.json unreadable: every worktree kept", "executed": execute},
         )
         summary["stopped"] = "lane state unreadable"
-    # min_idle_s > 0 is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
+    # min_idle_s set is the retention policy: only worktrees untouched for that long (directory mtime) are candidates.
     cands = sorted(
-        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s <= 0 or clock() - w.mtime >= min_idle_s)),
+        (w for w in rep.classified if w.cls == RECLAIMABLE and (min_idle_s is None or clock() - w.mtime >= min_idle_s)),
         key=lambda w: (w.mtime, w.path),
     )
     summary["candidates"] = len(cands)
@@ -807,6 +809,16 @@ def disk_gate_is_only_blocker(detail: str) -> bool:
     return bool(reasons) and all("disk gate" in r for r in reasons)
 
 
+def _positive_days(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {text!r}") from None
+    if not v > 0 or v == float("inf"):
+        raise argparse.ArgumentTypeError(f"must be a finite number > 0 (got {text})")
+    return v
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     p.add_argument("--repo", default=str(DEFAULT_REPO))
@@ -822,7 +834,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     a.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     r = sub.add_parser("retention", help="remove clean, remote-contained worktrees idle for N days; dry-run unless --execute")
     r.add_argument("--execute", action="store_true")
-    r.add_argument("--min-idle-days", type=float, default=DEFAULT_RETENTION_IDLE_DAYS)
+    r.add_argument("--min-idle-days", type=_positive_days, default=DEFAULT_RETENTION_IDLE_DAYS)
     r.add_argument("--budget-s", type=float, default=DEFAULT_BUDGET_S)
     r.add_argument("--max-removals", type=int, default=DEFAULT_MAX_REMOVALS)
     r.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
