@@ -40,6 +40,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -623,6 +624,103 @@ def orphans(
             if audit_log is not None:
                 append_audit(audit_log, {"event": "orphan_" + res, "pid": o.pid, "kind": o.kind, "started": o.started, "ts": t})
     return out
+
+
+# ---- host caches (CIB-158) ----------------------------------------------------------------------------------------------------------
+# Reproducible, regenerable package-manager and image caches. Deleting one costs only a later re-download or rebuild. The set is a closed
+# allowlist of exact argv tuples: nothing else is ever executed here, and this module never runs `rm`. Freed space is the measured
+# change of statvfs around each category (hardlinked or shared blocks make summed `du` figures meaningless).
+# Deliberately absent: `docker volume *`, `docker system prune`, `docker image prune -a`, VirtualBox, MobileSync, Downloads, anything
+# of another project (its preview artifacts, support directories), browser profiles, credentials, ports 9333/9339/9340/3333/9350.
+Runner = Callable[[list[str], float], tuple[int, str]]
+Which = Callable[[str], str | None]
+
+
+@dataclass(frozen=True)
+class HostCache:
+    name: str
+    argv: tuple[str, ...]
+    timeout_s: float
+
+    @property
+    def tool(self) -> str:
+        return self.argv[0]
+
+
+HOST_CACHES: tuple[HostCache, ...] = (
+    HostCache("homebrew", ("brew", "cleanup"), 600.0),
+    HostCache("docker-dangling-images", ("docker", "image", "prune", "-f"), 300.0),
+    HostCache("docker-build-cache", ("docker", "builder", "prune", "-f"), 300.0),
+    HostCache("go-build-cache", ("go", "clean", "-cache"), 300.0),
+    HostCache("uv-cache", ("uv", "cache", "clean"), 300.0),
+    HostCache("pre-commit-cache", ("pre-commit", "clean"), 120.0),
+    HostCache("npm-cache", ("npm", "cache", "clean", "--force"), 300.0),
+)
+ALLOWED_ARGV = frozenset(c.argv for c in HOST_CACHES)
+FORBIDDEN_TOKENS = frozenset({"volume", "system", "rm", "-a", "--all", "-af", "-fa"})
+DEFAULT_CACHE_BUDGET_S = 900.0
+
+
+def check_allowed(argv: Iterable[str]) -> tuple[str, ...]:
+    """The argv as a tuple when it is exactly an allowlisted host-cache command, else ValueError (nothing is run)."""
+    t = tuple(argv)
+    if t not in ALLOWED_ARGV or FORBIDDEN_TOKENS.intersection(t):
+        raise ValueError(f"command is not an allowlisted host-cache command: {' '.join(t)}")
+    return t
+
+
+def run_cache_command(argv: list[str], timeout_s: float) -> tuple[int, str]:
+    """Run one allowlisted command (re-checked here) with a timeout; raises subprocess.TimeoutExpired or OSError."""
+    cmd = check_allowed(argv)
+    r = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout_s, check=False)
+    return r.returncode, (r.stdout or "")[-300:]
+
+
+def clean_host_caches(
+    *,
+    execute: bool = False,
+    audit_log: Path | None = None,
+    runner: Runner = run_cache_command,
+    which: Which = shutil.which,
+    free: Free | None = None,
+    clock: Callable[[], float] = time.time,
+    budget_s: float = DEFAULT_CACHE_BUDGET_S,
+    only: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Run each allowlisted cache cleaner whose tool exists. Dry-run unless `execute`. A failure or timeout of one category is recorded
+    and never stops the next one. Returns per-category status and the MEASURED physical delta, plus their sum."""
+    free_fn: Free = free or (lambda: data_volume_free(DEFAULT_ROOT))
+    log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
+    wanted = None if only is None else set(only)
+    started = clock()
+    cats: dict[str, dict[str, Any]] = {}
+    total = 0
+    for c in HOST_CACHES:
+        if wanted is not None and c.name not in wanted:
+            continue
+        rec: dict[str, Any] = {"command": " ".join(c.argv), "status": ""}
+        if which(c.tool) is None:
+            rec["status"] = "skipped_tool_absent"
+        elif clock() - started >= budget_s:
+            rec["status"] = "skipped_budget"
+        elif not execute:
+            rec["status"] = "would_run"
+        else:
+            before = free_fn()
+            try:
+                rc, _out = runner(list(check_allowed(c.argv)), c.timeout_s)
+                rec["status"] = "ok" if rc == 0 else "failed"
+                rec["returncode"] = rc
+            except subprocess.TimeoutExpired:
+                rec["status"] = "timeout"
+            except (OSError, subprocess.SubprocessError, ValueError) as e:
+                rec["status"] = "error"
+                rec["error"] = f"{type(e).__name__}: {e}"
+            rec["measured_delta"] = free_fn() - before
+            total += rec["measured_delta"]
+        cats[c.name] = rec
+        append_audit(log, {"ts": clock(), "event": "host_cache", "category": c.name, "executed": execute, **rec})
+    return {"executed": execute, "categories": cats, "freed_measured": total}
 
 
 def due(state: Path, now: float, min_interval_s: float = MIN_INTERVAL_S) -> bool:
