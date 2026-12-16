@@ -240,8 +240,12 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
   };
   const inUse = new Map<string, number>();
   let queue: Promise<unknown> = Promise.resolve();
-  /** LRU refreshes started by getShard and not yet settled, one per snapshot id. `again`: a read arrived while it was in flight. */
-  const pendingTouches = new Map<string, { done: Promise<void>; again: boolean }>();
+  /**
+   * LRU refreshes started by getShard and not yet settled, one per snapshot id. `run`: the touch transaction currently in flight.
+   * `again`: a read arrived while it was in flight, so one more run starts when it settles.
+   */
+  type PendingTouch = { run: Promise<void>; again: boolean };
+  const pendingTouches = new Map<string, PendingTouch>();
 
   /** Serialise mutations (put, evict, delete) so concurrent callers cannot double-evict or race the accounting. */
   function exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -437,13 +441,27 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     });
   }
 
+  /**
+   * Wait until every read that already returned has its recency stored. Bounded: per snapshot it waits for the run in flight plus at most
+   * one re-run, and only if a read was already marked `again` when flush was called (that single re-run reads the clock when it starts, so
+   * it covers every read made before the flush). Reads arriving later keep scheduling touches normally but cannot extend this wait, so a
+   * hot read stream cannot starve `exclusive`, `list` or `totalBytes`.
+   */
   async function flushTouches(): Promise<void> {
-    while (pendingTouches.size > 0) await Promise.all([...pendingTouches.values()].map((t) => t.done));
+    await Promise.all(
+      [...pendingTouches.values()].map(async (t) => {
+        const rerun = t.again;
+        await t.run;
+        if (rerun) await t.run; // `run` now holds the re-run started when the first settled
+      }),
+    );
   }
 
   /**
    * Start the LRU refresh of `id`. Reads of one id coalesce: while a refresh is in flight a later read only marks it `again`, and one more
    * refresh runs after it, so the stored recency always ends at or after the latest read (the clock is read when the refresh runs).
+   * Best effort: close() does not wait, a pending re-run is dropped when the database closes (its transaction fails and is swallowed), and
+   * another handle on the same database may then see a slightly stale `lastUsed`.
    */
   function touchLater(id: string): void {
     const inFlight = pendingTouches.get(id);
@@ -451,14 +469,18 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       inFlight.again = true;
       return;
     }
-    const entry = { done: Promise.resolve(), again: false };
-    entry.done = (async () => {
-      do {
-        entry.again = false;
-        await touch(id).catch(() => undefined); // best effort: a failed touch (for example under quota pressure) must not fail anything
-      } while (entry.again);
-      pendingTouches.delete(id);
-    })();
+    const entry: PendingTouch = { run: Promise.resolve(), again: false };
+    const start = (): void => {
+      entry.run = touch(id)
+        .catch(() => undefined) // best effort: a failed touch (for example under quota pressure) must not fail anything
+        .then(() => {
+          if (entry.again) {
+            entry.again = false;
+            start();
+          } else pendingTouches.delete(id);
+        });
+    };
+    start();
     pendingTouches.set(id, entry);
   }
 
@@ -547,7 +569,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       });
     },
     close() {
-      db.close(); // IndexedDB lets an already started touch transaction finish; a later one fails and is swallowed
+      db.close(); // IndexedDB lets an already started touch transaction finish; a later one (a pending re-run) fails and is swallowed
     },
   };
 }

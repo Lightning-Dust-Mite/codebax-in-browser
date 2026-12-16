@@ -33,7 +33,7 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
-const { out, arm: armArg = "both" } = parseArgs(process.argv.slice(2));
+const { out, arm: armArg = "all" } = parseArgs(process.argv.slice(2));
 const chromeBin = process.env.CHROME_BIN;
 if (!chromeBin) throw new Error("set CHROME_BIN to a Chrome for Testing binary");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -478,7 +478,7 @@ try {
       const samples = await page.call("timeGets", db, { ...target, iterations: ITER });
       classes[label] = latencyReport(samples, LOOKUP_GOAL_MS);
       // Additive (CIB-30 touch A/B): read-only vs awaited-touch portions per arm. Not part of the 26 assertions.
-      await page.call("timeSplit", db, { ...target, iterations: 50, arm: "both" }); // warm-up, discarded
+      await page.call("timeSplit", db, { ...target, iterations: 50, arm: "all" }); // warm-up, discarded
       const split = await page.call("timeSplit", db, { ...target, iterations: ITER, arm: armArg });
       classes[label] = { ...classes[label], split: splitReport(split, LOOKUP_GOAL_MS) };
     }
