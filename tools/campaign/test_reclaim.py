@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import cast
 
 import reclaim
 
@@ -936,7 +937,9 @@ class Retention(Fixture):
         out = self.retain()
         self.assertEqual((out["removed"], out["freed_measured"]), (1, 0))
         rec = [r for r in self.audit_records() if r.get("event") == "removed"][0]
-        self.assertGreater(rec["size_estimate"], 0)
+        size = rec["size_estimate"]
+        self.assertIsInstance(size, int)
+        self.assertGreater(cast(int, size), 0)
         self.assertEqual(rec["measured_delta"], 0)
 
 
