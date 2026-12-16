@@ -34,7 +34,7 @@ Only worktrees that `tools/campaign/reclaim.py` proves safe (verified merged to 
 | pre-commit-cache | `pre-commit clean` |
 | npm-cache | `npm cache clean --force` |
 
-Anything not on that list is refused before it is spawned. The module never runs `rm`. The tick runs these first (a cache is cheaper to regenerate than a worktree) and only while free space is below the run's target, in the same preventive/reactive run, under the same 30 minute rate limit. A failure or timeout of one category is recorded and never stops the next category, the worktree reclaim or the tick. The floor is never lowered or bypassed.
+Anything not on that list is refused before it is spawned. The module never runs `rm`. The tick runs these first (a cache is cheaper to regenerate than a worktree) and only while free space is below the run's target, in the same preventive/reactive run, under the same 30 minute rate limit. A failure or timeout of one category is recorded and never stops the next category, the worktree reclaim or the tick. Each command runs by absolute path with a scrubbed environment (only PATH without relative or empty entries, HOME, TMPDIR and LANG) and each timeout is clamped to what is left of the shared 900 second budget. Cache cleanups (`pre-commit clean`, `brew cleanup`, `docker image prune -f`) can transiently fail another concurrent session mid-run: that is a failure, not data loss. The floor is never lowered or bypassed.
 
 Run by hand (dry-run is the default; `--execute` is what acts, as for `apply`):
 
@@ -48,7 +48,7 @@ Freed space is always the measured change of `statvfs` on the data volume, taken
 
 ## Worktree retention
 
-`retention` removes campaign worktrees that have been idle (directory modification time) for at least `--min-idle-days` (default 7), regardless of the free-space target. A candidate must pass every existing check: clean (no tracked change, no unexpected untracked file, no stash, no ignored secret-like file), HEAD contained in a remote ref, no process cwd inside, not used by a not-done lane job, no `.lane-keep` marker, and not `cbx-v2-product`, `cbx-tick` or another protected name. Expect small physical savings; the command prints the measured figure only after `--execute`, and the `size_estimate` in the audit log is logical size, not space freed.
+`retention` removes campaign worktrees that have been idle (directory modification time) for at least `--min-idle-days` (default 7; must be greater than 0), regardless of the free-space target. A candidate must pass every existing check: clean (no tracked change, no unexpected untracked file, no stash, no ignored secret-like file), HEAD contained in a remote ref, no process cwd inside, not used by a not-done lane job, no `.lane-keep` marker, and not `cbx-v2-product`, `cbx-tick` or another protected name. Idleness is the worktree directory's own mtime, which is coarse: editing a file deeper in the tree does not necessarily update it. Expect small physical savings; the command prints the measured figure only after `--execute`, and the `size_estimate` in the audit log is logical size, not space freed.
 
 ## Deliberately not touched
 
@@ -58,4 +58,4 @@ Freed space is always the measured change of `statvfs` on the data volume, taken
 
 ## Evidence: the 2026-12-13 and 2026-12-14 incident
 
-Free space on the data volume fell from 107 GiB to 76 GiB over a few hours. About 30 GiB of the loss was not campaign data. A stale, gitignored Rust build target directory of 37.3 GiB in another checkout was removed, and free space returned to 116 GiB. Nothing reclaimed campaign worktrees proactively and repair began only after a heavy job was blocked, which is the gap the preventive trigger closes for campaign-owned data. It does not cover the non-campaign cause, which is why the operator-maintained caches above are named here.
+Free space on the data volume fell from 107 GiB to 76 GiB over a few hours. About 30 GiB of the loss was not campaign data. A stale, gitignored Rust build target directory of 37.3 GiB in another checkout was removed, and free space returned to 116 GiB. Nothing reclaimed campaign worktrees proactively and repair began only after a heavy job was blocked, which is the gap the preventive trigger closes for campaign-owned data. It does not cover the non-campaign cause: a build target directory in another project's checkout is outside this campaign's ownership and is reported, not deleted.
