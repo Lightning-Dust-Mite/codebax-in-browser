@@ -14,15 +14,47 @@ The campaign host is a single machine whose data volume is shared by the campaig
 
 Only worktrees that `tools/campaign/reclaim.py` proves safe (verified merged to a remote): campaign-owned `cbx-*` or `codebax-in-browser-repo-*` worktrees that are clean (no changes, no stash, no ignored secret-like file), unlocked, have a HEAD already contained in a remote ref (proven with `git merge-base --is-ancestor`), are not the cwd of any live process, carry no `.lane-keep` marker, and are not used by a not-done lane job. Removal is a plain `git worktree remove`, never forced. The KEEP classes in `reclaim.py` are the full list of what is kept and why.
 
-## What is not reclaimed
+## What is not reclaimed (worktrees)
 
 * Other projects' data and anything outside the campaign root.
 * Evidence, drafts, browser profiles and anything with ignored or sensitive files.
 * Dirty, unpushed, locked or active worktrees.
 
-## Operator-maintained caches
+## Host caches (CIB-158)
 
-Host-wide disposable data is outside the dispatcher's authority and is maintained by the operator session on the host: package-manager and browser caches, and stale generated build output of other checkouts. Review it by size when free space trends down and the campaign worktrees are not the cause.
+`tools/campaign/reclaim.py` also cleans a closed list of reproducible caches (`HOST_CACHES`). Each entry is one exact command, skipped when its tool is absent, run with its own timeout and a shared 900 second budget:
+
+| Category | Command |
+|---|---|
+| homebrew | `brew cleanup` |
+| docker-dangling-images | `docker image prune -f` (dangling images only) |
+| docker-build-cache | `docker builder prune -f` |
+| go-build-cache | `go clean -cache` |
+| uv-cache | `uv cache clean` |
+| pre-commit-cache | `pre-commit clean` |
+| npm-cache | `npm cache clean --force` |
+
+Anything not on that list is refused before it is spawned. The module never runs `rm`. The tick runs these first (a cache is cheaper to regenerate than a worktree) and only while free space is below the run's target, in the same preventive/reactive run, under the same 30 minute rate limit. A failure or timeout of one category is recorded and never stops the next category, the worktree reclaim or the tick. The floor is never lowered or bypassed.
+
+Run by hand (dry-run is the default; `--execute` is what acts, as for `apply`):
+
+    python3 tools/campaign/reclaim.py host-cache                     # list what would run
+    python3 tools/campaign/reclaim.py host-cache --execute [--only uv-cache]
+    python3 tools/campaign/reclaim.py retention [--min-idle-days 7]  # dry-run; add --execute to remove
+
+## Physical versus logical space
+
+Freed space is always the measured change of `statvfs` on the data volume, taken around each category and each removal, and it is logged per category in the audit log (`host_cache` events). Summed `du` is never used. Measured on 2026-12-16: removing 21 clean worktrees freed only about 1.2 GiB physical, because pnpm hardlinks its store (about 0.5 GiB logical each is not reclaimable), while the reproducible caches freed real space (Homebrew 4.1 GiB, Docker dangling images and build cache 7.2 GiB, go/uv/pre-commit/npm about 4.5 GiB).
+
+## Worktree retention
+
+`retention` removes campaign worktrees that have been idle (directory modification time) for at least `--min-idle-days` (default 7), regardless of the free-space target. A candidate must pass every existing check: clean (no tracked change, no unexpected untracked file, no stash, no ignored secret-like file), HEAD contained in a remote ref, no process cwd inside, not used by a not-done lane job, no `.lane-keep` marker, and not `cbx-v2-product`, `cbx-tick` or another protected name. Expect small physical savings; the command prints the measured figure only after `--execute`, and the `size_estimate` in the audit log is logical size, not space freed.
+
+## Deliberately not touched
+
+* Docker volumes, `docker system prune`, `docker image prune -a`, VirtualBox, MobileSync, Downloads, personal files and credentials.
+* Browser profiles, including the founder-test profile, and ports 9333, 9339, 9340, 3333 and 9350.
+* Other projects' artifacts and support directories (for example another project's preview-execution output and its application-support directory). They can dominate growth, but they are outside this campaign's ownership: other projects' artifacts are out of scope and are reported, not deleted.
 
 ## Evidence: the 2026-12-13 and 2026-12-14 incident
 
