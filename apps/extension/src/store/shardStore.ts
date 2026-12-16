@@ -119,8 +119,14 @@ export type ShardStore = {
     shards: ReadonlyMap<string, Uint8Array>,
     options?: { completeness?: Completeness; serving?: Serving },
   ): Promise<PutResult>;
-  /** Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. A partial entry is `missing` unless `acceptPartial`. */
+  /**
+   * Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. The refresh is a separate best-effort transaction
+   * that is NOT awaited: the read resolves as soon as the bytes are read. Every mutation, `list` and `totalBytes` settle pending refreshes
+   * first, so recency they observe is unchanged. A partial entry is `missing` unless `acceptPartial`.
+   */
   getShard(key: SnapshotKey, name: string, options?: { acceptPartial?: boolean }): Promise<GetResult>;
+  /** Resolves once every LRU refresh started by an earlier `getShard` has settled (never rejects). */
+  flushTouches(): Promise<void>;
   /** Complete snapshots, plus partial ones when `includePartial`; most recently used first. */
   list(options?: { includePartial?: boolean }): Promise<StoreEntry[]>;
   /** Bytes of every published snapshot, partial ones included: they share the one budget (A4). */
@@ -234,10 +240,16 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
   };
   const inUse = new Map<string, number>();
   let queue: Promise<unknown> = Promise.resolve();
+  /** LRU refreshes started by getShard and not yet settled, one per snapshot id. `again`: a read arrived while it was in flight. */
+  const pendingTouches = new Map<string, { done: Promise<void>; again: boolean }>();
 
   /** Serialise mutations (put, evict, delete) so concurrent callers cannot double-evict or race the accounting. */
   function exclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const run = queue.then(fn, fn);
+    const start = async (): Promise<T> => {
+      await flushTouches(); // recency decisions below must see every read that already returned
+      return fn();
+    };
+    const run = queue.then(start, start);
     queue = run.catch(() => undefined);
     return run;
   }
@@ -425,6 +437,31 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     });
   }
 
+  async function flushTouches(): Promise<void> {
+    while (pendingTouches.size > 0) await Promise.all([...pendingTouches.values()].map((t) => t.done));
+  }
+
+  /**
+   * Start the LRU refresh of `id`. Reads of one id coalesce: while a refresh is in flight a later read only marks it `again`, and one more
+   * refresh runs after it, so the stored recency always ends at or after the latest read (the clock is read when the refresh runs).
+   */
+  function touchLater(id: string): void {
+    const inFlight = pendingTouches.get(id);
+    if (inFlight !== undefined) {
+      inFlight.again = true;
+      return;
+    }
+    const entry = { done: Promise.resolve(), again: false };
+    entry.done = (async () => {
+      do {
+        entry.again = false;
+        await touch(id).catch(() => undefined); // best effort: a failed touch (for example under quota pressure) must not fail anything
+      } while (entry.again);
+      pendingTouches.delete(id);
+    })();
+    pendingTouches.set(id, entry);
+  }
+
   async function getShard(
     key: SnapshotKey,
     name: string,
@@ -449,21 +486,24 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       if (m.state !== "partial") return { ok: true, bytes };
       return { ok: true, bytes, partial: true, ...(m.serving === SERVING_TAG ? { serving: SERVING_TAG } : {}) };
     });
-    // LRU touch in its own transaction, best effort: a failed touch (for example under quota pressure) must not fail the read.
-    if (result.ok) await touch(id).catch(() => undefined);
+    // LRU touch in its own transaction, off the critical path (see flushTouches).
+    if (result.ok) touchLater(id);
     return result;
   }
 
   return {
     putSnapshot,
     getShard,
+    flushTouches,
     async list(options = {}) {
+      await flushTouches();
       return (await publishedEntries())
         .filter((m) => m.state === "complete" || options.includePartial === true)
         .map(toEntry)
         .sort((a, b) => b.lastUsed - a.lastUsed || (a.id < b.id ? -1 : 1));
     },
     async totalBytes() {
+      await flushTouches();
       return totalBytes(policyEntries(await publishedEntries()));
     },
     evictTo(budgetBytes = budget) {
@@ -507,7 +547,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       });
     },
     close() {
-      db.close();
+      db.close(); // IndexedDB lets an already started touch transaction finish; a later one fails and is swallowed
     },
   };
 }
