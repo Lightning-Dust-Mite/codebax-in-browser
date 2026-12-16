@@ -746,9 +746,13 @@ def reclaim_once(
     home: Path = DEFAULT_HOME,
     now: float | None = None,
     min_interval_s: float = MIN_INTERVAL_S,
+    host_caches: bool = False,
+    cache_kw: dict[str, Any] | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
-    """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts."""
+    """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts. With
+    `host_caches`, regenerable host caches are cleaned first (only while free space is under the target; a failure there is recorded and
+    never stops the worktree reclaim)."""
     t = time.time() if now is None else now
     state = home / "reclaim-state.json"
     if not due(state, t, min_interval_s):
@@ -756,10 +760,18 @@ def reclaim_once(
     home.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"last_run": t}), encoding="utf-8")
     kw.setdefault("audit_log", home / "reclaim-audit.jsonl")
+    out: dict[str, Any] = {"ran": True}
+    if host_caches:
+        ckw = {"free": kw.get("free") or (lambda: data_volume_free(root)), "audit_log": kw["audit_log"], **(cache_kw or {})}
+        try:
+            if ckw["free"]() < kw.get("target_bytes", DEFAULT_TARGET_BYTES):
+                out["host_caches"] = clean_host_caches(execute=True, **ckw)
+        except Exception as e:  # noqa: BLE001 - housekeeping must never break the tick
+            out["host_caches"] = {"error": f"{type(e).__name__}: {e}"}
     try:
-        return {"ran": True, **apply(repo, root, execute=True, **kw)}
+        return {**out, **apply(repo, root, execute=True, **kw)}
     except OSError as e:
-        return {"ran": True, "error": f"{type(e).__name__}: {e}"}
+        return {**out, "error": f"{type(e).__name__}: {e}"}
 
 
 def disk_gate_is_only_blocker(detail: str) -> bool:
