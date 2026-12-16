@@ -156,7 +156,7 @@ const api = {
     const e = await navigator.storage.estimate();
     return { usage: e.usage ?? null, quota: e.quota ?? null };
   },
-  /** Wall time in ms of each of `iterations` getShard calls (the production read: a verified read plus its LRU touch). */
+  /** Wall time in ms of each of `iterations` getShard calls (the production read; the LRU touch is deferred, so this is the read alone). */
   async timeGets(name: string, p: { n: number; i: number; iterations: number }) {
     const s = need(name);
     const k = keyOf(p.n);
@@ -166,6 +166,28 @@ const api = {
       const r = await s.getShard(k, shardName(p.i));
       out.push(performance.now() - t0);
       if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+    }
+    return out;
+  },
+  /**
+   * CIB-30 A/B of the LRU touch, per iteration: `readMs` is getShard alone (the readonly read), `touchMs` is the time `flushTouches` then
+   * waits for the refresh (the awaited readwrite portion). Arm "awaited" reproduces the old behaviour (read, then wait for the touch, both
+   * inside the timer: totalMs = read + touch); arm "deferred" is the product change (only the read is timed, the touch settles after the
+   * timer and before the next iteration). "both" interleaves the two arms iteration by iteration so host noise hits both alike.
+   */
+  async timeSplit(name: string, p: { n: number; i: number; iterations: number; arm: "awaited" | "deferred" | "both" }) {
+    const s = need(name);
+    const k = keyOf(p.n);
+    const out: { arm: "awaited" | "deferred"; readMs: number; touchMs: number; totalMs: number }[] = [];
+    for (let j = 0; j < p.iterations; j++) {
+      const arm = p.arm === "both" ? (j % 2 === 0 ? "awaited" : "deferred") : p.arm;
+      const t0 = performance.now();
+      const r = await s.getShard(k, shardName(p.i));
+      const t1 = performance.now();
+      if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+      await s.flushTouches();
+      const t2 = performance.now();
+      out.push({ arm, readMs: t1 - t0, touchMs: t2 - t1, totalMs: arm === "awaited" ? t2 - t0 : t1 - t0 });
     }
     return out;
   },
