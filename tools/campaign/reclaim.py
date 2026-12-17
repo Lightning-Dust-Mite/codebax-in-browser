@@ -42,6 +42,7 @@ scratchpads, caches, anything outside those worktrees. It does not edit or bypas
 import argparse
 import fnmatch
 import json
+import math
 import os
 import re
 import shutil
@@ -775,7 +776,7 @@ PREVIEW_NEVER_SUBSTRINGS = ("ridge-foundation-aM3vK8fI",)  # LDM evidence: never
 DEFAULT_PREVIEW_IDLE_HOURS = 12.0
 DEFAULT_PREVIEW_BUDGET_S = 900.0
 PREVIEW_MAX_DEPTH = 8
-PREVIEW_SCAN_DEPTH = 4  # levels below the run dir whose entries count as activity
+PREVIEW_SCAN_DEPTH = 6  # levels below the first-level directory whose entries count as activity
 PREVIEW_SCAN_ENTRIES = 5000
 PREVIEW_KEEP_ENV = "CBX_PREVIEW_KEEP"
 PREVIEW_KEEP_FILE = "preview-keep.txt"
@@ -819,11 +820,13 @@ def _preview_lockfile_ok(run_dir: str, kind: str) -> bool:
 
 
 def preview_activity(scope: str, run_dir: str, artifact: str) -> float | None:
-    """Newest mtime of `scope`, the lockfile dir `run_dir`, the artifact dir, `node_modules/.package-lock.json`, the artifact's own top
-    two levels (`node_modules/*` and `node_modules/*/*`) and every entry of a bounded recursive scan of `scope` that skips every
-    `node_modules` and `.terraform/providers` subtree (symlinks are lstat'd, never followed). `scope` is the lockfile dir or, when that
-    is below the root's first level, its parent, so a sibling such as `run1/src` counts for `run1/web/node_modules`. None means "treat
-    as active": a bound (entries or depth) was hit, or any error."""
+    """Newest mtime of `scope` (the whole first-level directory under the root that contains the candidate), the lockfile dir `run_dir`,
+    the artifact dir, `node_modules/.package-lock.json`, the artifact's own top two levels (`node_modules/*` and
+    `node_modules/*/*`) and every entry of a bounded recursive scan of `scope` that skips every `node_modules` and
+    `.terraform/providers` subtree (symlinks are lstat'd, never followed). Because `scope` is the first-level directory, a fresh
+    file anywhere in it (for example `run1/src/live.log` for `run1/apps/web/node_modules`) counts; a big shared first-level
+    directory usually hits the entry bound and is kept. None means "treat as active": a bound (entries or depth) was hit, or any
+    error."""
     try:
         newest = max(os.lstat(scope).st_mtime, os.lstat(run_dir).st_mtime, os.lstat(artifact).st_mtime)
         try:
@@ -943,7 +946,7 @@ def find_preview_candidates(root: Path, keep: Iterable[str] = (), skipped: dict[
                     while a != real_root and a.startswith(real_root + os.sep):
                         anc.append(a)
                         a = os.path.dirname(a)
-                    scope = anc[1] if len(anc) > 1 else dp  # the parent counts when it is strictly below the root
+                    scope = anc[-1]  # the whole first-level directory under the root that contains the candidate
                     m = preview_activity(scope, dp, art)
                     if m is None:
                         note("active-or-unscannable")
@@ -1136,10 +1139,11 @@ def acquire_lock(
     stale_s: float = LOCK_STALE_S,
     live_stale_s: float = LOCK_LIVE_STALE_S,
 ) -> bool:
-    """Create `path` exclusively with this PID. An existing lock is replaced when its PID is gone, or when the PID is alive but the lock
-    is older than `live_stale_s` and that PID's command line no longer contains `reclaim.py` (PID reuse); a garbage lock (not JSON, a
-    PID that is not a positive int or is out of range, no timestamp) only once it is older than `stale_s` by mtime, so it never blocks
-    forever. False means another run holds it and the caller does nothing."""
+    """Create `path` exclusively with this PID. An existing lock is replaced when its PID is gone, or when the PID is alive but the
+    lock is older than `live_stale_s` and that PID's command line no longer contains `reclaim.py` (PID reuse); a live PID whose
+    command line still contains `reclaim.py` keeps blocking however old the lock is; a garbage lock (not JSON, a PID that is not
+    a positive int or is out of range, a timestamp that is missing, NaN, infinite or in the future) only once it is older than
+    `stale_s` by mtime, so it never blocks forever. False means another run holds it and the caller does nothing."""
     me = os.getpid() if pid is None else pid
     path.parent.mkdir(parents=True, exist_ok=True)
     for _ in range(2):
@@ -1149,6 +1153,8 @@ def acquire_lock(
             try:
                 held = json.loads(path.read_text(encoding="utf-8"))
                 hpid, ts = held["pid"], float(held["ts"])
+                if not math.isfinite(ts) or ts > now + 60.0:
+                    raise ValueError("garbage timestamp")  # NaN, infinite or in the future
                 if isinstance(hpid, bool) or not isinstance(hpid, int) or hpid <= 0:
                     raise ValueError("garbage pid")
                 if not alive(hpid):
@@ -1204,7 +1210,10 @@ def housekeeping(
 ) -> dict[str, Any]:
     """Only while free space is under `target_bytes`: host caches, then preview retention, then worktree retention, sharing one time
     budget and stopping early once the target is met. One run at a time (lock file). A failing step is logged and never stops the next.
-    Dry-run unless `execute`."""
+    Dry-run unless `execute`. Preview retention (CIB-158) only removes an artifact when its WHOLE first-level directory under the
+    preview root shows no activity in a bounded recursive scan (a bound hit or error counts as
+    active), no process cwd or command line lies inside or names any ancestor of the lockfile dir below the root, and no keep
+    substring matches any part of its path."""
     free_fn: Free = free or (lambda: data_volume_free(root))
     log = audit_log or home / "reclaim-audit.jsonl"
     lock = lock_path or home / "housekeeping.lock"
@@ -1274,7 +1283,10 @@ def reclaim_once(
     """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts. With
     `host_caches`, regenerable host caches are cleaned first (only while free space is under the target; a failure there is recorded and
     never stops the worktree reclaim). With `preview_retention`, idle reproducible preview artifacts are then removed under the same
-    condition and error handling (CIB-158)."""
+    condition and error handling (CIB-158). Preview retention only removes an artifact when its WHOLE first-level directory under
+    the preview root shows no activity in a bounded recursive scan (a bound hit or error counts as
+    active), no process cwd or command line lies inside or names any ancestor of the lockfile dir below the root, and no keep
+    substring matches any part of its path."""
     t = time.time() if now is None else now
     state = home / "reclaim-state.json"
     if not due(state, t, min_interval_s):
