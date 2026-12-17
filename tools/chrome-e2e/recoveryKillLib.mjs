@@ -128,3 +128,103 @@ export function summarize({ assertions, cases }) {
     casesErrored: errored.length,
   };
 }
+/** Parses the two lines of a `DevToolsActivePort` file. Throws on a half-written or malformed file instead of building a bad URL. */
+export function parseDevToolsActivePort(text) {
+  const [portLine = "", wsPath = ""] = String(text).trim().split("\n");
+  const port = Number(portLine.trim());
+  if (!/^\d+$/.test(portLine.trim()) || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error(`invalid DevToolsActivePort port: ${JSON.stringify(portLine)}`);
+  const p = wsPath.trim();
+  if (!p.startsWith("/devtools/") || p.length <= "/devtools/".length)
+    throw new Error(`invalid DevToolsActivePort path: ${JSON.stringify(wsPath)}`);
+  return { port, wsPath: p };
+}
+
+/**
+ * Reads the debug endpoint of the Chrome this script started. A missing or half-written file is retried (bounded: `attempts` x
+ * `delayMs`); a forbidden port is fatal at once. `read` returns the file text (or throws), `sleep` waits.
+ */
+export async function readDebugWsUrl({ read, sleep, attempts = 100, delayMs = 200 }) {
+  let last;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const { port, wsPath } = parseDevToolsActivePort(read());
+      if (isForbiddenPort(port)) {
+        const e = new Error(`chrome picked forbidden debug port ${port}`);
+        e.fatal = true;
+        throw e;
+      }
+      return `ws://127.0.0.1:${port}${wsPath}`;
+    } catch (e) {
+      if (e.fatal) throw e;
+      last = e;
+      await sleep(delayMs);
+    }
+  }
+  throw new Error(`chrome did not expose a valid debug port (${last?.message ?? "no attempt"})`);
+}
+
+/**
+ * Starts a browser and connects to it. Anything that fails after the spawn kills ONLY the child handle this call spawned (never by name or
+ * foreign pid) and drops it from `children`. `spawnChrome()` returns the ChildProcess, `readWsUrl()` the endpoint, `connect(url)` a Cdp.
+ */
+export async function launchGuarded({ spawnChrome, readWsUrl, connect, children }) {
+  const chrome = spawnChrome();
+  children.add(chrome);
+  chrome.once?.("exit", () => children.delete(chrome));
+  let cdp;
+  let ok = false;
+  try {
+    cdp = await connect(await readWsUrl());
+    const product = (await cdp.send("Browser.getVersion")).product;
+    ok = true;
+    return { chrome, cdp, product };
+  } finally {
+    if (!ok) {
+      try {
+        cdp?.close();
+      } catch {
+        // socket already gone
+      }
+      chrome.kill("SIGKILL");
+      children.delete(chrome);
+    }
+  }
+}
+
+/** Kills every tracked child (the handles this script spawned) and removes every tracked temp profile. Best effort, never throws. */
+export function cleanupTracked({ children, profiles, rm }) {
+  for (const c of children) {
+    try {
+      c.kill("SIGKILL");
+    } catch {
+      // already gone
+    }
+  }
+  children.clear();
+  for (const p of profiles) {
+    try {
+      rm(p);
+    } catch {
+      // best effort
+    }
+  }
+  profiles.clear();
+}
+
+const installed = new WeakSet();
+
+/** Installs SIGINT/SIGTERM handlers on `proc` once: clean up what this script started, then exit non-zero. */
+export function installSignalHandlers({ proc, cleanup }) {
+  if (installed.has(proc)) return false;
+  installed.add(proc);
+  for (const [sig, code] of [
+    ["SIGINT", 130],
+    ["SIGTERM", 143],
+  ])
+    proc.on(sig, () => {
+      cleanup();
+      proc.exit(code);
+    });
+  return true;
+}
