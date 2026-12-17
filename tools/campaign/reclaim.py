@@ -736,14 +736,14 @@ def clean_host_caches(
         rec: dict[str, Any] = {"command": " ".join(c.argv), "status": ""}
         if which(c.tool) is None:
             rec["status"] = "skipped_tool_absent"
-        elif clock() - started >= budget_s:
+        elif (remaining := budget_s - (clock() - started)) <= 0:
             rec["status"] = "skipped_budget"
         elif not execute:
             rec["status"] = "would_run"
         else:
             before = free_fn()
             try:
-                rc, _out = runner(list(check_allowed(c.argv)), min(c.timeout_s, budget_s - (clock() - started)))
+                rc, _out = runner(list(check_allowed(c.argv)), max(min(c.timeout_s, remaining), 0.0))
                 rec["status"] = "ok" if rc == 0 else "failed"
                 rec["returncode"] = rc
             except subprocess.TimeoutExpired:
