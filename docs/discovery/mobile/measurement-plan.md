@@ -151,7 +151,7 @@ Rows are the device classes this plan names (section 11 priority list; founder p
 | iPhone | NOT_VERIFIED | Safari (target per B6) | NOT_VERIFIED | NOT_RUN | Owner records model/iOS; CIB-63 probe then CIB-72 real-device run; profile `IPHONE_SAFARI` |
 | iPad | NOT_VERIFIED | Safari (target per B6) | NOT_VERIFIED | NOT_RUN | Owner records model/iPadOS; CIB-63/CIB-72; profile `IPAD_SAFARI` |
 | Android phone | NOT_VERIFIED | Firefox for Android (Tier 1 candidate) | NOT_VERIFIED | NOT_RUN | Owner records model/Android; USB debugging allowed?; CIB-63/CIB-72; profile `ANDROID_PHONE_FIREFOX` |
-| Android tablet | NOT_VERIFIED | Firefox for Android | NOT_VERIFIED | NOT_RUN | Owner records model, or "none"; profile `ANDROID_TABLET_FIREFOX` |
+| Android tablet (proposed class, not in the priority list above) | NOT_VERIFIED | Firefox for Android | NOT_VERIFIED | NOT_RUN | Owner records model, or "none"; profile `ANDROID_TABLET_FIREFOX` |
 | iOS Simulator (host Mac) | NOT_VERIFIED | Safari | owned host Mac; Xcode not installed per CIB-61 (`safari.md`) | NOT_RUN | Xcode install is an owner/B3 decision; functional evidence only, never memory, battery or thermal |
 | Android emulator (host Mac) | NOT_VERIFIED | Firefox for Android | owned host Mac; emulator/system image not installed (NOT_VERIFIED) | NOT_RUN | Install per B4 when resource-safe; functional evidence only |
 
