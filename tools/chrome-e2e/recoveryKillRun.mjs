@@ -21,10 +21,14 @@ import { Cdp } from "./cdp.mjs";
 import {
   accountingProblems,
   assertion,
+  cleanupTracked,
   expectedAfterKill,
   GOALS,
+  installSignalHandlers,
   isForbiddenPort,
+  launchGuarded,
   parseArgs,
+  readDebugWsUrl,
   recoveryProblems,
   summarize,
   visibilityProblems,
@@ -78,50 +82,51 @@ if (isForbiddenPort(serverPort)) throw new Error(`fixture server got forbidden p
 const origin = `http://127.0.0.1:${serverPort}`;
 
 // ---- one browser ---------------------------------------------------------------------------------------------------------------------
+const spawnedChildren = new Set(); // ChildProcess handles this script spawned (the only processes it may kill)
+const tempProfiles = new Set(); // temp profile dirs this script created (the only dirs it may remove)
+installSignalHandlers({
+  proc: process,
+  cleanup: () =>
+    cleanupTracked({
+      children: spawnedChildren,
+      profiles: tempProfiles,
+      rm: (p) => rmSync(p, { recursive: true, force: true }),
+    }),
+});
+
 /** Starts Chrome on `profile` and connects over CDP. Stale singleton and port files of a killed run are removed first (our own profile). */
 async function launch(profile) {
   for (const f of readdirSync(profile))
     if (f === "DevToolsActivePort" || f.startsWith("Singleton")) rmSync(path.join(profile, f), { force: true });
-  const chrome = spawn(
-    chromeBin,
-    [
-      `--user-data-dir=${profile}`,
-      "--remote-debugging-port=0",
-      "--remote-allow-origins=*",
-      "--headless=new",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--disable-sync",
-      "--disable-default-apps",
-      "--no-proxy-server",
-      "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
-  let wsUrl = null;
-  for (let i = 0; i < 100 && wsUrl === null; i++) {
-    try {
-      const [port, p] = readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").trim().split("\n");
-      if (isForbiddenPort(port)) throw new Error(`chrome picked forbidden debug port ${port}`);
-      wsUrl = `ws://127.0.0.1:${port}${p}`;
-    } catch (e) {
-      if (String(e.message).includes("forbidden")) {
-        chrome.kill("SIGKILL");
-        throw e;
-      }
-      await sleep(200);
-    }
-  }
-  if (wsUrl === null) {
-    chrome.kill("SIGKILL");
-    throw new Error("chrome did not expose the debug port");
-  }
-  const cdp = await Cdp.connect(wsUrl);
-  const product = (await cdp.send("Browser.getVersion")).product;
-  return { chrome, cdp, product };
+  return launchGuarded({
+    spawnChrome: () =>
+      spawn(
+        chromeBin,
+        [
+          `--user-data-dir=${profile}`,
+          "--remote-debugging-port=0",
+          // Kept as `*`: this flag filters the Origin header of the DevTools WebSocket client, and Node's WebSocket (cdp.mjs) is that client,
+          // not a page, so the fixture origin is not what Chrome would compare. It cannot be narrowed to that origin without a live run to prove
+          // the handshake still works (NOT_RUN here); the browser listens on a loopback ephemeral port of a throwaway profile only.
+          "--remote-allow-origins=*",
+          "--headless=new",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--disable-background-networking",
+          "--disable-component-update",
+          "--disable-sync",
+          "--disable-default-apps",
+          "--no-proxy-server",
+          "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+          "about:blank",
+        ],
+        { stdio: "ignore" },
+      ),
+    readWsUrl: () =>
+      readDebugWsUrl({ read: () => readFileSync(path.join(profile, "DevToolsActivePort"), "utf8"), sleep }),
+    connect: (url) => Cdp.connect(url),
+    children: spawnedChildren,
+  });
 }
 
 /** A page on the fixture origin with its own CDP session. `ev` awaits; `fire` does not. Console lines are passed to `onConsole`. */
@@ -179,6 +184,7 @@ const pushA = (caseId, id, pass, detail) =>
 async function runCase(phase) {
   const caseId = `kill-at-${phase}`;
   const profile = mkdtempSync(path.join(tmpdir(), "cbx-kill-profile-"));
+  tempProfiles.add(profile);
   const record = { id: caseId, phase, kind: "browser-kill", expected: expectedAfterKill(phase), status: "RAN" };
   let first;
   let second;
@@ -296,6 +302,7 @@ async function runCase(phase) {
     if (first?.chrome.exitCode === null && first.chrome.signalCode === null) await closeBrowser(first);
     if (second) await closeBrowser(second);
     rmSync(profile, { recursive: true, force: true });
+    tempProfiles.delete(profile);
     cases.push(record);
   }
 }
@@ -315,7 +322,7 @@ try {
 }
 const result = {
   schema: "cbx-recovery-kill-run/1",
-  ...summarize({ assertions, cases }),
+  ...summarize({ assertions, cases, phases }),
   ranAt: new Date().toISOString(),
   revision,
   command: "CHROME_BIN=<Chrome for Testing binary> node tools/chrome-e2e/recoveryKillRun.mjs --out <results.json>",

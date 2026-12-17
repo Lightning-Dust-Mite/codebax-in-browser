@@ -1,16 +1,22 @@
 // Unit tests of the pure helpers of the CIB-42 kill-recovery run. Run with: node --test tools/chrome-e2e/recoveryKill.test.mjs
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   accountingProblems,
+  cleanupTracked,
   expectedAfterKill,
   GOALS,
+  installSignalHandlers,
   isForbiddenPort,
+  launchGuarded,
   PUT_PHASES,
   parseArgs,
+  parseDevToolsActivePort,
+  readDebugWsUrl,
   recoveryProblems,
   summarize,
   visibilityProblems,
@@ -104,18 +110,204 @@ test("accountingProblems compares the byte total, manifests and shards with a cl
   );
 });
 
+const ranAll = PUT_PHASES.map((phase) => ({ id: `kill-at-${phase}`, phase, status: "RAN" }));
+const passAll = PUT_PHASES.map((phase) => ({ case: `kill-at-${phase}`, status: "PASS" }));
+
 test("summarize: a case that never reached its boundary is never PASS", () => {
-  const pass = { status: "PASS" };
-  const done = [{ status: "RAN" }];
-  assert.deepEqual(
-    { ...summarize({ assertions: [pass], cases: done }) },
-    { outcome: "complete", verdict: "PASS", passed: 1, failed: 0, casesNotRun: 0, casesErrored: 0 },
-  );
-  const notRun = summarize({ assertions: [pass], cases: [...done, { status: "NOT_RUN" }] });
+  const full = summarize({ assertions: passAll, cases: ranAll });
+  assert.equal(full.outcome, "complete");
+  assert.equal(full.verdict, "PASS");
+  assert.deepEqual(full.phasesNotSelected, []);
+  const notRun = summarize({
+    assertions: passAll,
+    cases: [...ranAll.slice(1), { ...ranAll[0], status: "NOT_RUN" }],
+  });
   assert.equal(notRun.outcome, "incomplete");
   assert.equal(notRun.verdict, "NOT_RUN");
-  assert.equal(summarize({ assertions: [{ status: "FAIL" }], cases: done }).verdict, "FAIL");
-  assert.equal(summarize({ assertions: [], cases: [{ status: "ERROR" }] }).verdict, "FAIL");
+  assert.equal(notRun.phaseVerdicts.planned, "NOT_RUN");
+  assert.equal(summarize({ assertions: [{ status: "FAIL" }], cases: ranAll }).verdict, "FAIL");
+  assert.equal(summarize({ assertions: [], cases: [{ status: "ERROR", phase: "planned" }] }).verdict, "FAIL");
+});
+
+test("summarize: a --phase subset is incomplete and NOT_VERIFIED, PASS only for the phases it ran", () => {
+  const phases = ["planned", "published"];
+  const cases = ranAll.filter((c) => phases.includes(c.phase));
+  const sub = summarize({ assertions: passAll.filter((a) => cases.some((c) => c.id === a.case)), cases, phases });
+  assert.equal(sub.outcome, "incomplete");
+  assert.equal(sub.verdict, "NOT_VERIFIED");
+  assert.deepEqual(sub.phasesNotSelected, ["evicted", "tx1-writing", "tx1-committed", "tx2-publishing"]);
+  assert.deepEqual(sub.phaseVerdicts, {
+    planned: "PASS",
+    evicted: "NOT_RUN",
+    "tx1-writing": "NOT_RUN",
+    "tx1-committed": "NOT_RUN",
+    "tx2-publishing": "NOT_RUN",
+    published: "PASS",
+  });
+  const failing = summarize({
+    assertions: [{ case: "kill-at-planned", status: "FAIL" }],
+    cases: [cases[0]],
+    phases: ["planned"],
+  });
+  assert.equal(failing.verdict, "FAIL");
+  assert.equal(failing.phaseVerdicts.planned, "FAIL");
+});
+
+test("parseDevToolsActivePort accepts a whole file and refuses a half-written one", () => {
+  assert.deepEqual(parseDevToolsActivePort("9222\n/devtools/browser/abc-1\n"), {
+    port: 9222,
+    wsPath: "/devtools/browser/abc-1",
+  });
+  for (const bad of [
+    "",
+    "9222",
+    "9222\n",
+    "9222\n/other/x",
+    "9222\n/devtools/",
+    "0\n/devtools/browser/a",
+    "70000\n/devtools/browser/a",
+    "92x\n/devtools/browser/a",
+    "\n/devtools/browser/a",
+  ])
+    assert.throws(() => parseDevToolsActivePort(bad), /invalid DevToolsActivePort/, JSON.stringify(bad));
+});
+
+test("readDebugWsUrl retries a half-written file, is bounded, and refuses forbidden ports at once", async () => {
+  const reads = ["", "9222", "9222\n", "9222\n/devtools/browser/ok"];
+  let n = 0;
+  let slept = 0;
+  const url = await readDebugWsUrl({
+    read: () => reads[n++],
+    sleep: async () => {
+      slept++;
+    },
+  });
+  assert.equal(url, "ws://127.0.0.1:9222/devtools/browser/ok");
+  assert.equal(slept, 3);
+  let calls = 0;
+  await assert.rejects(
+    readDebugWsUrl({
+      read: () => {
+        calls++;
+        return "9222";
+      },
+      sleep: async () => {},
+      attempts: 5,
+    }),
+    /did not expose a valid debug port/,
+  );
+  assert.equal(calls, 5);
+  calls = 0;
+  await assert.rejects(
+    readDebugWsUrl({
+      read: () => {
+        calls++;
+        return "9333\n/devtools/browser/x";
+      },
+      sleep: async () => {},
+      attempts: 5,
+    }),
+    /forbidden debug port 9333/,
+  );
+  assert.equal(calls, 1);
+});
+
+const fakeChild = () => {
+  const c = new EventEmitter();
+  c.signals = [];
+  c.kill = (sig) => c.signals.push(sig);
+  return c;
+};
+
+test("launchGuarded kills only the child it spawned when a post-spawn step fails", async () => {
+  const other = fakeChild();
+  for (const failAt of ["readWsUrl", "connect", "getVersion"]) {
+    const child = fakeChild();
+    const children = new Set([other]);
+    let closed = 0;
+    const cdp = {
+      close: () => closed++,
+      send: async () => {
+        if (failAt === "getVersion") throw new Error("boom getVersion");
+        return { product: "X" };
+      },
+    };
+    await assert.rejects(
+      launchGuarded({
+        spawnChrome: () => child,
+        readWsUrl: async () => {
+          if (failAt === "readWsUrl") throw new Error("boom readWsUrl");
+          return "ws://x";
+        },
+        connect: async () => {
+          if (failAt === "connect") throw new Error("boom connect");
+          return cdp;
+        },
+        children,
+      }),
+      /boom/,
+      failAt,
+    );
+    assert.deepEqual(child.signals, ["SIGKILL"], failAt);
+    assert.equal(children.has(child), false, failAt);
+    assert.equal(closed, failAt === "getVersion" ? 1 : 0, failAt);
+  }
+  assert.deepEqual(other.signals, []);
+});
+
+test("launchGuarded keeps a healthy child alive and tracked", async () => {
+  const child = fakeChild();
+  const children = new Set();
+  const r = await launchGuarded({
+    spawnChrome: () => child,
+    readWsUrl: async () => "ws://x",
+    connect: async () => ({ send: async () => ({ product: "Chrome/1" }), close() {} }),
+    children,
+  });
+  assert.equal(r.product, "Chrome/1");
+  assert.deepEqual(child.signals, []);
+  assert.equal(children.has(child), true);
+  child.emit("exit");
+  assert.equal(children.has(child), false);
+});
+
+test("cleanupTracked kills tracked children and removes tracked profiles, surviving errors", () => {
+  const a = fakeChild();
+  const b = fakeChild();
+  b.kill = () => {
+    throw new Error("gone");
+  };
+  const children = new Set([a, b]);
+  const profiles = new Set(["/p1", "/p2"]);
+  const removed = [];
+  cleanupTracked({ children, profiles, rm: (p) => removed.push(p) });
+  assert.deepEqual(a.signals, ["SIGKILL"]);
+  assert.deepEqual(removed, ["/p1", "/p2"]);
+  assert.equal(children.size + profiles.size, 0);
+});
+
+test("installSignalHandlers installs once and exits non-zero after cleanup", () => {
+  const proc = new EventEmitter();
+  const exits = [];
+  proc.exit = (c) => exits.push(c);
+  let cleaned = 0;
+  assert.equal(installSignalHandlers({ proc, cleanup: () => cleaned++ }), true);
+  assert.equal(installSignalHandlers({ proc, cleanup: () => cleaned++ }), false);
+  assert.equal(proc.listenerCount("SIGINT"), 1);
+  assert.equal(proc.listenerCount("SIGTERM"), 1);
+  proc.emit("SIGINT");
+  proc.emit("SIGTERM");
+  assert.equal(cleaned, 2);
+  assert.deepEqual(exits, [130, 143]);
+});
+
+test("the runner wires the tracked set, the signal handlers and the guarded launch", () => {
+  const src = readFileSync(path.join(here, "recoveryKillRun.mjs"), "utf8");
+  assert.match(src, /installSignalHandlers\(\{\s*proc: process/);
+  assert.match(src, /launchGuarded\(/);
+  assert.match(src, /readDebugWsUrl\(/);
+  assert.match(src, /summarize\(\{ assertions, cases, phases \}\)/);
+  assert.match(src, /tempProfiles\.add\(profile\)/);
 });
 
 test("goals this harness does not prove are never reported as proven", () => {
