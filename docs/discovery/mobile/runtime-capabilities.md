@@ -11,12 +11,17 @@ Retrieved 2026-12-03. Probe: `benchmarks/mobile-probe/`.
 | Probe in desktop Chromium (Playwright, `desktop-proxy`) | NOT_RUN as of 2026-12-03; SUPERSEDED by the next row (evidence dir `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/`, PR #357) | the workstation's heavy-work memory-admission check (`memory-admission.py check --weight heavy`) returned REFUSE (exit 77, `hysteresis: recovering (0/3 good checks >= 30s apart)`) on every attempt over about 15 minutes of polling on 2026-12-03. Not bypassed. |
 | Probe in desktop Chromium, Firefox (Playwright build 144.0.2, not Firefox 161) and WebKit 26.0 (Playwright build) | DESKTOP_EMULATION, RAN 2026-12-08 UTC | Reports and labels: `docs/engineering/evidence/CIB-63/desktop-probe-2026-12-09/` (PR #357). **Superseded for Firefox by the next row.** |
 | Probe in stock Firefox 161.0.1 (geckodriver 0.37.1) and Playwright WebKit 26.0, macOS 15.7.9, 2026-12-10 | DESKTOP_REAL for Firefox 161.0.1, DESKTOP_EMULATION for WebKit (not Safari). RAN, PASS as reports: all four CSP variants per engine, schema-valid. Reports, `provenance.json` and README: `docs/engineering/evidence/CIB-63/ff161-webkit-2026-12-10/` (PR #451). |
-| Probe on iOS Safari, Android Firefox, any phone, simulator or emulator | NOT_RUN | No device or Xcode/Android image available here. |
+| Probe in Google Chrome 158.0.8127.108 (stable), macOS 15.7.9, headless, plain and with CDP emulation (CPU 4x, network, 390x844 mobile metrics) | DESKTOP_REAL (plain) and DESKTOP_EMULATION (CPU, network, viewport only). RAN 2026-12-12, PASS as reports: exit 0, four CSP variants, validator ok | Reports, `provenance.json` and README: `docs/engineering/evidence/CIB-63/chrome-158-2026-12-12/` (PR #674; plan `docs/engineering/evidence/CIB-63/chrome-158-and-device-plan-2026-12-12.md`, PR #662; harness flags PR #661). Default variant: 22 SUPPORTED, 2 UNSUPPORTED (`wasm.threads`, `perf.measure_memory`); every check status is identical to Chromium 143. n = 1 per variant; no timing claim. |
+| Probe on iOS Safari, Android Firefox, any phone, simulator or emulator | NOT_RUN | No device or Xcode/Android image available here. Owner step (CIB-63). |
+| Probe in the extension context (any browser) | NOT_RUN | The probe runs as a web page. Extension-context behaviour is NOT_VERIFIED. |
+| Worklet probe items | DEFERRED | Not covered by any probe or report above. Trigger: a real device or simulator run (CIB-63 owner step). |
+| Extension-context lifecycle (event page or background suspension, `freeze` and `discard` under real pressure) | DEFERRED | Desktop and emulated runs cannot produce it; listener attach is not observable evidence. Trigger: a real device or simulator run (CIB-63 owner step). |
+| Storage quota and eviction (real quota, iOS 7-day cap, low-disk eviction) | DEFERRED | `storage.estimate` and `persist` report SUPPORTED on desktop only; real quota and eviction are NOT_VERIFIED. Trigger: a real device or simulator run (CIB-63 owner step). |
 | Probe page served over localhost and its CSP variants fetched | PASS (headers only) | `node` request to `serve.mjs` returned the expected `Content-Security-Policy` per `?variant=`; no browser executed the page. |
 | `node --test benchmarks/mobile-probe/probe-core.test.js benchmarks/mobile-probe/serve.test.mjs` | PASS | 9 tests (schema validator, pure helpers, server robustness and variant headers). |
 | `node --check` of all probe sources | PASS | Syntax only. |
 
-Consequence (updated 2026-12-10): the probe's browser-side checks have now executed in desktop Chromium 143, Firefox 144 and 161.0.1 and WebKit 26.0, with committed reports under `docs/engineering/evidence/CIB-63/` (not under `benchmarks/mobile-probe/results/`). They are desktop-proxy results: no iOS Safari, Android Firefox, phone, simulator or emulator run exists (NOT_RUN), and no extension-context run exists (NOT_RUN).
+Consequence (updated 2026-12-17): the probe's browser-side checks have now executed in desktop Chromium 143, Chrome 158, Firefox 144 and 161.0.1 and WebKit 26.0, with committed reports under `docs/engineering/evidence/CIB-63/` (not under `benchmarks/mobile-probe/results/`). They are desktop-proxy results: no iOS Safari, Android Firefox, phone, simulator or emulator run exists (NOT_RUN), and no extension-context run exists (NOT_RUN).
 
 ## Capability table
 
@@ -47,7 +52,7 @@ Columns: Chromium desktop-proxy = probe result (none obtained); Safari / Firefox
 
 ## Measured desktop-engine results (default variant; added 2026-12-10)
 
-Source: the committed reports named in the run table (Chromium 143: `desktop-probe-2026-12-09/chromium-2026-12-08.json`; Firefox 161.0.1 and WebKit 26.0: `ff161-webkit-2026-12-10/`). Statuses are the probe's own (SUPPORTED, UNSUPPORTED, ERROR). Desktop web page, not extension context, not mobile, not product support. WebKit here is the Playwright build, not Safari.
+Source: the committed reports named in the run table (Chromium 143: `desktop-probe-2026-12-09/chromium-2026-12-08.json`; Chrome 158 adds no new finding, `chrome-158-2026-12-12/`; Firefox 161.0.1 and WebKit 26.0: `ff161-webkit-2026-12-10/`). Statuses are the probe's own (SUPPORTED, UNSUPPORTED, ERROR). Desktop web page, not extension context, not mobile, not product support. WebKit here is the Playwright build, not Safari.
 
 | Probe id | Chromium 143 (Playwright) | Firefox 161.0.1 (stock) | WebKit 26.0 (Playwright) |
 |---|---|---|---|
