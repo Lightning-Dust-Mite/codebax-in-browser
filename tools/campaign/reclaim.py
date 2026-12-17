@@ -803,6 +803,8 @@ class PreviewCandidate:
     run_dir: str
     kind: str  # "node_modules" or "terraform-providers"
     mtime: float  # newest activity, see preview_activity
+    scope: str = ""  # the directory whose whole tree counts as activity: the lockfile dir's parent when that is below the root
+    ancestors: tuple[str, ...] = ()  # the lockfile dir and every directory above it that is strictly below the root
 
 
 def _preview_lockfile_ok(run_dir: str, kind: str) -> bool:
@@ -816,18 +818,34 @@ def _preview_lockfile_ok(run_dir: str, kind: str) -> bool:
     return False
 
 
-def preview_activity(run_dir: str, artifact: str) -> float | None:
-    """Newest mtime of the run dir, the artifact dir, `node_modules/.package-lock.json` and every entry of a bounded recursive scan of the
-    run dir that skips every `node_modules` and `.terraform/providers` subtree (symlinks are lstat'd, never followed). None means
-    "treat as active": the scan hit the entry or depth bound, or hit an error."""
+def preview_activity(scope: str, run_dir: str, artifact: str) -> float | None:
+    """Newest mtime of `scope`, the lockfile dir `run_dir`, the artifact dir, `node_modules/.package-lock.json`, the artifact's own top
+    two levels (`node_modules/*` and `node_modules/*/*`) and every entry of a bounded recursive scan of `scope` that skips every
+    `node_modules` and `.terraform/providers` subtree (symlinks are lstat'd, never followed). `scope` is the lockfile dir or, when that
+    is below the root's first level, its parent, so a sibling such as `run1/src` counts for `run1/web/node_modules`. None means "treat
+    as active": a bound (entries or depth) was hit, or any error."""
     try:
-        newest = max(os.lstat(run_dir).st_mtime, os.lstat(artifact).st_mtime)
+        newest = max(os.lstat(scope).st_mtime, os.lstat(run_dir).st_mtime, os.lstat(artifact).st_mtime)
         try:
             newest = max(newest, os.lstat(os.path.join(run_dir, "node_modules", ".package-lock.json")).st_mtime)
         except FileNotFoundError:
             pass
         seen = 0
-        stack = [(run_dir, 0)]
+        with os.scandir(artifact) as top:  # the artifact's own top two levels: a fresh install or update touches these
+            for e in top:
+                seen += 1
+                st = e.stat(follow_symlinks=False)
+                newest = max(newest, st.st_mtime)
+                if stat.S_ISDIR(st.st_mode):
+                    with os.scandir(e.path) as sub:
+                        for e2 in sub:
+                            seen += 1
+                            if seen > PREVIEW_SCAN_ENTRIES:
+                                return None
+                            newest = max(newest, e2.stat(follow_symlinks=False).st_mtime)
+                if seen > PREVIEW_SCAN_ENTRIES:
+                    return None
+        stack = [(scope, 0)]
         tf_providers = os.path.join(".terraform", "providers")
         while stack:
             d, depth = stack.pop()
@@ -920,11 +938,17 @@ def find_preview_candidates(root: Path, keep: Iterable[str] = (), skipped: dict[
                 elif os.path.realpath(art) != art or not art.startswith(real_root + os.sep):
                     note("outside-root")
                 else:
-                    m = preview_activity(dp, art)
+                    anc: list[str] = []
+                    a = dp
+                    while a != real_root and a.startswith(real_root + os.sep):
+                        anc.append(a)
+                        a = os.path.dirname(a)
+                    scope = anc[1] if len(anc) > 1 else dp  # the parent counts when it is strictly below the root
+                    m = preview_activity(scope, dp, art)
                     if m is None:
                         note("active-or-unscannable")
                         continue
-                    found.append(PreviewCandidate(art, dp, kind, m))
+                    found.append(PreviewCandidate(art, dp, kind, m, scope, tuple(anc)))
                 continue  # an artifact directory (or `.terraform`) is never descended into
             if os.path.islink(full) or _never(full, keep) or depth + 1 >= PREVIEW_MAX_DEPTH:
                 if _never(full, keep):
@@ -936,12 +960,15 @@ def find_preview_candidates(root: Path, keep: Iterable[str] = (), skipped: dict[
 
 
 def _preview_busy_reason(c: PreviewCandidate, snap: tuple[set[str], list[str]]) -> str | None:
+    """Busy when a process cwd lies inside, or a command line names, the artifact or ANY ancestor of the lockfile dir that is strictly
+    below the root (whole path components: `/run1` is not `/run1-b`)."""
     cwds, cmds = snap
-    if any(w == c.run_dir or w.startswith(c.run_dir + "/") for w in cwds):
-        return "a process cwd is inside the run dir"
-    names = re.compile("(?:" + "|".join(re.escape(x) for x in (c.run_dir, c.artifact)) + r")(?![\w.-])")  # `/run1` is not `/run1-b`
+    dirs = c.ancestors or (c.run_dir,)
+    if any(w == a or w.startswith(a + "/") for a in dirs for w in cwds):
+        return "a process cwd is inside the run dir or one of its ancestors"
+    names = re.compile("(?:" + "|".join(re.escape(x) for x in (*dirs, c.artifact)) + r")(?![\w.-])")
     if any(names.search(cmd) for cmd in cmds):
-        return "a process command line names the run dir"
+        return "a process command line names the run dir or one of its ancestors"
     return None
 
 
@@ -954,7 +981,7 @@ def preview_recheck(c: PreviewCandidate, real_root: str, min_idle_s: float, now:
             return "outside-root"
         if not _preview_lockfile_ok(c.run_dir, c.kind):
             return "no-lockfile-now"
-        m = preview_activity(c.run_dir, c.artifact)
+        m = preview_activity(c.scope or c.run_dir, c.run_dir, c.artifact)
         if m is None or now - m < min_idle_s:
             return "touched-since-walk"
     except OSError:
@@ -1077,6 +1104,9 @@ LOCK_STALE_S = 3 * 3600.0
 DEFAULT_HOUSEKEEPING_BUDGET_S = 1500.0  # under the 30 minute launchd interval
 
 
+LOCK_LIVE_STALE_S = 6 * 3600.0
+
+
 def pid_alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -1087,10 +1117,29 @@ def pid_alive(pid: int) -> bool:
     return True
 
 
-def acquire_lock(path: Path, *, now: float, pid: int | None = None, alive: Callable[[int], bool] = pid_alive,
-                 stale_s: float = LOCK_STALE_S) -> bool:  # fmt: skip
-    """Create `path` exclusively with this PID. An existing lock is replaced only when its PID is gone (an unreadable lock only once
-    it is older than `stale_s` by mtime). False means another run holds it and the caller does nothing."""
+def pid_command(pid: int) -> str | None:
+    """The command line of `pid` from `ps`, None when it cannot be read."""
+    try:
+        r = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() or None if r.returncode == 0 else None
+
+
+def acquire_lock(
+    path: Path,
+    *,
+    now: float,
+    pid: int | None = None,
+    alive: Callable[[int], bool] = pid_alive,
+    command: Callable[[int], str | None] = pid_command,
+    stale_s: float = LOCK_STALE_S,
+    live_stale_s: float = LOCK_LIVE_STALE_S,
+) -> bool:
+    """Create `path` exclusively with this PID. An existing lock is replaced when its PID is gone, or when the PID is alive but the lock
+    is older than `live_stale_s` and that PID's command line no longer contains `reclaim.py` (PID reuse); a garbage lock (not JSON, a
+    PID that is not a positive int or is out of range, no timestamp) only once it is older than `stale_s` by mtime, so it never blocks
+    forever. False means another run holds it and the caller does nothing."""
     me = os.getpid() if pid is None else pid
     path.parent.mkdir(parents=True, exist_ok=True)
     for _ in range(2):
@@ -1099,8 +1148,15 @@ def acquire_lock(path: Path, *, now: float, pid: int | None = None, alive: Calla
         except FileExistsError:
             try:
                 held = json.loads(path.read_text(encoding="utf-8"))
-                stale = not alive(int(held["pid"]))  # only a dead holder is replaced
-            except (OSError, ValueError, KeyError, TypeError):
+                hpid, ts = held["pid"], float(held["ts"])
+                if isinstance(hpid, bool) or not isinstance(hpid, int) or hpid <= 0:
+                    raise ValueError("garbage pid")
+                if not alive(hpid):
+                    stale = True
+                else:
+                    cmd = command(hpid)
+                    stale = now - ts >= live_stale_s and cmd is not None and "reclaim.py" not in cmd
+            except (OSError, ValueError, KeyError, TypeError, OverflowError):
                 try:
                     stale = now - path.stat().st_mtime >= stale_s
                 except OSError:
