@@ -111,23 +111,40 @@ export const GOALS = {
 };
 
 /**
- * One run result. `outcome` is `complete` only when every case reached its boundary and ran to its end; a case that could not reach its
- * boundary is NOT_RUN, never PASS. `verdict` is PASS only for a complete run with no failed assertion.
+ * One run result. `outcome` is `complete` only when every put phase was selected, every case reached its boundary and ran to its end; a
+ * case that could not reach its boundary, or a phase left out by `--phase`, is NOT_RUN, never PASS. `verdict` is PASS only for a complete
+ * run with no failed assertion; a clean subset run is NOT_VERIFIED (it proves only the phases in `phaseVerdicts` that say PASS).
  */
-export function summarize({ assertions, cases }) {
+export function summarize({ assertions, cases, phases = PUT_PHASES }) {
   const notRun = cases.filter((c) => c.status === "NOT_RUN");
   const errored = cases.filter((c) => c.status === "ERROR");
   const failed = assertions.filter((a) => a.status === "FAIL");
-  const complete = notRun.length === 0 && errored.length === 0;
+  const phasesNotSelected = PUT_PHASES.filter((p) => !phases.includes(p));
+  const complete = notRun.length === 0 && errored.length === 0 && phasesNotSelected.length === 0;
+  const phaseVerdicts = Object.fromEntries(
+    PUT_PHASES.map((p) => {
+      const c = cases.find((x) => x.phase === p);
+      if (!phases.includes(p) || c === undefined || c.status === "NOT_RUN") return [p, "NOT_RUN"];
+      if (c.status === "ERROR") return [p, "ERROR"];
+      return [p, assertions.some((a) => a.case === c.id && a.status === "FAIL") ? "FAIL" : "PASS"];
+    }),
+  );
+  let verdict = "NOT_RUN";
+  if (failed.length > 0 || errored.length > 0) verdict = "FAIL";
+  else if (complete) verdict = "PASS";
+  else if (phasesNotSelected.length > 0 && notRun.length === 0) verdict = "NOT_VERIFIED";
   return {
     outcome: complete ? "complete" : "incomplete",
-    verdict: complete && failed.length === 0 ? "PASS" : failed.length > 0 || errored.length > 0 ? "FAIL" : "NOT_RUN",
+    verdict,
     passed: assertions.length - failed.length,
     failed: failed.length,
     casesNotRun: notRun.length,
     casesErrored: errored.length,
+    phasesNotSelected,
+    phaseVerdicts,
   };
 }
+
 /** Parses the two lines of a `DevToolsActivePort` file. Throws on a half-written or malformed file instead of building a bad URL. */
 export function parseDevToolsActivePort(text) {
   const [portLine = "", wsPath = ""] = String(text).trim().split("\n");

@@ -322,7 +322,7 @@ try {
 }
 const result = {
   schema: "cbx-recovery-kill-run/1",
-  ...summarize({ assertions, cases }),
+  ...summarize({ assertions, cases, phases }),
   ranAt: new Date().toISOString(),
   revision,
   command: "CHROME_BIN=<Chrome for Testing binary> node tools/chrome-e2e/recoveryKillRun.mjs --out <results.json>",
