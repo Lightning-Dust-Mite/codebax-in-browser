@@ -264,6 +264,7 @@ describe("LRU eviction", () => {
     await store.putSnapshot(keyOf(1), one(bytes(100)));
     const shardPuts = vi.spyOn(IDBObjectStore.prototype, "put");
     await store.getShard(keyOf(1), "a.ts");
+    await store.flushTouches(); // the touch runs off the read's critical path
     const written = shardPuts.mock.calls.map((c) => c[0] as { state?: string });
     expect(written).toHaveLength(1);
     expect(written[0]?.state).toBe("complete");
