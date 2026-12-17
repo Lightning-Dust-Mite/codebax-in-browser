@@ -1298,6 +1298,7 @@ class PreviewRetention(PreviewBase):
         b = self.mk("r2")
         (b / ".package-lock.json").write_text("{}")
         self.stamp(b / ".package-lock.json", 1.0)
+        self.stamp(b, 48.0)  # only the marker file is fresh, not the artifact directory itself
         out = self.clean()
         self.assertTrue(a.is_dir() and b.is_dir())
         self.assertEqual(out["skipped"]["not-idle"], 2)
@@ -1350,6 +1351,9 @@ class PreviewRetention(PreviewBase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.cpr(Path(bad), execute=True, audit_log=self.audit, procs=self.procs)
         self.assertEqual(reclaim.check_preview_root(self.pv, self.tmp_home), str(self.pv))
+        for bad in ("", "  ", "sub/dir", "."):  # under the (injected) cwd-home, so only the empty/absolute rule can reject them
+            with self.subTest(rel=bad), self.assertRaises(ValueError):
+                reclaim.check_preview_root(bad, Path.cwd())
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             reclaim.main(["preview-retention", "--preview-root", ""])
         with redirect_stderr(StringIO()) as err:
@@ -1400,12 +1404,15 @@ class PreviewRetention(PreviewBase):
         self.assertTrue(nolock.is_dir() and young.is_dir())
         real = os.path.realpath
         outside = self.mk("outside")
+        calls: list[str] = []
 
         def fake(p: str, **kw: Any) -> str:
-            return str(p) + "-elsewhere" if str(p).endswith("outside/node_modules") else real(p, **kw)
+            if str(p).endswith("outside/node_modules") and not calls:  # only the walk's own check sees the escape, not the recheck
+                return str(p) + "-elsewhere"
+            return real(p, **kw)
 
         with mock.patch.object(reclaim.os.path, "realpath", side_effect=fake):
-            out = self.clean()
+            out = self.clean(procs=self.hooked(lambda: calls.append("walk-done")))
         self.assertTrue(outside.is_dir())
         self.assertEqual(out["skipped"]["outside-root"], 1)
 
