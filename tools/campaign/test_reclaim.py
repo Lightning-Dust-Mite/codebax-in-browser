@@ -1484,6 +1484,58 @@ class PreviewRetention(PreviewBase):
         self.assertTrue(a.is_dir())
         self.assertEqual(out["skipped"]["touched-since-walk"], 1)
 
+    def fresh(self, directory: Path, name: str = "live.log") -> Path:
+        """A fresh file in `directory` while the directory's own mtime stays old (so only the file counts as activity)."""
+        f = directory / name
+        f.write_text("x")
+        self.stamp(f, 1.0)
+        self.stamp(directory, 48.0)
+        return f
+
+    def test_activity_covers_the_whole_first_level_directory_at_depth_3_and_5(self) -> None:
+        for depth, parent in ((3, "run1/apps"), (5, "run1/a/b/c")):
+            a = self.mk("web", parent=parent)
+            web = a.parent
+            places = {"run-dir": web / "src", "parent": web.parent, "grandparent": web.parent.parent, "first-level": self.pv / "run1"}
+            if depth == 5:
+                places["great-grandparent"] = web.parent.parent.parent
+            control = self.clean(execute=False)  # all aged: a candidate
+            self.assertEqual([r["path"] for r in control["removed"]], [f"{parent}/web/node_modules"], depth)
+            for where, directory in places.items():
+                with self.subTest(depth=depth, where=where):
+                    f = self.fresh(directory)
+                    self.stamp(self.pv / "run1", 48.0)
+                    out = self.clean(execute=False)
+                    self.assertEqual(out["removed"], [])
+                    self.assertEqual(out["skipped"]["not-idle"], 1)
+                    self.stamp(f, 48.0)  # aged again: a candidate again
+                    self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+            shutil.rmtree(self.pv / "run1")
+
+    def test_a_first_level_directory_over_the_entry_bound_is_kept(self) -> None:
+        a = self.mk("web", parent="run1/apps")
+        for i in range(30):
+            f = self.pv / "run1" / f"f{i}.txt"
+            f.write_text("x")
+            self.stamp(f, 48.0)
+        self.stamp(self.pv / "run1", 48.0)
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)  # the bound is not hit by default
+        with mock.patch.object(reclaim, "PREVIEW_SCAN_ENTRIES", 20):
+            out = self.clean()
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["active-or-unscannable"], 1)
+
+    def test_a_fresh_file_in_the_first_level_directory_between_walk_and_removal_is_skipped(self) -> None:
+        a = self.mk("web", parent="run1/apps")
+        run1 = self.pv / "run1"
+
+        def touch() -> None:
+            (run1 / "late.log").write_text("fresh")
+
+        out = self.clean(procs=self.hooked(touch))
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["touched-since-walk"], 1)
+
     def test_a_process_in_any_ancestor_keeps_the_candidate(self) -> None:
         a = self.nested()
         run1 = a.parent.parent
@@ -1784,6 +1836,9 @@ class Housekeeping(PreviewBase):
         # the same old lock, but the PID now runs something else (PID reuse): replaced
         reuse = {"alive": lambda p: True, "command": lambda p: "/usr/bin/vim notes.txt"}
         self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **reuse))
+        self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 100 * 3600}))  # however old, a live reclaim.py keeps blocking
+        self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **live))
+        self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 10 * 3600}))
         # a live holder younger than 6 h is never replaced, whatever it runs
         self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 3600}))
         self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **reuse))
@@ -1795,7 +1850,7 @@ class Housekeeping(PreviewBase):
         self.lock.parent.mkdir(parents=True)
         for garbage in (
             '{"pid": 0, "ts": 1}', '{"pid": -5, "ts": 1}', '{"pid": "12", "ts": 1}', '{"pid": true, "ts": 1}', '{"pid": 1e400, "ts": 1}',
-            '{"pid": 12}', "[]", "not json", "",
+            '{"pid": 12}', '{"pid": 12, "ts": NaN}', '{"pid": 12, "ts": Infinity}', '{"pid": 12, "ts": 9e12}', "[]", "not json", "",
         ):  # fmt: skip
             with self.subTest(garbage=garbage):
                 self.lock.write_text(garbage)
