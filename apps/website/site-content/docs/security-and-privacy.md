@@ -72,7 +72,7 @@ is a known, accepted residual.
 
 ## Go deeper
 
-- [Threat model](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/discovery/threat-model-draft.md) (a draft; several defences are marked NOT_VERIFIED)
+- Threat model: an internal draft, not published here (several defences are marked NOT_VERIFIED)
 - [Data retention policy](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/DATA-RETENTION.md)
 - [Snapshot size and time limits](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/SNAPSHOT-CAPS.md)
 - [Hosted Chrome checks](https://github.com/Lightning-Dust-Mite/codebax-in-browser/blob/main/docs/engineering/HOSTED-CHROME-E2E.md)
