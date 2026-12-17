@@ -97,8 +97,8 @@ export function runSelfTest({ now = () => performance.now(), samples = 200 } = {
 }
 
 export function buildResult({ profile, selfTest = null, roundTripOk = false }) {
+  if (typeof profile !== "string" || !Object.hasOwn(PROFILES, profile)) throw new Error("unknown profile");
   const def = PROFILES[profile];
-  if (!def) throw new Error(`unknown profile: ${profile}`);
   const reason =
     def.kind === "proxy"
       ? "DESKTOP_PROXY run never measures a device; budget not evaluated"
@@ -153,44 +153,60 @@ const SELFTEST_KEYS = Object.freeze([
 const CLAIM_KEYS = Object.freeze(["device_performance", "battery", "thermal"]);
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const MAX_TEXT = 500;
+const VERDICT_WORDS = /\b(pass|fail)\b/i;
+const isNonNegFinite = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
-/** Returns an array of error strings; empty means valid. Strict whitelist: no extra keys anywhere. */
+/**
+ * Returns an array of error strings; empty means valid. Strict whitelist: no extra keys anywhere.
+ * It checks shape only; it cannot authenticate that a REAL_DEVICE result came from a real device.
+ */
 export function validateResult(r) {
   const errs = [];
   if (!isObj(r)) return ["result must be an object"];
   for (const k of Object.keys(r)) if (!TOP_KEYS.includes(k)) errs.push(`unknown top-level key: ${k}`);
   if (r.schema !== SCHEMA) errs.push(`schema must be ${SCHEMA}`);
-  const def = PROFILES[r.profile];
-  if (!def) errs.push(`unknown profile: ${r.profile}`);
-  else {
-    if (r.environment_label !== def.label && !(def.kind === "device" && r.environment_label === "REAL_DEVICE")) {
+  const known = typeof r.profile === "string" && Object.hasOwn(PROFILES, r.profile);
+  const def = known ? PROFILES[r.profile] : null;
+  if (!known) errs.push("unknown or non-string profile");
+  const realLabel = def !== null && def.kind === "device" && r.environment_label === "REAL_DEVICE";
+  if (def) {
+    if (r.environment_label !== def.label && !realLabel) {
       errs.push(`environment_label must be ${def.label} for ${r.profile}`);
     }
-    if (r.intended_label !== def.intended) errs.push(`intended_label must be ${def.intended} for ${r.profile}`);
+    if (r.intended_label !== def.intended) {
+      errs.push(`intended_label must be ${def.intended} for ${r.profile}`);
+    }
   }
-  const real = r.environment_label === "REAL_DEVICE";
+  const real = realLabel;
+  const checkText = (where, v) => {
+    if (typeof v !== "string" || v.length === 0) return errs.push(`${where} must be a non-empty string`);
+    if (v.length > MAX_TEXT) errs.push(`${where} exceeds ${MAX_TEXT} characters`);
+    if (!real && VERDICT_WORDS.test(v))
+      errs.push(`${where} must not contain a verdict word on a non-REAL_DEVICE result`);
+  };
   const checkEntry = (where, e) => {
     if (!isObj(e)) return errs.push(`${where} must be an object`);
     for (const [k, v] of Object.entries(e)) {
-      if (ENTRY_STRING_KEYS.includes(k)) {
-        if (typeof v !== "string") errs.push(`${where}.${k} must be a string`);
-      } else if (k === "value" && real) {
-        if (typeof v !== "number" || !Number.isFinite(v)) errs.push(`${where}.value must be a finite number`);
+      if (k === "status") continue;
+      if (ENTRY_STRING_KEYS.includes(k)) checkText(`${where}.${k}`, v);
+      else if (k === "value" && real) {
+        if (!isNonNegFinite(v)) errs.push(`${where}.value must be a finite non-negative number`);
       } else errs.push(`${where}.${k} is not an allowed key`);
     }
+    for (const k of ENTRY_STRING_KEYS) if (!(k in e)) errs.push(`${where}.${k} is required`);
     if (!STATUS_WORDS.includes(e.status)) return errs.push(`${where}.status must be one of ${STATUS_WORDS.join("/")}`);
     if (NOT_RUN_WORDS.includes(e.status)) {
-      if (!e.owner || !e.trigger) errs.push(`${where} ${e.status} requires owner and trigger`);
       if ("value" in e) errs.push(`${where} ${e.status} must not carry a value`);
     } else if (!real) {
       errs.push(`${where} ${e.status} is not allowed without a REAL_DEVICE environment_label`);
-    }
+    } else if (!("value" in e)) errs.push(`${where} ${e.status} requires a numeric value`);
   };
   const checkGroup = (name, group, allowed) => {
     if (!isObj(group)) return errs.push(`${name} must be an object`);
     for (const k of Object.keys(group)) if (!allowed.includes(k)) errs.push(`${name}.${k} is not an allowed name`);
     for (const k of allowed) {
-      if (!(k in group)) errs.push(`${name}.${k} missing`);
+      if (!Object.hasOwn(group, k)) errs.push(`${name}.${k} missing`);
       else checkEntry(`${name}.${k}`, group[k]);
     }
   };
@@ -199,24 +215,26 @@ export function validateResult(r) {
   if (!isObj(r.claims)) errs.push("claims must be an object");
   else {
     for (const k of Object.keys(r.claims)) if (!CLAIM_KEYS.includes(k)) errs.push(`claims.${k} is not an allowed key`);
-    if (!real) {
-      for (const k of CLAIM_KEYS) {
-        if (r.claims[k] !== false) errs.push(`claims.${k} must be false without REAL_DEVICE`);
-      }
+    for (const k of CLAIM_KEYS) {
+      if (typeof r.claims[k] !== "boolean") errs.push(`claims.${k} must be a boolean`);
+      else if (!real && r.claims[k] !== false) errs.push(`claims.${k} must be false without REAL_DEVICE`);
     }
   }
-  if (r.harness_selftest !== null && r.harness_selftest !== undefined) {
-    const t = r.harness_selftest;
+  const t = r.harness_selftest;
+  if (t !== null && t !== undefined) {
     if (r.profile !== "DESKTOP_PROXY") errs.push("harness_selftest is only valid for DESKTOP_PROXY");
     if (!isObj(t)) errs.push("harness_selftest must be an object");
     else {
-      for (const [k, v] of Object.entries(t)) {
+      for (const k of Object.keys(t))
         if (!SELFTEST_KEYS.includes(k)) errs.push(`harness_selftest.${k} is not an allowed key`);
-        else if (k === "scope" && typeof v !== "string") errs.push("harness_selftest.scope must be a string");
-        else if (k.endsWith("_ok") && typeof v !== "boolean") errs.push(`harness_selftest.${k} must be a boolean`);
-        else if (!k.endsWith("_ok") && k !== "scope" && v !== null && typeof v !== "number") {
-          errs.push(`harness_selftest.${k} must be a number or null`);
-        }
+      for (const k of SELFTEST_KEYS) {
+        const v = t[k];
+        if (!Object.hasOwn(t, k)) errs.push(`harness_selftest.${k} is required`);
+        else if (k === "scope") checkText("harness_selftest.scope", v);
+        else if (k.endsWith("_ok")) {
+          if (typeof v !== "boolean") errs.push(`harness_selftest.${k} must be a boolean`);
+        } else if (k === "clock_resolution_ms" && v === null) continue;
+        else if (!isNonNegFinite(v)) errs.push(`harness_selftest.${k} must be a finite non-negative number`);
       }
     }
   }
