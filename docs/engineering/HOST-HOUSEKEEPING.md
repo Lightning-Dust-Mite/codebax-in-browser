@@ -34,7 +34,7 @@ Only worktrees that `tools/campaign/reclaim.py` proves safe (verified merged to 
 | pre-commit-cache | `pre-commit clean` |
 | npm-cache | `npm cache clean --force` |
 
-Anything not on that list is refused before it is spawned. The module never runs `rm`. The tick runs these first (a cache is cheaper to regenerate than a worktree) and only while free space is below the run's target, in the same preventive/reactive run, under the same 30 minute rate limit. A failure or timeout of one category is recorded and never stops the next category, the worktree reclaim or the tick. Each command runs by absolute path with a scrubbed environment (only PATH without relative or empty entries, HOME, TMPDIR and LANG) and each timeout is clamped to what is left of the shared 900 second budget. Cache cleanups (`pre-commit clean`, `brew cleanup`, `docker image prune -f`) can transiently fail another concurrent session mid-run: that is a failure, not data loss. The floor is never lowered or bypassed.
+Anything not on that list is refused before it is spawned. The module never runs `rm`. The tick runs these first (a cache is cheaper to regenerate than a worktree) and only while free space is below the run's target, in the same preventive/reactive run, under the same 30 minute rate limit. A failure or timeout of one category is recorded and never stops the next category, the worktree reclaim or the tick. Each command runs by absolute path with a scrubbed environment (only PATH without relative or empty entries, HOME, TMPDIR and LANG) and each timeout is clamped to what is left of the shared 900 second budget. The scrubbed environment also means custom cache locations (`HOMEBREW_CACHE`, `GOCACHE`, `UV_CACHE_DIR`, `XDG_CACHE_HOME`, `npm_config_cache`, `PRE_COMMIT_HOME`) are ignored, so a cleanup may act on the tool's default location rather than the one a session uses. Cache cleanups (`pre-commit clean`, `brew cleanup`, `docker image prune -f`) can transiently fail another concurrent session mid-run: that is a failure, not data loss. The floor is never lowered or bypassed.
 
 Run by hand (dry-run is the default; `--execute` is what acts, as for `apply`):
 
@@ -49,6 +49,37 @@ Freed space is always the measured change of `statvfs` on the data volume, taken
 ## Worktree retention
 
 `retention` removes campaign worktrees that have been idle (directory modification time) for at least `--min-idle-days` (default 7; must be greater than 0), regardless of the free-space target. A candidate must pass every existing check: clean (no tracked change, no unexpected untracked file, no stash, no ignored secret-like file), HEAD contained in a remote ref, no process cwd inside, not used by a not-done lane job, no `.lane-keep` marker, and not `cbx-v2-product`, `cbx-tick` or another protected name. Idleness is the worktree directory's own mtime, which is coarse: editing a file deeper in the tree does not necessarily update it. Expect small physical savings; the command prints the measured figure only after `--execute`, and the `size_estimate` in the audit log is logical size, not space freed.
+
+## Preview artifact retention (CIB-158 follow-up)
+
+Measured 2026-12-17: the merged mechanism worked (the tick's preventive run executed and `brew cleanup` freed 1.07 GiB) but then stopped at "no more candidates". The remaining growth was in another project's preview-execution directory under the campaign root (about 12 GiB of per-run `node_modules` over roughly 226 run directories and about 1.4 GiB of `.terraform/providers`, growing about 5 GiB per hour while that project was active), which the host-cache allowlist does not cover. Housekeeping also ran only when someone invoked `tick.py`, and free space moves by about 2 GiB through lazy APFS reclamation, so 98 to 100 GiB is unstable against the 100 GiB floor and the 115 GiB target was never reached.
+
+`preview-retention` removes only two reproducible kinds of directory under the preview root (default `~/lightning-dust-mite/preview-execution`, `--preview-root`):
+
+* a `node_modules` directory whose parent directory holds `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock` or `npm-shrinkwrap.json`;
+* a `.terraform/providers` directory whose run directory holds `.terraform.lock.hcl` (only `providers`, not `.terraform`).
+
+Every candidate must satisfy all of: idle for at least `--min-idle-hours` (default 12, must be greater than 0 and not NaN), measured from the newest modification time of the run directory and of the artifact directory, and re-read right before removal; no process has its cwd inside the run directory and no process command line names the run directory or the artifact (`lsof` plus `ps`; an unreadable process table removes nothing); not under any directory whose name contains `ridge-foundation-aM3vK8fI` (LDM evidence) and no path containing a `--keep-substring` value (repeatable; default empty, so name the active run, for example `--keep-substring <active-run-name>`); never reached through a symlink (candidates are checked with `lstat`, symlinks are skipped, the real path must stay inside the real root, and a candidate swapped for a symlink before removal is skipped). The root's own top-level directories (`infra`, `browser`, `evidence`) and everything else (sources, lockfiles, logs, evidence, any other file) are never touched. Removal is `shutil.rmtree` of that one directory, in oldest-first order, within a time budget (900 seconds) and the removal cap; each removal is audited with the path relative to the root, its logical size, and the measured `statvfs` delta. Physical `statvfs` deltas are the accounting, never `du` sizes.
+
+Never touched by any of this: the EngineeringSupervisor application-support directory, Docker volumes, VirtualBox, MobileSync, Downloads.
+
+The tick turns it on (`host_cache_reclaim` passes `preview_retention=True`): in a preventive or reactive run it follows the host caches and precedes the worktree reclaim, only while free space is still below the run's target, under the same rate limit, and a failure is recorded and never stops the tick.
+
+## Scheduled housekeeping (host-local, Intel Mac only)
+
+    python3 tools/campaign/reclaim.py housekeeping [--execute] [--keep-substring RUN]...
+
+Only when free space is below the preventive target (115 GiB, `PREVENTIVE_TRIGGER_BYTES`) it runs host caches, then preview retention, then worktree retention (idle at least 7 days), sharing one time budget (1500 seconds) and stopping as soon as the target is met. It is dry-run unless `--execute`, appends audit records to the lane home's `reclaim-audit.jsonl`, and always exits 0 (a failure is logged and printed). A lock file (`housekeeping.lock` in the lane home, holding the PID and a timestamp) makes a concurrent run or a duplicate launchd firing do nothing; a lock whose PID is gone or that is older than 3 hours is replaced.
+
+The agent template is `docs/engineering/launchd/com.codebax.host-housekeeping.plist.template` (every 1800 seconds, not at load, `Nice` 10, background process type, logs in `~/.cache/codebax-lane/logs`). It is host-local and meant for the campaign's Intel Mac only: it is not part of the product and nothing in the repository installs it. To install, copy the template, replace `__HOME__`, `__PYTHON__` and `__SCRIPT__` with absolute paths, add a `--keep-substring` argument for each active preview run, run `plutil -lint` on it, put it at `~/Library/LaunchAgents/com.codebax.host-housekeeping.plist` and run:
+
+    mkdir -p ~/.cache/codebax-lane/logs
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.codebax.host-housekeeping.plist
+
+To uninstall:
+
+    launchctl bootout gui/$(id -u)/com.codebax.host-housekeeping
+    rm ~/Library/LaunchAgents/com.codebax.host-housekeeping.plist
 
 ## Deliberately not touched
 
