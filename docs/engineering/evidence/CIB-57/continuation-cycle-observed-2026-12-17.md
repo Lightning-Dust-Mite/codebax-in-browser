@@ -39,7 +39,7 @@ For each PR the chain is the one the repository's merge procedure prescribes. Wh
 
 Jira comment ids cited as supplied (ticket-level; not mapped to an individual PR here, and not re-read): CIB-30 32998 and 33006; CIB-57 32999; CIB-55 33000; CIB-158 33025; CIB-42 33056; CIB-14 33057; CIB-33 33058; CIB-65 33060.
 
-Observable continuation: the seven merges span 2026-12-16 12:54 to 2026-12-17 07:48 UTC (about 19 hours), across three tickets of work (CIB-30, CIB-158, CIB-85, CIB-42, CIB-65 by PR title), with each PR merged only after a PASS review on its exact merged head and green hosted CI. Gaps between consecutive merges: #732 to #733 28 minutes; #733 to #734 about 9 hours 20 minutes; #734 to #735 17 minutes; #735 to #736 about 7 hours 42 minutes; #736 to #738 48 minutes; #738 to #739 18 minutes. What happened inside the long gaps (idle wait, user message, wake) is NOT_VERIFIED by GitHub data.
+Observable continuation: the seven merges span 2026-12-16 12:54 to 2026-12-17 07:48 UTC (about 19 hours), across five tickets by PR title (CIB-30, CIB-158, CIB-85, CIB-42, CIB-65), with each PR merged only after a PASS review on its exact merged head and green hosted CI. Gaps between consecutive merges: #732 to #733 28 minutes; #733 to #734 about 9 hours 20 minutes; #734 to #735 17 minutes; #735 to #736 about 7 hours 42 minutes; #736 to #738 48 minutes; #738 to #739 18 minutes. What happened inside the long gaps (idle wait, user message, wake) is NOT_VERIFIED by GitHub data.
 
 ## What the Stop gate (#492) did and does
 
