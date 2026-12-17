@@ -8,6 +8,8 @@ export const NOT_RUN_WORDS = Object.freeze(["NOT_RUN", "NOT_VERIFIED"]);
 
 export const BUDGET_IDS = Object.freeze(["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10"]);
 
+// Names come from the Jira CIB-65 scope text quoted in docs/engineering/evidence/RECON-2026-12-09/CIB-65.md:
+// memory, idle CPU, network, storage footprint, energy, thermal state, long tasks, worker lifecycle.
 export const DEVICE_FIELDS = Object.freeze([
   "memory",
   "idle_cpu",
@@ -28,6 +30,7 @@ export const PROFILES = Object.freeze({
   IPHONE_SAFARI: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
   IPAD_SAFARI: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
   ANDROID_PHONE_FIREFOX: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
+  // ANDROID_TABLET_FIREFOX is a proposed class, not in the plan section 11 priority list.
   ANDROID_TABLET_FIREFOX: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
   LOW_RAM_DEVICE: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
   MIDHIGH_DEVICE: Object.freeze({ kind: "device", label: null, intended: "REAL_DEVICE" }),
@@ -93,7 +96,7 @@ export function runSelfTest({ now = () => performance.now(), samples = 200 } = {
   };
 }
 
-export function buildResult({ profile, selfTest = null, roundTripStatus = null }) {
+export function buildResult({ profile, selfTest = null, roundTripOk = false }) {
   const def = PROFILES[profile];
   if (!def) throw new Error(`unknown profile: ${profile}`);
   const reason =
@@ -115,54 +118,107 @@ export function buildResult({ profile, selfTest = null, roundTripStatus = null }
     claims: { device_performance: false, battery: false, thermal: false },
   };
   if (def.kind === "proxy" && selfTest) {
-    const ok = selfTest.non_monotonic_count === 0 && selfTest.clock_resolution_ms !== null;
     result.harness_selftest = {
       ...selfTest,
-      status: ok ? "PASS" : "FAIL",
-      schema_round_trip: roundTripStatus ?? "NOT_RUN",
+      harness_ok: selfTest.non_monotonic_count === 0 && selfTest.clock_resolution_ms !== null,
+      schema_round_trip_ok: roundTripOk,
     };
   }
   return result;
 }
 
-/** Returns an array of error strings; empty means valid. */
+const TOP_KEYS = Object.freeze([
+  "schema",
+  "profile",
+  "environment_label",
+  "intended_label",
+  "harness_selftest",
+  "budgets",
+  "device_fields",
+  "claims",
+]);
+const ENTRY_STRING_KEYS = Object.freeze(["status", "reason", "owner", "trigger"]);
+const SELFTEST_KEYS = Object.freeze([
+  "scope",
+  "samples",
+  "clock_resolution_ms",
+  "non_monotonic_count",
+  "loop_p50_ms",
+  "loop_p95_ms",
+  "loop_max_ms",
+  "loop_jitter_ms",
+  "harness_ok",
+  "schema_round_trip_ok",
+]);
+const CLAIM_KEYS = Object.freeze(["device_performance", "battery", "thermal"]);
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Returns an array of error strings; empty means valid. Strict whitelist: no extra keys anywhere. */
 export function validateResult(r) {
   const errs = [];
-  if (r === null || typeof r !== "object") return ["result must be an object"];
+  if (!isObj(r)) return ["result must be an object"];
+  for (const k of Object.keys(r)) if (!TOP_KEYS.includes(k)) errs.push(`unknown top-level key: ${k}`);
   if (r.schema !== SCHEMA) errs.push(`schema must be ${SCHEMA}`);
   const def = PROFILES[r.profile];
   if (!def) errs.push(`unknown profile: ${r.profile}`);
   else {
-    if (r.environment_label !== def.label) errs.push(`environment_label must be ${def.label} for ${r.profile}`);
+    if (r.environment_label !== def.label && !(def.kind === "device" && r.environment_label === "REAL_DEVICE")) {
+      errs.push(`environment_label must be ${def.label} for ${r.profile}`);
+    }
     if (r.intended_label !== def.intended) errs.push(`intended_label must be ${def.intended} for ${r.profile}`);
   }
-  const checkEntry = (where, e, allowRealVerdict) => {
-    if (e === null || typeof e !== "object") return errs.push(`${where} must be an object`);
+  const real = r.environment_label === "REAL_DEVICE";
+  const checkEntry = (where, e) => {
+    if (!isObj(e)) return errs.push(`${where} must be an object`);
+    for (const [k, v] of Object.entries(e)) {
+      if (ENTRY_STRING_KEYS.includes(k)) {
+        if (typeof v !== "string") errs.push(`${where}.${k} must be a string`);
+      } else if (k === "value" && real) {
+        if (typeof v !== "number" || !Number.isFinite(v)) errs.push(`${where}.value must be a finite number`);
+      } else errs.push(`${where}.${k} is not an allowed key`);
+    }
     if (!STATUS_WORDS.includes(e.status)) return errs.push(`${where}.status must be one of ${STATUS_WORDS.join("/")}`);
     if (NOT_RUN_WORDS.includes(e.status)) {
       if (!e.owner || !e.trigger) errs.push(`${where} ${e.status} requires owner and trigger`);
-    } else if (!allowRealVerdict) {
+      if ("value" in e) errs.push(`${where} ${e.status} must not carry a value`);
+    } else if (!real) {
       errs.push(`${where} ${e.status} is not allowed without a REAL_DEVICE environment_label`);
     }
-    for (const [k, v] of Object.entries(e)) {
-      if (typeof v === "number" && !allowRealVerdict) errs.push(`${where}.${k} numeric value not allowed here`);
+  };
+  const checkGroup = (name, group, allowed) => {
+    if (!isObj(group)) return errs.push(`${name} must be an object`);
+    for (const k of Object.keys(group)) if (!allowed.includes(k)) errs.push(`${name}.${k} is not an allowed name`);
+    for (const k of allowed) {
+      if (!(k in group)) errs.push(`${name}.${k} missing`);
+      else checkEntry(`${name}.${k}`, group[k]);
     }
   };
-  const real = r.environment_label === "REAL_DEVICE";
-  for (const id of BUDGET_IDS) {
-    if (!r.budgets || !(id in r.budgets)) errs.push(`budgets.${id} missing`);
-    else checkEntry(`budgets.${id}`, r.budgets[id], real);
+  checkGroup("budgets", r.budgets, BUDGET_IDS);
+  checkGroup("device_fields", r.device_fields, DEVICE_FIELDS);
+  if (!isObj(r.claims)) errs.push("claims must be an object");
+  else {
+    for (const k of Object.keys(r.claims)) if (!CLAIM_KEYS.includes(k)) errs.push(`claims.${k} is not an allowed key`);
+    if (!real) {
+      for (const k of CLAIM_KEYS) {
+        if (r.claims[k] !== false) errs.push(`claims.${k} must be false without REAL_DEVICE`);
+      }
+    }
   }
-  for (const f of DEVICE_FIELDS) {
-    if (!r.device_fields || !(f in r.device_fields)) errs.push(`device_fields.${f} missing`);
-    else checkEntry(`device_fields.${f}`, r.device_fields[f], real);
-  }
-  if (!r.claims || r.claims.device_performance !== false || r.claims.battery !== false || r.claims.thermal !== false) {
-    if (!real) errs.push("claims.device_performance/battery/thermal must all be false without REAL_DEVICE");
-  }
-  if (r.harness_selftest) {
+  if (r.harness_selftest !== null && r.harness_selftest !== undefined) {
+    const t = r.harness_selftest;
     if (r.profile !== "DESKTOP_PROXY") errs.push("harness_selftest is only valid for DESKTOP_PROXY");
-    else if (!STATUS_WORDS.includes(r.harness_selftest.status)) errs.push("harness_selftest.status invalid");
+    if (!isObj(t)) errs.push("harness_selftest must be an object");
+    else {
+      for (const [k, v] of Object.entries(t)) {
+        if (!SELFTEST_KEYS.includes(k)) errs.push(`harness_selftest.${k} is not an allowed key`);
+        else if (k === "scope" && typeof v !== "string") errs.push("harness_selftest.scope must be a string");
+        else if (k.endsWith("_ok") && typeof v !== "boolean") errs.push(`harness_selftest.${k} must be a boolean`);
+        else if (!k.endsWith("_ok") && k !== "scope" && v !== null && typeof v !== "number") {
+          errs.push(`harness_selftest.${k} must be a number or null`);
+        }
+      }
+    }
   }
   return errs;
 }
@@ -182,7 +238,12 @@ export function formatSummary(r) {
     `profile=${r.profile} environment_label=${r.environment_label ?? "NONE"}`,
     STATUS_WORDS.map((w) => `${w}=${c[w]}`).join(" "),
   ];
-  if (r.harness_selftest) lines.push(`harness_selftest=${r.harness_selftest.status} (harness only; not a device number)`);
+  if (r.harness_selftest) {
+    const t = r.harness_selftest;
+    lines.push(
+      `harness_ok=${t.harness_ok} schema_round_trip_ok=${t.schema_round_trip_ok} (harness only; not a device number)`,
+    );
+  }
   lines.push("device performance, battery and thermal: NOT_RUN (no device measured)");
   return lines.join("\n");
 }

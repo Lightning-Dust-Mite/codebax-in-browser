@@ -16,7 +16,7 @@ Result schema `cib65-perf/1`. Status words are only `PASS`, `FAIL`, `NOT_RUN`, `
 
 Only with `--profile DESKTOP_PROXY`: synthetic in-process timing of the harness itself
 (clock resolution, a fixed busy-loop's P50/P95/max and jitter, non-monotonic clock count) and a
-schema round-trip (serialise, parse, validate). This is harness validation (calibration step C1).
+schema round-trip (reported as `harness_ok` / `schema_round_trip_ok` booleans, not status words) (serialise, parse, validate). This is harness validation (calibration step C1).
 
 ## What is NOT measured
 
@@ -25,10 +25,10 @@ schema round-trip (serialise, parse, validate). This is harness validation (cali
 - Budgets B1-B10 (`docs/discovery/mobile/data/budgets.json`) are all `NOT_RUN`.
 - The self-test numbers describe this harness on the host machine and must not be quoted as mobile evidence.
 
-Every budget and device field (memory, idle_cpu, network, storage, battery_energy, thermal_state,
+The eight device field names come from the Jira CIB-65 scope text quoted in `docs/engineering/evidence/RECON-2026-12-09/CIB-65.md`. Every budget and device field (memory, idle_cpu, network, storage, battery_energy, thermal_state,
 long_tasks, worker_lifecycle) is `NOT_RUN` with an owner and a trigger: a real device or simulator run,
 the CIB-63 / CIB-72 owner step. Device profile names (`IPHONE_SAFARI`, `IPAD_SAFARI`,
 `ANDROID_PHONE_FIREFOX`, `ANDROID_TABLET_FIREFOX`, `LOW_RAM_DEVICE`, `MIDHIGH_DEVICE`) are device classes
-from the plan; naming one does not mean such a device exists (see the inventory table in the plan).
+from the plan (`ANDROID_TABLET_FIREFOX` is a proposed class, not in the plan priority list); naming one does not mean such a device exists (see the inventory table in the plan).
 A `PASS`/`FAIL` budget verdict is rejected by the validator unless `environment_label` is `REAL_DEVICE`,
 which this skeleton never emits.

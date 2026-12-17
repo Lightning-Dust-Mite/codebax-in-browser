@@ -2,6 +2,7 @@
 // CIB-65 mobile perf harness skeleton runner. Usage: node run.mjs --profile <name> --out <file.json>
 // Never launches a browser. DESKTOP_PROXY runs only the harness self-test; device profiles emit NOT_RUN records.
 import { writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { buildResult, formatSummary, profileNames, runSelfTest, validateResult } from "./lib.mjs";
 
 export function parseArgs(argv) {
@@ -24,10 +25,10 @@ export function execute(profile) {
   const draft = buildResult({ profile, selfTest });
   const back = JSON.parse(JSON.stringify(draft));
   const same = JSON.stringify(back) === JSON.stringify(draft) && validateResult(back).length === 0;
-  return buildResult({ profile, selfTest, roundTripStatus: same ? "PASS" : "FAIL" });
+  return buildResult({ profile, selfTest, roundTripOk: same });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = parseArgs(process.argv.slice(2));
     const result = execute(args.profile);
@@ -36,7 +37,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(args.out, `${JSON.stringify(result, null, 2)}\n`);
     console.log(formatSummary(result));
     const st = result.harness_selftest;
-    process.exit(st && (st.status !== "PASS" || st.schema_round_trip !== "PASS") ? 1 : 0);
+    process.exit(st && !(st.harness_ok && st.schema_round_trip_ok) ? 1 : 0);
   } catch (e) {
     console.error(String(e.message ?? e));
     process.exit(2);
