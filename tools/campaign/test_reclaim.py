@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -1042,12 +1043,28 @@ class PreviewBase(Fixture):
         self.t = 1_000_000.0 + 30 * 86400.0
         self.attached: tuple[set[str], list[str]] = (set(), [])
         self.made: list[Path] = []
+        self.tmp_home = Path(self.tmp.name).resolve()
+        self.plock = self.tmp_home / "plock" / "housekeeping.lock"
 
     def procs(self) -> tuple[set[str], list[str]]:
         return self.attached
 
     def free_fn(self) -> int:
         return self.free + sum(GIB for p in self.made if not p.exists())
+
+    def cpr(self, root: Path, **kw: Any) -> dict[str, Any]:
+        """clean_preview_retention with the injected home, lock and keep file (never the real ones)."""
+        base: dict[str, Any] = {"home": self.tmp_home, "lock_path": self.plock, "keep_file": self.tmp_home / "no-keep.txt"}
+        base |= {"keep_env": {}, "free": self.free_fn}
+        return reclaim.clean_preview_retention(root, **{**base, **kw})
+
+    def stamp_tree(self, run_dir: Path, age_h: float) -> None:
+        """Age every entry of the run dir except what lives inside an artifact (the scan skips those), the run dir last."""
+        for dp, dns, fns in os.walk(run_dir):
+            dns[:] = [d for d in dns if d not in ("node_modules", "providers")]
+            for n in (*dns, *fns):
+                self.stamp(Path(dp) / n, age_h)
+            self.stamp(Path(dp), age_h)
 
     def stamp(self, p: Path, age_h: float) -> None:
         os.utime(p, (self.t - age_h * 3600, self.t - age_h * 3600), follow_symlinks=False)
@@ -1063,8 +1080,8 @@ class PreviewBase(Fixture):
         (run_dir / "src" / "keep.ts").write_text("source")
         if lock:
             (run_dir / lock).write_text("{}")
+        self.stamp_tree(run_dir, age_h)
         self.stamp(a, age_h)
-        self.stamp(run_dir, age_h)
         self.made.append(a)
         return a
 
@@ -1072,7 +1089,7 @@ class PreviewBase(Fixture):
         args: dict[str, object] = {
             "execute": True, "audit_log": self.audit, "procs": self.procs, "free": self.free_fn, "clock": self.clock,
         }  # fmt: skip
-        return reclaim.clean_preview_retention(self.pv, **{**args, **kw})  # type: ignore[arg-type]
+        return self.cpr(self.pv, **{**args, **kw})
 
 
 class PreviewRetention(PreviewBase):
@@ -1092,7 +1109,7 @@ class PreviewRetention(PreviewBase):
 
     def test_dry_run_is_the_default_and_removes_nothing(self) -> None:
         a = self.mk("run1")
-        out = reclaim.clean_preview_retention(self.pv, audit_log=self.audit, procs=self.procs, free=self.free_fn, clock=self.clock)
+        out = self.cpr(self.pv, audit_log=self.audit, procs=self.procs, clock=self.clock)
         self.assertTrue(a.is_dir())
         self.assertFalse(out["executed"])
         self.assertEqual(len(out["removed"]), 1)  # reported as would-remove
@@ -1177,15 +1194,13 @@ class PreviewRetention(PreviewBase):
         out = self.clean(procs=swap)
         self.assertTrue((outside / "pkg").is_dir())
         self.assertEqual(out["removed"], [])
-        self.assertEqual(out["skipped"]["rechecked"], 1)
+        self.assertEqual(out["skipped"]["changed-type"], 1)
 
     def test_a_symlinked_root_is_resolved_and_contained(self) -> None:
         a = self.mk("run1")
         alias = Path(self.tmp.name).resolve() / "alias"
         alias.symlink_to(self.pv)
-        out = reclaim.clean_preview_retention(
-            alias, execute=True, audit_log=self.audit, procs=self.procs, free=self.free_fn, clock=self.clock
-        )
+        out = self.cpr(alias, execute=True, audit_log=self.audit, procs=self.procs, clock=self.clock)
         self.assertFalse(a.exists())
         self.assertEqual(out["removed"][0]["path"], "g/run1/node_modules")
 
@@ -1250,13 +1265,226 @@ class PreviewRetention(PreviewBase):
         self.assertEqual((len(out["removed"]), out["stopped"]), (1, "removal cap"))
 
     def test_missing_root_is_a_noop(self) -> None:
-        out = reclaim.clean_preview_retention(self.pv / "nope", execute=True, audit_log=self.audit, procs=self.procs)
+        out = self.cpr(self.pv / "nope", execute=True, audit_log=self.audit, procs=self.procs)
         self.assertEqual((out["stopped"], out["removed"]), ("root missing", []))
+
+    def hooked(self, hook: Callable[[], None]) -> Callable[[], tuple[set[str], list[str]]]:
+        """A process provider that first runs `hook` (the injected change between the walk and the removal)."""
+
+        def procs() -> tuple[set[str], list[str]]:
+            hook()
+            return set(), []
+
+        return procs
+
+    def test_activity_is_a_bounded_recursive_scan_not_the_direct_child_mtime(self) -> None:
+        a = self.mk("deep")
+        live = a.parent / "src" / "live.log"
+        live.write_text("x")
+        self.stamp(live, 1.0)  # a fresh file deeper in the run; the run dir and src keep their old mtimes
+        self.stamp(live.parent, 48.0)
+        self.stamp(a.parent, 48.0)
+        out = self.clean()
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["not-idle"], 1)
+        self.stamp(live, 48.0)
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)  # idle again once that file is old
+
+    def test_a_fresh_log_next_to_the_artifact_and_a_fresh_package_lock_marker_count(self) -> None:
+        a = self.mk("r1")
+        (a.parent / "run.log").write_text("x")
+        self.stamp(a.parent / "run.log", 1.0)
+        self.stamp(a.parent, 48.0)
+        b = self.mk("r2")
+        (b / ".package-lock.json").write_text("{}")
+        self.stamp(b / ".package-lock.json", 1.0)
+        out = self.clean()
+        self.assertTrue(a.is_dir() and b.is_dir())
+        self.assertEqual(out["skipped"]["not-idle"], 2)
+
+    def test_the_scan_skips_other_node_modules_subtrees_but_not_other_directories(self) -> None:
+        a = self.mk("r1")
+        inner = a / "pkg" / "f.js"
+        self.stamp(inner, 0.0)  # fresh content INSIDE the artifact being removed is not activity
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+
+    def test_a_scan_that_hits_a_bound_is_treated_as_active(self) -> None:
+        a = self.mk("r1")
+        with mock.patch.object(reclaim, "PREVIEW_SCAN_ENTRIES", 1):
+            out = self.clean()
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["active-or-unscannable"], 1)
+        b = self.mk("r2")
+        deep = b.parent / "a" / "b" / "c" / "d" / "e"
+        deep.mkdir(parents=True)
+        (deep / "f").write_text("x")
+        self.stamp_tree(b.parent, 48.0)
+        out = self.clean()
+        self.assertTrue(b.is_dir())  # unscanned content below the depth bound
+        self.assertEqual(out["skipped"]["active-or-unscannable"], 1)
+
+    def test_keep_sources_env_file_and_cli_are_merged(self) -> None:
+        envrun = self.mk("run-env")
+        filerun = self.mk("run-file")
+        clirun = self.mk("run-cli")
+        free = self.mk("run-free")
+        kf = self.tmp_home / "preview-keep.txt"
+        kf.write_text("# comment\n\n  run-file  \n")
+        out = self.clean(keep=["run-cli"], keep_env={"CBX_PREVIEW_KEEP": " run-env , ,x-nomatch"}, keep_file=kf)
+        self.assertTrue(envrun.is_dir() and filerun.is_dir() and clirun.is_dir())
+        self.assertFalse(free.exists())
+        self.assertEqual(out["skipped"]["keep-list"], 3)
+        self.assertEqual(reclaim.preview_keep_sources({}, self.tmp_home / "missing.txt"), [])
+        os.environ.pop("CBX_PREVIEW_KEEP", None)
+        self.assertEqual(reclaim.preview_keep_sources(None, kf), ["run-file"])
+
+    def test_the_keep_file_defaults_to_the_lane_home(self) -> None:
+        self.lane_home.mkdir(parents=True)
+        (self.lane_home / "preview-keep.txt").write_text("run-lane\n")
+        a = self.mk("run-lane")
+        self.cpr(self.pv, execute=True, audit_log=self.audit, procs=self.procs, clock=self.clock, keep_file=None)
+        self.assertTrue(a.is_dir())
+
+    def test_the_root_must_be_strictly_under_home(self) -> None:
+        for bad in ("", "  ", "/", str(self.tmp_home), "relative/path", "/private/tmp", str(self.tmp_home.parent)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.cpr(Path(bad), execute=True, audit_log=self.audit, procs=self.procs)
+        self.assertEqual(reclaim.check_preview_root(self.pv, self.tmp_home), str(self.pv))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            reclaim.main(["preview-retention", "--preview-root", ""])
+        with redirect_stderr(StringIO()) as err:
+            self.assertEqual(reclaim.main(["preview-retention", "--preview-root", "/"]), 2)
+        self.assertIn("home", err.getvalue())
+
+    def test_a_node_modules_directly_under_the_root_is_neither_a_candidate_nor_descended_into(self) -> None:
+        inner = self.pv / "node_modules" / "inner"
+        (inner / "node_modules" / "pkg").mkdir(parents=True)
+        (inner / "package-lock.json").write_text("{}")
+        (self.pv / "package-lock.json").write_text("{}")
+        for p in (
+            self.pv / "node_modules",
+            inner,
+            inner / "node_modules",
+            inner / "package-lock.json",
+            self.pv,
+            self.pv / "package-lock.json",
+        ):
+            self.stamp(p, 500.0)
+        out = self.clean()
+        self.assertEqual(out["removed"], [])
+        self.assertTrue((inner / "node_modules" / "pkg").is_dir())
+        self.assertEqual(out["skipped"]["root-level-artifact"], 1)
+
+    def test_preview_retention_takes_the_housekeeping_lock_and_skips_when_held(self) -> None:
+        a = self.mk("r1")
+        self.plock.parent.mkdir(parents=True)
+        self.plock.write_text(json.dumps({"pid": os.getpid(), "ts": self.t}))
+        out = self.clean()
+        self.assertEqual((out["stopped"], out["removed"]), ("lock held", []))
+        self.assertTrue(a.is_dir())
+        self.assertTrue(self.plock.exists())
+        self.plock.unlink()
+        self.assertEqual(len(self.clean()["removed"]), 1)
+        self.assertFalse(self.plock.exists())  # released
+        b = self.mk("r2")
+        self.plock.write_text(json.dumps({"pid": os.getpid(), "ts": self.t}))
+        self.assertEqual(len(self.clean(take_lock=False)["removed"]), 1)  # the housekeeping entry holds it itself
+        self.assertFalse(b.exists())
+
+    def test_each_walk_and_recheck_guard_works_alone(self) -> None:
+        # walk layer: lockfile, idle, containment
+        nolock = self.mk("nolock", lock=None)
+        young = self.mk("young", age_h=1.0)
+        out = self.clean()
+        self.assertEqual((out["skipped"]["no-lockfile"], out["skipped"]["not-idle"]), (1, 1))
+        self.assertTrue(nolock.is_dir() and young.is_dir())
+        real = os.path.realpath
+        outside = self.mk("outside")
+
+        def fake(p: str, **kw: Any) -> str:
+            return str(p) + "-elsewhere" if str(p).endswith("outside/node_modules") else real(p, **kw)
+
+        with mock.patch.object(reclaim.os.path, "realpath", side_effect=fake):
+            out = self.clean()
+        self.assertTrue(outside.is_dir())
+        self.assertEqual(out["skipped"]["outside-root"], 1)
+
+    def test_recheck_lockfile_alone(self) -> None:
+        a = self.mk("r1")
+        out = self.clean(procs=self.hooked(lambda: (a.parent / "package-lock.json").unlink()))
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["no-lockfile-now"], 1)
+
+    def test_recheck_idle_alone(self) -> None:
+        a = self.mk("r1")
+
+        def touch() -> None:
+            (a.parent / "src" / "live.log").write_text("x")  # fresh activity after the walk judged the run idle
+
+        out = self.clean(procs=self.hooked(touch))
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["touched-since-walk"], 1)
+
+    def test_recheck_type_alone(self) -> None:
+        a = self.mk("r1")
+
+        def to_file() -> None:
+            shutil.rmtree(a)
+            a.write_text("not a dir")
+            self.stamp(a, 48.0)
+            self.stamp(a.parent, 48.0)
+
+        out = self.clean(procs=self.hooked(to_file))
+        self.assertTrue(a.is_file())
+        self.assertEqual(out["skipped"]["changed-type"], 1)
+
+    def test_recheck_containment_alone(self) -> None:
+        a = self.mk("r1")
+        run_dir = a.parent
+        moved = run_dir.with_name("r1-moved")
+
+        def swap_parent() -> None:
+            run_dir.rename(moved)
+            run_dir.symlink_to(moved)  # the artifact path now resolves through a symlinked parent
+            self.stamp_tree(moved, 48.0)
+            self.stamp(moved, 48.0)
+
+        out = self.clean(procs=self.hooked(swap_parent))
+        self.assertTrue((moved / "node_modules").is_dir())
+        self.assertEqual(out["skipped"]["outside-root"], 1)
+
+    def test_process_snapshot_fails_closed_except_the_benign_lsof_case(self) -> None:
+        ps_line = " 123     1 Mon Dec 17 10:00:00 2026 /bin/sleep 5\n"
+
+        def run(rc: int, out: str) -> Any:
+            return lambda *a, **k: subprocess.CompletedProcess(a, rc, stdout=out, stderr="")
+
+        cwds, cmds = reclaim.process_snapshot(run(0, "p1\nn/a/b\n"), lambda: ps_line)
+        self.assertEqual((cwds, cmds), ({"/a/b"}, ["/bin/sleep 5"]))
+        self.assertEqual(reclaim.process_snapshot(run(1, ""), lambda: ps_line)[0], set())  # the one benign case
+        for name, r, ps in (
+            ("rc1 empty, no ps rows", run(1, ""), lambda: ""),
+            ("rc1 with output", run(1, "n/a\n"), lambda: ps_line),
+            ("rc2", run(2, ""), lambda: ps_line),
+        ):
+            with self.subTest(name), self.assertRaises(OSError):
+                reclaim.process_snapshot(r, ps)
+
+        def timeout(*a: Any, **k: Any) -> Any:
+            raise subprocess.TimeoutExpired("lsof", 1)
+
+        def ps_boom() -> str:
+            raise OSError("ps failed")
+
+        with self.assertRaises(OSError):
+            reclaim.process_snapshot(timeout, lambda: ps_line)
+        with self.assertRaises(OSError):
+            reclaim.process_snapshot(run(0, ""), ps_boom)
 
     def test_reclaim_once_runs_it_only_when_enabled_and_below_target(self) -> None:
         a = self.mk("run1")
         kw: dict[str, Any] = {"busy": lambda: set(), "free": self.free_fn, "target_bytes": 110 * GIB}
-        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock}
+        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock, "home": self.tmp_home, "keep_env": {}}
         self.free = 90 * GIB
         off = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0, **kw)
         self.assertNotIn("preview_retention", off)  # default off for existing callers
@@ -1285,7 +1513,7 @@ class PreviewRetention(PreviewBase):
             return 0, ""
 
         self.free = 90 * GIB
-        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock}
+        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock, "home": self.tmp_home, "keep_env": {}}
         ckw = {"runner": runner, "which": lambda t: f"/bin/{t}" if t == "uv" else None}
         with mock.patch.object(reclaim, "clean_preview_retention", spy):
             out = reclaim.reclaim_once(
@@ -1326,7 +1554,7 @@ class Housekeeping(PreviewBase):
         args: dict[str, Any] = {
             "audit_log": self.audit, "lock_path": self.lock, "free": self.free_fn, "clock": self.clock,
             "cache_kw": {"runner": self.runner, "which": lambda t: f"/bin/{t}" if t == "uv" else None},
-            "preview_kw": {"root": self.pv, "procs": self.procs},
+            "preview_kw": {"root": self.pv, "procs": self.procs, "home": self.tmp_home, "keep_env": {}},
             "worktree_kw": {"busy": lambda: set()},
         }  # fmt: skip
         return reclaim.housekeeping(self.repo, self.root, **{**args, **kw})
@@ -1395,13 +1623,19 @@ class Housekeeping(PreviewBase):
     def test_a_stale_lock_is_taken_over(self) -> None:
         self.free = 90 * GIB
         self.lock.parent.mkdir(parents=True)
-        for held in ({"pid": 2**22 + 12345, "ts": self.t - 60}, {"pid": os.getpid(), "ts": self.t - 4 * 3600}, None):
+        for held in ({"pid": 2**22 + 12345, "ts": self.t - 60}, None):
             with self.subTest(held=held):
                 self.lock.write_text(json.dumps(held) if held else "garbage")
                 if held is None:
                     self.stamp(self.lock, 4.0)
                 self.assertTrue(self.hk()["ran"])
                 self.assertFalse(self.lock.exists())
+
+    def test_an_old_lock_of_a_live_pid_is_not_taken_over(self) -> None:
+        self.free = 90 * GIB
+        self.lock.parent.mkdir(parents=True)
+        self.lock.write_text(json.dumps({"pid": os.getpid(), "ts": self.t - 10 * 3600}))
+        self.assertFalse(self.hk()["ran"])
 
     def test_acquire_is_exclusive_and_release_only_by_the_owner(self) -> None:
         self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=111, alive=lambda p: True))
