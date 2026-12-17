@@ -140,6 +140,23 @@ Invalid runs (hidden or unfocused page, thermal state not nominal at start, char
 
 Ask nothing to be bought. The owner records, in a table appended to this file by PR or in the ticket, for each device already owned and willing to be used: model and year, SoC if known, RAM, OS and version and whether it can update, browser (Safari / Firefox release channel), battery health %, storage free, a spare/test Apple ID or Android account, whether USB debugging or Web Inspector may be enabled, whether the device may be used for multi-hour battery or thermal runs, and whether it may be left unlocked on a stand. The harness records the same fields per run. Cover, in priority order, what exists: one low-RAM device (the most informative for B1/B10), one mid/high device, an iPhone, an iPad, an Android phone; absent classes stay `NOT_RUN` and are never filled in by emulation.
 
+### Device inventory table (CIB-65)
+
+Rows are the device classes this plan names (section 11 priority list; founder packet B6 OQ-2/OQ-8 name iPhone, iPad and Android as targets; Safari on iOS/iPadOS and Firefox on Android per the same packet). No model, OS version, RAM or ownership is recorded anywhere in the repository, so none is stated here: unknown is `NOT_VERIFIED`, a class not yet attempted is `NOT_RUN`. Nothing is invented and no purchase is requested. Harness profile names are in `benchmarks/mobile-perf/`.
+
+| Device | OS | Browser | Access (owned/borrowed/none) | Status | Owner step |
+|---|---|---|---|---|---|
+| Low-RAM phone (most informative for B1/B10) | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | Owner states model, RAM and OS of an owned low-RAM device, or records "none" (OQ-2); profile `LOW_RAM_DEVICE` |
+| Mid/high phone | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | NOT_VERIFIED | Same owner record; profile `MIDHIGH_DEVICE` |
+| iPhone | NOT_VERIFIED | Safari (target per B6) | NOT_VERIFIED | NOT_RUN | Owner records model/iOS; CIB-63 probe then CIB-72 real-device run; profile `IPHONE_SAFARI` |
+| iPad | NOT_VERIFIED | Safari (target per B6) | NOT_VERIFIED | NOT_RUN | Owner records model/iPadOS; CIB-63/CIB-72; profile `IPAD_SAFARI` |
+| Android phone | NOT_VERIFIED | Firefox for Android (Tier 1 candidate) | NOT_VERIFIED | NOT_RUN | Owner records model/Android; USB debugging allowed?; CIB-63/CIB-72; profile `ANDROID_PHONE_FIREFOX` |
+| Android tablet | NOT_VERIFIED | Firefox for Android | NOT_VERIFIED | NOT_RUN | Owner records model, or "none"; profile `ANDROID_TABLET_FIREFOX` |
+| iOS Simulator (host Mac) | NOT_VERIFIED | Safari | owned host Mac; Xcode not installed per CIB-61 (`safari.md`) | NOT_RUN | Xcode install is an owner/B3 decision; functional evidence only, never memory, battery or thermal |
+| Android emulator (host Mac) | NOT_VERIFIED | Firefox for Android | owned host Mac; emulator/system image not installed (NOT_VERIFIED) | NOT_RUN | Install per B4 when resource-safe; functional evidence only |
+
+Absent classes stay `NOT_RUN` and are never filled in by emulation. Desktop machines are `DESKTOP_PROXY` and are not inventory rows.
+
 ### Open question list (owner answers; nothing here authorizes spending)
 
 Resolved by founder packet B, 2026-12-03 (`../FOUNDER-DECISIONS-2026-12-03b.md` B6); the questions are kept as asked and the resolutions follow the list. Budget numbers in this plan are unchanged and no budget is weakened.
