@@ -1597,7 +1597,13 @@ class PreviewRetention(PreviewBase):
     def test_the_plist_template_is_well_formed_with_placeholders_filled(self) -> None:
         tpl = Path(__file__).resolve().parents[2] / "docs" / "engineering" / "launchd" / "com.codebax.host-housekeeping.plist.template"
         text = tpl.read_text(encoding="utf-8")
-        for k, v in (("__HOME__", "/h"), ("__PYTHON__", "/p/python3"), ("__SCRIPT__", "/s/reclaim.py"), ("__KEEP_SUBSTRING__", "run-x"), ("__NODE_BIN__", "/n/bin")):
+        for k, v in (
+            ("__HOME__", "/h"),
+            ("__PYTHON__", "/p/python3"),
+            ("__SCRIPT__", "/s/reclaim.py"),
+            ("__KEEP_SUBSTRING__", "run-x"),
+            ("__NODE_BIN__", "/n/bin"),
+        ):
             self.assertIn(k, text)
             text = text.replace(k, v)
         self.assertNotIn("__", text)
