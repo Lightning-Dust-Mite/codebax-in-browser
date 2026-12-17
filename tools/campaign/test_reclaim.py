@@ -3,6 +3,7 @@ injected process table, free-space counter and clock. Nothing here touches ~/lig
 
 import json
 import os
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -15,6 +16,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, cast
 from unittest import mock
+from xml.etree import ElementTree as ET
 
 import reclaim
 
@@ -1070,8 +1072,15 @@ class PreviewBase(Fixture):
         os.utime(p, (self.t - age_h * 3600, self.t - age_h * 3600), follow_symlinks=False)
 
     def mk(
-        self, name: str, *, lock: str | None = "package-lock.json", age_h: float = 48.0, art: str = "node_modules", parent: str = "g"
+        self,
+        name: str,
+        *,
+        lock: str | None = "package-lock.json",
+        age_h: float = 48.0,
+        art: str = "node_modules",
+        parent: str | None = None,
     ) -> Path:
+        parent = f"grp-{name}" if parent is None else parent  # one parent per run: the parent dir is part of the activity scope
         run_dir = self.pv / parent / name
         a = run_dir / ("node_modules" if art == "node_modules" else ".terraform/providers")
         (a / "pkg").mkdir(parents=True)
@@ -1081,7 +1090,15 @@ class PreviewBase(Fixture):
         if lock:
             (run_dir / lock).write_text("{}")
         self.stamp_tree(run_dir, age_h)
+        for c in a.glob("*"):  # the artifact's own top two levels count as activity evidence too
+            for g in c.glob("*"):
+                self.stamp(g, age_h)
+            self.stamp(c, age_h)
         self.stamp(a, age_h)
+        for anc in run_dir.parents:
+            if anc == self.pv:
+                break
+            self.stamp(anc, age_h)
         self.made.append(a)
         return a
 
@@ -1101,10 +1118,10 @@ class PreviewRetention(PreviewBase):
         self.assertFalse(a.exists())
         self.assertTrue((a.parent / "src" / "keep.ts").is_file())
         self.assertTrue((a.parent / "package-lock.json").is_file())
-        self.assertEqual([r["path"] for r in out["removed"]], ["g/run1/node_modules"])
+        self.assertEqual([r["path"] for r in out["removed"]], ["grp-run1/run1/node_modules"])
         self.assertEqual(out["freed_measured"], GIB)
         rec = [r for r in self.audit_records() if r["event"] == "preview_retention"][0]
-        self.assertEqual((rec["path"], rec["measured_delta"], rec["size_estimate"]), ("g/run1/node_modules", GIB, 1000))
+        self.assertEqual((rec["path"], rec["measured_delta"], rec["size_estimate"]), ("grp-run1/run1/node_modules", GIB, 1000))
         self.assertFalse(str(self.pv) in json.dumps(rec))  # relative path only
 
     def test_dry_run_is_the_default_and_removes_nothing(self) -> None:
@@ -1202,7 +1219,7 @@ class PreviewRetention(PreviewBase):
         alias.symlink_to(self.pv)
         out = self.cpr(alias, execute=True, audit_log=self.audit, procs=self.procs, clock=self.clock)
         self.assertFalse(a.exists())
-        self.assertEqual(out["removed"][0]["path"], "g/run1/node_modules")
+        self.assertEqual(out["removed"][0]["path"], "grp-run1/run1/node_modules")
 
     def test_top_level_directories_and_other_content_are_never_candidates(self) -> None:
         for top in ("infra", "browser", "evidence"):
@@ -1217,16 +1234,21 @@ class PreviewRetention(PreviewBase):
         nested = a / "pkg" / "node_modules"
         nested.mkdir()
         (a / "pkg" / "package-lock.json").write_text("{}")
-        self.stamp(a, 48.0)
+        for q in (nested, a / "pkg" / "package-lock.json", a / "pkg", a):
+            self.stamp(q, 48.0)
         for p in (self.pv / "node_modules", *(self.pv / d for d in ("infra", "browser", "evidence"))):
             for q in (p, *p.glob("*"), *p.glob(".terraform/providers")):
                 self.stamp(q, 500.0)  # idle and lockfile-backed: only the root-level rules keep them
         self.stamp(self.pv, 500.0)
-        before = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
+        before = sorted(
+            str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if not p.relative_to(self.pv).parts[0].startswith(("grp-", "pf-top"))
+        )
         out = self.clean()
-        after = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
+        after = sorted(
+            str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if not p.relative_to(self.pv).parts[0].startswith(("grp-", "pf-top"))
+        )
         self.assertEqual(before, after)
-        self.assertEqual(sorted(r["path"] for r in out["removed"]), ["g/run1/node_modules", "pf-top/node_modules"])
+        self.assertEqual(sorted(r["path"] for r in out["removed"]), ["grp-run1/run1/node_modules", "pf-top/node_modules"])
         self.assertFalse(top.exists())  # nested node_modules is part of that one removal
 
     def test_a_process_using_the_run_blocks_removal(self) -> None:
@@ -1305,9 +1327,22 @@ class PreviewRetention(PreviewBase):
 
     def test_the_scan_skips_other_node_modules_subtrees_but_not_other_directories(self) -> None:
         a = self.mk("r1")
-        inner = a / "pkg" / "f.js"
-        self.stamp(inner, 0.0)  # fresh content INSIDE the artifact being removed is not activity
+        deep = a / "pkg" / "sub" / "f.js"
+        deep.parent.mkdir()
+        deep.write_text("x")
+        self.stamp(deep, 0.0)  # fresh content three levels inside the artifact being removed is not activity
+        for q in (deep.parent, a / "pkg", a):
+            self.stamp(q, 48.0)
         self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+
+    def test_a_fresh_entry_in_the_artifacts_top_two_levels_counts_as_activity(self) -> None:
+        a = self.mk("r1")
+        self.stamp(a / "pkg" / "f.js", 1.0)  # level two: node_modules/*/*
+        b = self.mk("r2")
+        self.stamp(b / "pkg", 1.0)  # level one: node_modules/*
+        out = self.clean()
+        self.assertTrue(a.is_dir() and b.is_dir())
+        self.assertEqual(out["skipped"]["not-idle"], 2)
 
     def test_a_scan_that_hits_a_bound_is_treated_as_active(self) -> None:
         a = self.mk("r1")
@@ -1415,6 +1450,109 @@ class PreviewRetention(PreviewBase):
             out = self.clean(procs=self.hooked(lambda: calls.append("walk-done")))
         self.assertTrue(outside.is_dir())
         self.assertEqual(out["skipped"]["outside-root"], 1)
+
+    def nested(self, live_age_h: float | None = None) -> Path:
+        """<pv>/run1/web/{node_modules, package-lock.json} aged 48 h next to <pv>/run1/src, optionally with a fresh run1/src/live.log."""
+        a = self.mk("web", parent="run1")
+        src = a.parent.parent / "src"
+        src.mkdir()
+        log = src / "live.log"
+        log.write_text("x")
+        self.stamp(log, live_age_h if live_age_h is not None else 48.0)
+        self.stamp(src, 48.0)
+        self.stamp(src.parent, 48.0)
+        return a
+
+    def test_a_fresh_file_next_to_the_lockfile_dir_keeps_the_candidate(self) -> None:
+        a = self.nested(live_age_h=1.0)  # run1/src/live.log is fresh, run1/web is old
+        out = self.clean()
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["not-idle"], 1)
+        run1 = a.parent.parent
+        for q in (run1 / "src" / "live.log", run1 / "src", run1):
+            self.stamp(q, 48.0)
+        b_out = self.clean(execute=False)
+        self.assertEqual([r["path"] for r in b_out["removed"]], ["run1/web/node_modules"])  # idle again: a candidate
+
+    def test_the_recheck_also_sees_activity_in_the_parent_directory(self) -> None:
+        a = self.nested()
+
+        def touch() -> None:
+            (a.parent.parent / "src" / "live.log").write_text("fresh")
+
+        out = self.clean(procs=self.hooked(touch))
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["touched-since-walk"], 1)
+
+    def test_a_process_in_any_ancestor_keeps_the_candidate(self) -> None:
+        a = self.nested()
+        run1 = a.parent.parent
+        for name, att in (
+            ("cwd-in-ancestor", ({str(run1)}, [])),
+            ("cwd-in-ancestor-subdir", ({str(run1 / "src")}, [])),
+            ("cmd-names-ancestor", (set(), [f"node {run1}/src/server.js"])),
+        ):
+            with self.subTest(name):
+                self.attached = att
+                out = self.clean()
+                self.assertTrue(a.is_dir())
+                self.assertEqual(out["skipped"]["process-attached"], 1)
+        self.attached = ({str(run1.with_name("run1-b"))}, [f"node {run1}-b/x.js"])  # a sibling sharing a name prefix is not an ancestor
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+
+    def test_a_keep_substring_on_an_ancestor_keeps_the_candidate(self) -> None:
+        a = self.nested()
+        out = self.clean(keep=["run1"])
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["skipped"]["keep-list"], 1)
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+
+    def test_deeper_layouts_stay_candidates_and_siblings_count(self) -> None:
+        a = self.mk("run-x", parent="pf/dec16")
+        b = self.mk("lab", parent="pf/vpc-browser-lab")
+        c = self.mk("next-assets", parent="pf/vpc-browser-lab/dir")
+        out = self.clean(execute=False)
+        self.assertEqual(
+            sorted(r["path"] for r in out["removed"]),
+            ["pf/dec16/run-x/node_modules", "pf/vpc-browser-lab/dir/next-assets/node_modules", "pf/vpc-browser-lab/lab/node_modules"],
+        )
+        self.assertTrue(a.is_dir() and b.is_dir() and c.is_dir())
+        sib = a.parent / "sibling.log"  # a fresh sibling run file in the parent (pf/dec16) blocks run-x
+        sib.write_text("x")
+        self.stamp(sib, 1.0)
+        out = self.clean(execute=False)
+        self.assertNotIn("pf/dec16/run-x/node_modules", [r["path"] for r in out["removed"]])
+
+    def test_a_scandir_error_means_active_never_idle(self) -> None:
+        a = self.mk("r1")
+        with mock.patch.object(reclaim.os, "scandir", side_effect=PermissionError("denied")):
+            self.assertIsNone(reclaim.preview_activity(str(a.parent.parent), str(a.parent), str(a)))
+        out = self.clean(procs=self.hooked(lambda: None))
+        self.assertEqual(len(out["removed"]), 1)  # sanity: without the error it is a candidate
+        c = self.mk("r2")
+        real = os.scandir
+
+        def flaky(path: Any) -> Any:
+            if str(path).endswith("r2/src"):
+                raise PermissionError("denied")
+            return real(path)
+
+        with mock.patch.object(reclaim.os, "scandir", side_effect=flaky):
+            out = self.clean()
+        self.assertTrue(c.is_dir())
+        self.assertEqual(out["skipped"]["active-or-unscannable"], 1)
+
+    def test_the_plist_template_is_well_formed_with_placeholders_filled(self) -> None:
+        tpl = Path(__file__).resolve().parents[2] / "docs" / "engineering" / "launchd" / "com.codebax.host-housekeeping.plist.template"
+        text = tpl.read_text(encoding="utf-8")
+        for k, v in (("__HOME__", "/h"), ("__PYTHON__", "/p/python3"), ("__SCRIPT__", "/s/reclaim.py"), ("__KEEP_SUBSTRING__", "run-x")):
+            self.assertIn(k, text)
+            text = text.replace(k, v)
+        self.assertNotIn("__", text)
+        ET.fromstring(text)  # raises on a malformed document (for example a double hyphen inside the comment)
+        info = plistlib.loads(text.encode())
+        self.assertEqual(info["ProgramArguments"][2:], ["housekeeping", "--execute", "--keep-substring", "run-x"])
+        self.assertEqual((info["StartInterval"], info["RunAtLoad"], info["Nice"]), (1800, False, 10))
 
     def test_recheck_lockfile_alone(self) -> None:
         a = self.mk("r1")
@@ -1638,11 +1776,44 @@ class Housekeeping(PreviewBase):
                 self.assertTrue(self.hk()["ran"])
                 self.assertFalse(self.lock.exists())
 
-    def test_an_old_lock_of_a_live_pid_is_not_taken_over(self) -> None:
-        self.free = 90 * GIB
+    def test_an_old_lock_of_a_live_reclaim_process_is_not_taken_over(self) -> None:
         self.lock.parent.mkdir(parents=True)
-        self.lock.write_text(json.dumps({"pid": os.getpid(), "ts": self.t - 10 * 3600}))
-        self.assertFalse(self.hk()["ran"])
+        self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 10 * 3600}))
+        live = {"alive": lambda p: True, "command": lambda p: "python3 tools/campaign/reclaim.py housekeeping --execute"}
+        self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **live))
+        # the same old lock, but the PID now runs something else (PID reuse): replaced
+        reuse = {"alive": lambda p: True, "command": lambda p: "/usr/bin/vim notes.txt"}
+        self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **reuse))
+        # a live holder younger than 6 h is never replaced, whatever it runs
+        self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 3600}))
+        self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, **reuse))
+        # an unreadable command line keeps blocking
+        self.lock.write_text(json.dumps({"pid": 4242, "ts": self.t - 10 * 3600}))
+        self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, alive=lambda p: True, command=lambda p: None))
+
+    def test_a_garbage_lock_never_blocks_forever(self) -> None:
+        self.lock.parent.mkdir(parents=True)
+        for garbage in (
+            '{"pid": 0, "ts": 1}', '{"pid": -5, "ts": 1}', '{"pid": "12", "ts": 1}', '{"pid": true, "ts": 1}', '{"pid": 1e400, "ts": 1}',
+            '{"pid": 12}', "[]", "not json", "",
+        ):  # fmt: skip
+            with self.subTest(garbage=garbage):
+                self.lock.write_text(garbage)
+                self.stamp(self.lock, 1.0)  # fresh garbage still blocks (it may be a write in progress) ...
+                self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t, pid=1, alive=lambda p: True))
+                self.stamp(self.lock, 4.0)  # ... but not past the 3 h garbage threshold
+                self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=1, alive=lambda p: True))
+                self.lock.unlink()
+
+        def overflow(pid: int) -> bool:
+            raise OverflowError("pid too large")
+
+        self.lock.write_text('{"pid": 99999999999999999999999, "ts": 1}')  # a PID no kernel has: os.kill raises OverflowError
+        self.stamp(self.lock, 4.0)
+        self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=1))
+        self.lock.write_text('{"pid": 77, "ts": 1}')
+        self.stamp(self.lock, 4.0)
+        self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=1, alive=overflow))  # alive() raising: garbage rule
 
     def test_acquire_is_exclusive_and_release_only_by_the_owner(self) -> None:
         self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=111, alive=lambda p: True))
