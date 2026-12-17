@@ -477,8 +477,8 @@ def main(
 
 
 def host_cache_reclaim(**kw: Any) -> dict[str, Any]:
-    """The reclaim the real tick runs: worktree reclaim preceded by the allowlisted host caches (CIB-158)."""
-    return reclaim_mod.reclaim_once(host_caches=True, **kw)
+    """The reclaim the real tick runs: worktree reclaim preceded by the allowlisted host caches and preview retention (CIB-158)."""
+    return reclaim_mod.reclaim_once(host_caches=True, preview_retention=True, **kw)
 
 
 if __name__ == "__main__":
