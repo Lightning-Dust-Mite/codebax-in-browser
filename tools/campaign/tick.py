@@ -476,5 +476,16 @@ def main(
     return 0
 
 
+def host_cache_reclaim(**kw: Any) -> dict[str, Any]:
+    """The reclaim the real tick runs: worktree reclaim preceded by the allowlisted host caches and preview retention (CIB-158)."""
+    return reclaim_mod.reclaim_once(host_caches=True, preview_retention=True, **kw)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main(admit=lane.system_admission, reclaim=reclaim_mod.reclaim_once, free_bytes=reclaim_mod.free_on_data_volume))
+    raise SystemExit(
+        main(
+            admit=lane.system_admission,
+            reclaim=host_cache_reclaim,
+            free_bytes=reclaim_mod.free_on_data_volume,
+        )
+    )

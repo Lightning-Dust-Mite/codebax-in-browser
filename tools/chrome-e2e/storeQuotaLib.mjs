@@ -13,9 +13,13 @@ export function parseArgs(argv) {
   const out = { out: undefined };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out" && i + 1 < argv.length) out.out = argv[++i];
+    else if (argv[i] === "--arm" && i + 1 < argv.length && ARMS.includes(argv[i + 1])) out.arm = argv[++i];
     else throw new Error(`unknown or incomplete argument: ${argv[i]}`);
   }
-  if (out.out === undefined || out.out === "") throw new Error("usage: storeQuotaRun.mjs --out <results.json>");
+  if (out.out === undefined || out.out === "")
+    throw new Error(
+      "usage: storeQuotaRun.mjs --out <results.json> [--arm awaited|deferred|deferred-contended|both|all]",
+    );
   return out;
 }
 
@@ -98,6 +102,42 @@ export function integrityProblems(raw) {
   for (const id of Object.keys(raw.shardCounts))
     if (!ids.has(id)) problems.push(`orphan shards without a manifest: ${id}`);
   return problems;
+}
+
+/**
+ * The A/B arms of the LRU-touch timing (`--arm`). "awaited" and "deferred" (flush before each iteration: a best case) are interleaved
+ * iteration by iteration by "both"; "deferred-contended" runs sequential lookups with no inter-iteration flush (the production shape).
+ * "both" and "all" run all three; "all" is the default of the runner. How to read them: see `timeSplit` in storeQuotaEntry.ts.txt.
+ */
+export const ARMS = ["awaited", "deferred", "deferred-contended", "both", "all"];
+/** Sample arm name to the key it is reported under in `split`. */
+const ARM_KEYS = { awaited: "awaited", deferred: "deferred", "deferred-contended": "deferredContended" };
+
+/**
+ * Per-arm split of `timeSplit` samples (`{arm, readMs, touchMs, totalMs}`): for each arm present, the latency of the caller-visible total,
+ * of the readonly read alone and of the touch portion alone. Same MEASURED/NOT_VERIFIED rules as `latencyReport`: data, never a verdict.
+ */
+export function splitReport(samples, goalMs = LOOKUP_GOAL_MS) {
+  const byArm = {};
+  for (const [arm, key] of Object.entries(ARM_KEYS)) {
+    const xs = samples.filter((s) => s.arm === arm);
+    if (xs.length === 0) continue;
+    byArm[key] = {
+      total: latencyReport(
+        xs.map((s) => s.totalMs),
+        goalMs,
+      ),
+      read: latencyReport(
+        xs.map((s) => s.readMs),
+        goalMs,
+      ),
+      touch: latencyReport(
+        xs.map((s) => s.touchMs),
+        goalMs,
+      ),
+    };
+  }
+  return byArm;
 }
 
 export const assertion = (id, pass, detail, extra = {}) => ({ id, status: pass ? "PASS" : "FAIL", detail, ...extra });
