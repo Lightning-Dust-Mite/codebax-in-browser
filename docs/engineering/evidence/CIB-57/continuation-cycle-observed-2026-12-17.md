@@ -4,7 +4,7 @@ Status: evidence note, documentation only. Verdict words: PASS, FAIL, NOT_RUN, N
 
 ## What this note claims
 
-One sequence of seven merged pull requests on `mvp-1.1` (2026-12-16 to 2026-12-17) shows the campaign carrying work from worker to review to CI to merge to the next dispatch without a user message between those steps. The GitHub facts below were read by the author of this note with `gh pr view N --json state,mergedAt,mergeCommit,title,headRefOid` and `gh pr view N --json comments` (the OWNER-MERGE-REVIEW comments) on 2026-12-17 after `git fetch origin`. Jira comment content was not re-read; ids are cited only as supplied by the coordinator.
+One sequence of nine merged pull requests on `mvp-1.1` (2026-12-16 to 2026-12-17) is consistent with the campaign carrying work from worker to review to CI to merge to the next dispatch without a user message between those steps. The GitHub facts below were read by the author of this note with `gh pr view N --json state,mergedAt,mergeCommit,title,headRefOid` and `gh pr view N --json comments` (the OWNER-MERGE-REVIEW comments) on 2026-12-17 after `git fetch origin`. Jira comment content was not re-read; ids are cited only as supplied by the coordinator.
 
 ## The sequence (GitHub facts, read by the note's author)
 
@@ -19,10 +19,12 @@ Every PR: base `mvp-1.1`, state MERGED. "Review" is the OWNER-MERGE-REVIEW comme
 | #736 | CIB-85 docs scrub, CIB-63/66/16 record refresh | 2026-12-17 06:42 | `38386fa0efd9b316bbeceee15895b2aa70c1e61f` | `1db3b0fb4dc04e032c95e87f6e04f3b2061e537b` | PASS, 0, `independent-subagent-a9f65f86` | 1 of 1 SUCCESS |
 | #738 | CIB-42 real-browser put-phase kill harness | 2026-12-17 07:30 | `a6c434c6474a0b4628679c987d36612ef3db3b2a` | `2e1e348e5abb7d0ec15596da2074267c0571cbbd` | PASS, 0, `independent-subagent-a44018a7` (earlier head `41adf1b03445e6c155b413ae0f4d63fa5b9f09c0`: PASS, 0, `independent-subagent-a13f6565`) | 7 of 7 SUCCESS |
 | #739 | CIB-65 mobile-perf harness skeleton, device inventory | 2026-12-17 07:48 | `72c302ba4ccc4333f577aa1eb00adcc42948e019` | `b4c3ffa7757eb5173c291cbebcf7b628e0cfab4d` | PASS, 0, `independent-subagent-a980d898` | 1 of 1 SUCCESS |
+| #737 | CIB-158 housekeeping preview retention and scheduled run | 2026-12-17 08:25 | `9cbb907ef4b5396f6966b4cd74cdbf50af617491` | `0520997cfe02d89672d367c6b9b01f0d0f3c0ffa` | PASS, 0, `independent-subagent-ad89fe03` (a base-merge delta review; earlier head `df8a10939fc85cb1ff4bce3a712a8589e9d27af9`: PASS, 0, `independent-subagent-a677247b`) | 1 of 1 SUCCESS |
+| #741 | CIB-42 kill harness review nit fixes | 2026-12-17 09:01 | `c099322d18f0b858327b7c05b5b8c539b2ab6522` | `f38c22256622b7abfa8c076352d963068e2f7881` | PASS, 0, `independent-subagent-aff86fab` (earlier head `4e757cdffaaf0b8b5cef4638c10bded9cad06d9c`: PASS, 0, `independent-subagent-a2a15947`) | 7 of 7 SUCCESS |
 
 All review comments are authored by the repository owner account (the merge gate's evidence comment), so the reviewer token identifies the independent reviewer run, not the poster. Whether each reviewer was independent of its worker is as recorded in the token and the PR; it is NOT_VERIFIED here beyond that.
 
-Not in the sequence: #737 (CIB-158 preview retention and scheduled run) was OPEN when this note was written and is not claimed.
+Not in the sequence: #740 (this note's own first version and ledger wave 24, merged 2026-12-17 07:59 UTC) is not counted as one of the observed work PRs. #737 and #741 were added to the table after they merged, with the same read method (`gh pr view` fields and the OWNER-MERGE-REVIEW comments, 2026-12-17).
 
 ## Per-PR chain: worker, review, CI, gate-verified merge, Jira, next dispatch
 
@@ -39,7 +41,7 @@ For each PR the chain is the one the repository's merge procedure prescribes. Wh
 
 Jira comment ids cited as supplied (ticket-level; not mapped to an individual PR here, and not re-read): CIB-30 32998 and 33006; CIB-57 32999; CIB-55 33000; CIB-158 33025; CIB-42 33056; CIB-14 33057; CIB-33 33058; CIB-65 33060.
 
-Observable continuation: the seven merges span 2026-12-16 12:54 to 2026-12-17 07:48 UTC (about 19 hours), across five tickets by PR title (CIB-30, CIB-158, CIB-85, CIB-42, CIB-65), with each PR merged only after a PASS review on its exact merged head and green hosted CI. Gaps between consecutive merges: #732 to #733 28 minutes; #733 to #734 about 9 hours 20 minutes; #734 to #735 17 minutes; #735 to #736 about 7 hours 42 minutes; #736 to #738 48 minutes; #738 to #739 18 minutes. What happened inside the long gaps (idle wait, user message, wake) is NOT_VERIFIED by GitHub data.
+Observable continuation: the nine merges span 2026-12-16 12:54 to 2026-12-17 09:01 UTC (about 20 hours), across five tickets by PR title (CIB-30, CIB-158, CIB-85, CIB-42, CIB-65), with each PR merged only after a PASS review on its exact merged head and green hosted CI. Gaps between consecutive merges: #732 to #733 28 minutes; #733 to #734 about 9 hours 20 minutes; #734 to #735 17 minutes; #735 to #736 about 7 hours 42 minutes; #736 to #738 48 minutes; #738 to #739 18 minutes; #739 to #737 about 37 minutes; #737 to #741 about 35 minutes. What happened inside the long gaps (idle wait, user message, wake) is NOT_VERIFIED by GitHub data.
 
 ## What the Stop gate (#492) did and does
 
@@ -47,9 +49,11 @@ PR #492 `[CIB-57] Facts-based stop check and premature-stop root cause` is MERGE
 
 - It decides from facts (open PRs and their CI, lane jobs, the task queue judged by the dispatcher's rules, a blocker matrix that must classify every open item), not from the hand-edited `CAMPAIGN_STATE.json` status words.
 - Exit 2 (stop refused, stderr fed back to the model) when eligible work remains (a worker task, a PR to review or merge, a red PR to fix), when open items are unclassified, or when work is only in flight (pending CI, running lane job) so a wake must be armed first.
-- Exit 0 (stop allowed) for a STOP file, when nothing is eligible and every open item is classified, when only heavy work remains and the admission checker refuses it (deferred, not blocking), when the bounded block budget is spent (`MAX_STALL` 8 unchanged-fingerprint blocks for eligible work, `MAX_INFLIGHT` 2 for in-flight-only, `MAX_DAILY` 600), or when the check itself failed (fail open, with a loud ERROR line after `MAX_ERRORS` 3).
+- Exit 0 (stop allowed) for a STOP file, when nothing is eligible and every open item is classified, when only heavy work remains and the admission checker refuses it (deferred, not blocking), when the bounded block budget is spent (`MAX_STALL` 8 unchanged-fingerprint blocks for eligible work, `MAX_INFLIGHT` 2 for in-flight-only, `MAX_DAILY` 600), or when the check itself failed (fail open: the stop is allowed). After `MAX_ERRORS` 3 consecutive failures of the check itself the gate refuses one stop, logs a loud ERROR line, and then resets the failure count.
 - It never edits `CAMPAIGN_STATE.json`, never starts a worker or runner, never signals a process.
-- Test classes in `test_stop_gate.py`: `EligibleWorkBlocksTheStop`, `StopFileAndCompletion`, `RetriesAndAdmission`, `InFlightWork`, `BoundedBlocks`, `CommandLine`. For example, a green PR and a red PR refuse the stop with an empty task queue, and a hand-edited waiting status cannot end the campaign.
+- Test classes in `test_stop_gate.py`: `EligibleWorkBlocksTheStop`, `StopFileAndCompletion`, `RetriesAndAdmission`, `InFlightWork`, `BoundedBlocks`, `CommandLine`, `CompletionsAndErrors` (seven classes). For example, a green PR and a red PR refuse the stop with an empty task queue, and a hand-edited waiting status cannot end the campaign.
+
+The root-cause note for the premature stops that motivated the gate is `docs/engineering/evidence/CIB-55-57/premature-stop-root-cause-2026-12-10.md`.
 
 Result for this note: the gate's refusal behaviour is PASS as a property of the merged code and its tests (the tests were not re-run for this note: NOT_RUN). That the gate fired during this particular sequence is NOT_VERIFIED: its per-session log (`.claude/stop-check.log`) is not part of the repository and was not read.
 
