@@ -3,6 +3,7 @@ injected process table, free-space counter and clock. Nothing here touches ~/lig
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -1029,6 +1030,431 @@ class Retention(Fixture):
 
     def retain_s(self, idle_s: float) -> dict[str, object]:
         return self.run_apply(execute=True, target_bytes=reclaim.NO_TARGET_BYTES, min_idle_s=idle_s)
+
+
+class PreviewBase(Fixture):
+    """Helpers: an injected preview root (never the real preview-execution directory) and per-run artifact builders."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.pv = Path(self.tmp.name).resolve() / "preview-execution"
+        self.pv.mkdir()
+        self.t = 1_000_000.0 + 30 * 86400.0
+        self.attached: tuple[set[str], list[str]] = (set(), [])
+        self.made: list[Path] = []
+
+    def procs(self) -> tuple[set[str], list[str]]:
+        return self.attached
+
+    def free_fn(self) -> int:
+        return self.free + sum(GIB for p in self.made if not p.exists())
+
+    def stamp(self, p: Path, age_h: float) -> None:
+        os.utime(p, (self.t - age_h * 3600, self.t - age_h * 3600), follow_symlinks=False)
+
+    def mk(
+        self, name: str, *, lock: str | None = "package-lock.json", age_h: float = 48.0, art: str = "node_modules", parent: str = "g"
+    ) -> Path:
+        run_dir = self.pv / parent / name
+        a = run_dir / ("node_modules" if art == "node_modules" else ".terraform/providers")
+        (a / "pkg").mkdir(parents=True)
+        (a / "pkg" / "f.js").write_text("x" * 1000)
+        (run_dir / "src").mkdir()
+        (run_dir / "src" / "keep.ts").write_text("source")
+        if lock:
+            (run_dir / lock).write_text("{}")
+        self.stamp(a, age_h)
+        self.stamp(run_dir, age_h)
+        self.made.append(a)
+        return a
+
+    def clean(self, **kw: object) -> dict[str, Any]:
+        args: dict[str, object] = {
+            "execute": True, "audit_log": self.audit, "procs": self.procs, "free": self.free_fn, "clock": self.clock,
+        }  # fmt: skip
+        return reclaim.clean_preview_retention(self.pv, **{**args, **kw})  # type: ignore[arg-type]
+
+
+class PreviewRetention(PreviewBase):
+    """CIB-158: idle reproducible per-run artifacts."""
+
+    def test_idle_artifact_is_removed_and_everything_else_stays(self) -> None:
+        a = self.mk("run1")
+        out = self.clean()
+        self.assertFalse(a.exists())
+        self.assertTrue((a.parent / "src" / "keep.ts").is_file())
+        self.assertTrue((a.parent / "package-lock.json").is_file())
+        self.assertEqual([r["path"] for r in out["removed"]], ["g/run1/node_modules"])
+        self.assertEqual(out["freed_measured"], GIB)
+        rec = [r for r in self.audit_records() if r["event"] == "preview_retention"][0]
+        self.assertEqual((rec["path"], rec["measured_delta"], rec["size_estimate"]), ("g/run1/node_modules", GIB, 1000))
+        self.assertFalse(str(self.pv) in json.dumps(rec))  # relative path only
+
+    def test_dry_run_is_the_default_and_removes_nothing(self) -> None:
+        a = self.mk("run1")
+        out = reclaim.clean_preview_retention(self.pv, audit_log=self.audit, procs=self.procs, free=self.free_fn, clock=self.clock)
+        self.assertTrue(a.is_dir())
+        self.assertFalse(out["executed"])
+        self.assertEqual(len(out["removed"]), 1)  # reported as would-remove
+        self.assertEqual({r["event"] for r in self.audit_records()}, {"preview_retention_would_remove", "preview_retention_summary"})
+
+    def test_recently_touched_run_or_artifact_is_kept(self) -> None:
+        young = self.mk("young", age_h=1.0)
+        old_art_new_run = self.mk("newrun", age_h=48.0)
+        self.stamp(old_art_new_run.parent, 2.0)  # run dir touched 2 h ago
+        out = self.clean()
+        self.assertTrue(young.is_dir() and old_art_new_run.is_dir())
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(out["skipped"]["not-idle"], 2)
+
+    def test_idle_threshold_boundary_and_validation(self) -> None:
+        a = self.mk("edge", age_h=12.0)
+        self.assertTrue(self.clean(execute=False)["removed"])  # exactly 12 h counts as idle
+        self.assertTrue(a.is_dir())
+        for bad in (0, -1, float("nan")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.clean(min_idle_hours=bad)
+
+    def test_lockfile_is_required(self) -> None:
+        none = self.mk("nolock", lock=None)
+        for lock in reclaim.PREVIEW_LOCKFILES:
+            with self.subTest(lock=lock):
+                a = self.mk("with-" + lock, lock=lock)
+                self.clean()
+                self.assertFalse(a.exists())
+        self.assertTrue(none.is_dir())
+
+    def test_terraform_providers_need_the_terraform_lock_file(self) -> None:
+        ok = self.mk("tf-ok", lock=".terraform.lock.hcl", art="tf")
+        no = self.mk("tf-nolock", lock="package-lock.json", art="tf")  # a node lockfile does not license a terraform removal
+        out = self.clean()
+        self.assertFalse(ok.exists())
+        self.assertTrue(no.is_dir())
+        self.assertTrue(ok.parent.is_dir())  # only providers go, not .terraform itself
+        self.assertEqual([r["kind"] for r in out["removed"]], ["terraform-providers"])
+
+    def test_keep_substring_and_the_evidence_directory_are_never_touched(self) -> None:
+        active = self.mk("run-active-77")
+        evidence = self.mk("r", parent="ridge-foundation-aM3vK8fI")
+        evidence2 = self.mk("r", parent="x-ridge-foundation-aM3vK8fI-y")
+        other = self.mk("run-other")
+        out = self.clean(keep=["run-active-77"])
+        self.assertTrue(active.is_dir() and evidence.is_dir() and evidence2.is_dir())
+        self.assertFalse(other.exists())
+        self.assertEqual(out["skipped"]["keep-list"], 3)
+
+    def test_symlinks_are_never_followed(self) -> None:
+        outside = Path(self.tmp.name).resolve() / "outside"
+        (outside / "node_modules" / "pkg").mkdir(parents=True)
+        (outside / "package-lock.json").write_text("{}")
+        link_run = self.pv / "g" / "linkrun"
+        link_run.parent.mkdir(parents=True, exist_ok=True)
+        link_run.symlink_to(outside)  # a run dir that is a symlink
+        run2 = self.pv / "g" / "run2"
+        run2.mkdir()
+        (run2 / "package-lock.json").write_text("{}")
+        (run2 / "node_modules").symlink_to(outside / "node_modules")  # an artifact that is a symlink
+        self.stamp(run2, 48.0)
+        out = self.clean()
+        self.assertTrue((outside / "node_modules" / "pkg").is_dir())
+        self.assertTrue((run2 / "node_modules").is_symlink())
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(out["skipped"]["symlink"], 1)
+
+    def test_a_candidate_swapped_for_a_symlink_before_removal_is_not_followed(self) -> None:
+        a = self.mk("swap")
+        outside = Path(self.tmp.name).resolve() / "outside2"
+        (outside / "pkg").mkdir(parents=True)
+
+        def swap() -> tuple[set[str], list[str]]:
+            shutil.rmtree(a)
+            a.symlink_to(outside)
+            return set(), []
+
+        out = self.clean(procs=swap)
+        self.assertTrue((outside / "pkg").is_dir())
+        self.assertEqual(out["removed"], [])
+        self.assertEqual(out["skipped"]["rechecked"], 1)
+
+    def test_a_symlinked_root_is_resolved_and_contained(self) -> None:
+        a = self.mk("run1")
+        alias = Path(self.tmp.name).resolve() / "alias"
+        alias.symlink_to(self.pv)
+        out = reclaim.clean_preview_retention(
+            alias, execute=True, audit_log=self.audit, procs=self.procs, free=self.free_fn, clock=self.clock
+        )
+        self.assertFalse(a.exists())
+        self.assertEqual(out["removed"][0]["path"], "g/run1/node_modules")
+
+    def test_top_level_directories_and_other_content_are_never_candidates(self) -> None:
+        for top in ("infra", "browser", "evidence"):
+            (self.pv / top / "node_modules" / "pkg").mkdir(parents=True)
+            (self.pv / top / ".terraform" / "providers" / "p").mkdir(parents=True)
+            (self.pv / top / "package-lock.json").write_text("{}")
+            (self.pv / top / ".terraform.lock.hcl").write_text("")
+        (self.pv / "node_modules").mkdir()
+        (self.pv / "package-lock.json").write_text("{}")
+        for p in [self.pv, *self.pv.iterdir()]:
+            self.stamp(p, 500.0)
+        for p in self.pv.glob("*/*"):
+            self.stamp(p, 500.0)
+        a = self.mk("run1")
+        top = self.mk("pf-top", parent=".")  # a run dir directly under the root is a normal candidate
+        nested = a / "pkg" / "node_modules"
+        nested.mkdir()
+        (a / "pkg" / "package-lock.json").write_text("{}")
+        self.stamp(a, 48.0)
+        before = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
+        out = self.clean()
+        after = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
+        self.assertEqual(before, after)
+        self.assertEqual(sorted(r["path"] for r in out["removed"]), ["g/run1/node_modules", "pf-top/node_modules"])
+        self.assertFalse(top.exists())  # nested node_modules is part of that one removal
+
+    def test_a_process_using_the_run_blocks_removal(self) -> None:
+        a = self.mk("busy")
+        for name, att in (
+            ("cwd-inside", ({str(a.parent / "src")}, [])),
+            ("cwd-is-run", ({str(a.parent)}, [])),
+            ("cmd-run", (set(), [f"node {a.parent}/build.js"])),
+            ("cmd-artifact", (set(), [f"tsc --project {a}/typescript"])),
+        ):
+            with self.subTest(name):
+                self.attached = att
+                out = self.clean()
+                self.assertTrue(a.is_dir())
+                self.assertEqual(out["skipped"]["process-attached"], 1)
+        self.attached = ({str(self.pv / "g" / "other")}, [f"node {self.pv}/g/busy-not"])  # a sibling name sharing a prefix is not it
+        self.assertEqual(len(self.clean(execute=False)["removed"]), 1)
+
+    def test_an_unreadable_process_table_removes_nothing(self) -> None:
+        a = self.mk("run1")
+
+        def boom() -> tuple[set[str], list[str]]:
+            raise OSError("lsof failed")
+
+        out = self.clean(procs=boom)
+        self.assertTrue(a.is_dir())
+        self.assertEqual(out["stopped"], "process table unreadable")
+
+    def test_target_and_removal_cap_stop_the_run(self) -> None:
+        for i in range(3):
+            self.mk(f"r{i}", age_h=48.0 + i)
+        self.free = 100 * GIB
+        out = self.clean(target_bytes=100 * GIB + GIB)
+        self.assertEqual((len(out["removed"]), out["stopped"]), (1, "target reached"))
+        out = self.clean(max_removals=1)
+        self.assertEqual((len(out["removed"]), out["stopped"]), (1, "removal cap"))
+
+    def test_missing_root_is_a_noop(self) -> None:
+        out = reclaim.clean_preview_retention(self.pv / "nope", execute=True, audit_log=self.audit, procs=self.procs)
+        self.assertEqual((out["stopped"], out["removed"]), ("root missing", []))
+
+    def test_reclaim_once_runs_it_only_when_enabled_and_below_target(self) -> None:
+        a = self.mk("run1")
+        kw: dict[str, Any] = {"busy": lambda: set(), "free": self.free_fn, "target_bytes": 110 * GIB}
+        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock}
+        self.free = 90 * GIB
+        off = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0, **kw)
+        self.assertNotIn("preview_retention", off)  # default off for existing callers
+        self.assertTrue(a.is_dir())
+        self.free = 120 * GIB
+        above = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0 + 1800, preview_retention=True, preview_kw=pkw, **kw)
+        self.assertNotIn("preview_retention", above)
+        self.assertTrue(a.is_dir())
+        self.free = 90 * GIB
+        on = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=1.0 + 3600, preview_retention=True, preview_kw=pkw, **kw)
+        self.assertEqual(len(on["preview_retention"]["removed"]), 1)
+        self.assertFalse(a.exists())
+
+    def test_reclaim_once_runs_preview_after_caches_and_before_worktrees_and_swallows_errors(self) -> None:
+        p = self.wt("cbx-a")
+        a = self.mk("run1")
+        order: list[str] = []
+        real = reclaim.clean_preview_retention
+
+        def spy(*args: Any, **kw: Any) -> dict[str, Any]:
+            order.append("preview")
+            return real(*args, **kw)
+
+        def runner(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            order.append("cache")
+            return 0, ""
+
+        self.free = 90 * GIB
+        pkw = {"root": self.pv, "procs": self.procs, "clock": self.clock}
+        ckw = {"runner": runner, "which": lambda t: f"/bin/{t}" if t == "uv" else None}
+        with mock.patch.object(reclaim, "clean_preview_retention", spy):
+            out = reclaim.reclaim_once(
+                self.repo, self.root, home=self.home, now=1.0, busy=lambda: set(), free=self.free_fn, host_caches=True, cache_kw=ckw,
+                preview_retention=True, preview_kw=pkw, target_bytes=110 * GIB,
+            )  # fmt: skip
+        self.assertEqual(order, ["cache", "preview"])
+        self.assertFalse(a.exists())
+        self.assertFalse(p.exists())  # worktree reclaim ran last
+        self.free = 90 * GIB
+
+        def boom() -> tuple[set[str], list[str]]:
+            raise RuntimeError("unexpected")
+
+        self.mk("run2")
+        bad = reclaim.reclaim_once(
+            self.repo, self.root, home=self.home, now=1.0 + 3600, busy=lambda: set(), free=self.free_fn, preview_retention=True,
+            preview_kw={**pkw, "procs": boom},
+        )  # fmt: skip
+        self.assertIn("RuntimeError", bad["preview_retention"]["error"])
+        self.assertTrue(bad["ran"])
+        self.assertIn("preview_retention", out)
+
+
+class Housekeeping(PreviewBase):
+    """CIB-158: the scheduler entry. Gate, order, lock, dry-run default and always-exit-0 CLI."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.lock = self.home / "housekeeping.lock"
+        self.cache_runs: list[list[str]] = []
+
+    def runner(self, argv: list[str], timeout_s: float) -> tuple[int, str]:
+        self.cache_runs.append(argv)
+        return 0, ""
+
+    def hk(self, **kw: Any) -> dict[str, Any]:
+        args: dict[str, Any] = {
+            "audit_log": self.audit, "lock_path": self.lock, "free": self.free_fn, "clock": self.clock,
+            "cache_kw": {"runner": self.runner, "which": lambda t: f"/bin/{t}" if t == "uv" else None},
+            "preview_kw": {"root": self.pv, "procs": self.procs},
+            "worktree_kw": {"busy": lambda: set()},
+        }  # fmt: skip
+        return reclaim.housekeeping(self.repo, self.root, **{**args, **kw})
+
+    def test_nothing_runs_at_or_above_the_preventive_target(self) -> None:
+        a = self.mk("run1")
+        self.free = reclaim.PREVENTIVE_TRIGGER_BYTES
+        out = self.hk(execute=True)
+        self.assertEqual(out["ran"], False)
+        self.assertTrue(a.is_dir())
+        self.assertEqual(self.cache_runs, [])
+        self.assertFalse(self.lock.exists())
+        self.assertFalse(self.audit.exists())
+
+    def test_the_default_target_is_the_preventive_trigger(self) -> None:
+        self.assertEqual(reclaim.PREVENTIVE_TRIGGER_BYTES, 115 * GIB)
+        self.free = 115 * GIB - 1
+        a = self.mk("run1")
+        self.assertTrue(self.hk()["ran"])  # dry-run
+        self.assertTrue(a.is_dir())
+
+    def test_dry_run_is_the_default(self) -> None:
+        a = self.mk("run1")
+        p = self.wt("cbx-a")
+        self.free = 90 * GIB
+        out = self.hk()
+        self.assertFalse(out["executed"])
+        self.assertTrue(a.is_dir() and p.is_dir())
+        self.assertEqual(self.cache_runs, [])
+        self.assertEqual(out["steps"]["host_caches"]["categories"]["uv-cache"]["status"], "would_run")
+
+    def test_execute_runs_caches_then_preview_then_worktrees_and_audits(self) -> None:
+        a = self.mk("run1")
+        p = self.wt("cbx-a")
+        self.free = 90 * GIB
+        out = self.hk(execute=True)
+        self.assertEqual(self.cache_runs, [["uv", "cache", "clean"]])
+        self.assertFalse(a.exists())
+        self.assertFalse(p.exists())
+        events = [r["event"] for r in self.audit_records()]
+        self.assertLess(events.index("host_cache"), events.index("preview_retention"))
+        self.assertLess(events.index("preview_retention"), events.index("removed"))
+        self.assertEqual(events[-1], "housekeeping")
+        self.assertFalse(self.lock.exists())  # released
+        self.assertIn("free_end", out)
+
+    def test_target_reached_skips_the_later_steps(self) -> None:
+        a = self.mk("run1")
+        self.free = 115 * GIB - 1  # the first preview removal lifts it over the target
+        out = self.hk(execute=True, worktree_kw={"busy": lambda: set()})
+        self.assertEqual(out["steps"]["worktrees"], {"skipped": "target reached"})
+        self.assertFalse(a.exists())
+
+    def test_a_live_lock_makes_a_concurrent_run_do_nothing(self) -> None:
+        a = self.mk("run1")
+        self.free = 90 * GIB
+        self.lock.parent.mkdir(parents=True)
+        self.lock.write_text(json.dumps({"pid": os.getpid(), "ts": self.t - 60}))
+        out = self.hk(execute=True)
+        self.assertFalse(out["ran"])
+        self.assertIn("lock", out["reason"])
+        self.assertTrue(a.is_dir())
+        self.assertEqual(self.cache_runs, [])
+        self.assertTrue(self.lock.exists())  # not stolen, not released by the loser
+
+    def test_a_stale_lock_is_taken_over(self) -> None:
+        self.free = 90 * GIB
+        self.lock.parent.mkdir(parents=True)
+        for held in ({"pid": 2**22 + 12345, "ts": self.t - 60}, {"pid": os.getpid(), "ts": self.t - 4 * 3600}, None):
+            with self.subTest(held=held):
+                self.lock.write_text(json.dumps(held) if held else "garbage")
+                if held is None:
+                    self.stamp(self.lock, 4.0)
+                self.assertTrue(self.hk()["ran"])
+                self.assertFalse(self.lock.exists())
+
+    def test_acquire_is_exclusive_and_release_only_by_the_owner(self) -> None:
+        self.assertTrue(reclaim.acquire_lock(self.lock, now=self.t, pid=111, alive=lambda p: True))
+        self.assertFalse(reclaim.acquire_lock(self.lock, now=self.t + 5, pid=222, alive=lambda p: True))
+        reclaim.release_lock(self.lock, pid=222)
+        self.assertTrue(self.lock.exists())
+        reclaim.release_lock(self.lock, pid=111)
+        self.assertFalse(self.lock.exists())
+
+    def test_a_failing_step_is_logged_and_the_next_still_runs(self) -> None:
+        a = self.mk("run1")
+        self.free = 90 * GIB
+
+        def boom(argv: list[str], timeout_s: float) -> tuple[int, str]:
+            raise RuntimeError("x")
+
+        with mock.patch.object(reclaim, "clean_host_caches", side_effect=RuntimeError("cache step broke")):
+            out = self.hk(execute=True, cache_kw={})
+        self.assertIn("cache step broke", out["steps"]["host_caches"]["error"])
+        self.assertFalse(a.exists())
+        self.assertIn("housekeeping_error", {r["event"] for r in self.audit_records()})
+        self.assertFalse(self.lock.exists())
+
+    def test_the_shared_budget_skips_later_steps(self) -> None:
+        self.mk("run1")
+        self.free = 90 * GIB
+        out = self.hk(execute=True, budget_s=0.0)
+        self.assertEqual({v["skipped"] for v in out["steps"].values()}, {"time budget"})
+
+    def test_cli_housekeeping_wiring_and_exit_zero(self) -> None:
+        with mock.patch.object(reclaim, "housekeeping", return_value={"ran": False}) as spy, redirect_stdout(StringIO()):
+            rc = reclaim.main(["--repo", str(self.repo), "--root", str(self.root), "housekeeping", "--preview-root", str(self.pv),
+                               "--keep-substring", "run-a", "--keep-substring", "run-b", "--lock-file", str(self.lock),
+                               "--audit-log", str(self.audit)])  # fmt: skip
+        self.assertEqual(rc, 0)
+        kw = spy.call_args.kwargs
+        self.assertFalse(kw["execute"])  # dry-run by default
+        self.assertEqual(kw["preview_kw"]["keep"], ["run-a", "run-b"])
+        self.assertEqual(kw["preview_kw"]["root"], self.pv)
+        self.assertEqual(kw["lock_path"], self.lock)
+        with mock.patch.object(reclaim, "housekeeping", side_effect=RuntimeError("x")), redirect_stdout(StringIO()) as buf:
+            self.assertEqual(reclaim.main(["housekeeping", "--execute"]), 0)
+        self.assertIn("RuntimeError", buf.getvalue())
+        with mock.patch.object(reclaim, "housekeeping", return_value={}) as spy2, redirect_stdout(StringIO()):
+            reclaim.main(["housekeeping", "--execute"])
+        self.assertTrue(spy2.call_args.kwargs["execute"])
+
+    def test_cli_preview_retention_wiring(self) -> None:
+        with mock.patch.object(reclaim, "clean_preview_retention", return_value={}) as spy, redirect_stdout(StringIO()):
+            self.assertEqual(reclaim.main(["preview-retention", "--preview-root", str(self.pv), "--keep-substring", "k"]), 0)
+        self.assertFalse(spy.call_args.kwargs["execute"])
+        self.assertEqual(spy.call_args.kwargs["keep"], ["k"])
+        self.assertEqual(spy.call_args.kwargs["min_idle_hours"], reclaim.DEFAULT_PREVIEW_IDLE_HOURS)
+        for bad in ("0", "-3", "nan"):
+            with self.subTest(bad=bad), redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                reclaim.main(["preview-retention", "--min-idle-hours", bad])
 
 
 if __name__ == "__main__":
