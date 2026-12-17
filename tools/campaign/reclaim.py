@@ -770,6 +770,7 @@ def clean_host_caches(
 PREVIEW_DEFAULT_ROOT = DEFAULT_ROOT / "preview-execution"
 PREVIEW_LOCKFILES = ("package-lock.json", "pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json")
 PREVIEW_TERRAFORM_LOCK = ".terraform.lock.hcl"
+PREVIEW_PROTECTED_TOP = frozenset({"infra", "browser", "evidence"})  # the root's own top-level directories: never a run dir
 PREVIEW_NEVER_SUBSTRINGS = ("ridge-foundation-aM3vK8fI",)  # LDM evidence: never under such a directory
 DEFAULT_PREVIEW_IDLE_HOURS = 12.0
 DEFAULT_PREVIEW_BUDGET_S = 900.0
@@ -826,6 +827,9 @@ def find_preview_candidates(root: Path, keep: Iterable[str] = (), skipped: dict[
         depth = 0 if dp == real_root else dp[len(real_root) + 1 :].count(os.sep) + 1
         keepers: list[str] = []
         for d in sorted(dns):
+            if dp == real_root and d in PREVIEW_PROTECTED_TOP:
+                note("protected-top-level")
+                continue
             full = os.path.join(dp, d)
             is_nm, is_tf = d == "node_modules", d == ".terraform"
             if (is_nm or is_tf) and dp != real_root:
@@ -864,7 +868,8 @@ def _preview_busy_reason(c: PreviewCandidate, snap: tuple[set[str], list[str]]) 
     cwds, cmds = snap
     if any(w == c.run_dir or w.startswith(c.run_dir + "/") for w in cwds):
         return "a process cwd is inside the run dir"
-    if any(c.run_dir in cmd or c.artifact in cmd for cmd in cmds):
+    names = re.compile("(?:" + "|".join(re.escape(x) for x in (c.run_dir, c.artifact)) + r")(?![\w.-])")  # `/run1` is not `/run1-b`
+    if any(names.search(cmd) for cmd in cmds):
         return "a process command line names the run dir"
     return None
 
