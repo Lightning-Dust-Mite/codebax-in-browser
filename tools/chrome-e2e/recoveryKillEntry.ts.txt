@@ -1,0 +1,157 @@
+// CIB-42 real-Chromium kill fixture (kept as .txt and materialised by recoveryKillRun.mjs; never part of the shipped extension).
+// Bundled into one IIFE and loaded by a loopback page. It runs the PRODUCTION shard store (openShardStore, unmodified) against the browser's
+// real IndexedDB. The only addition is the `onPutPhase` hook the store already accepts: at the armed boundary it reports the phase and then
+// blocks the page's thread synchronously, so nothing after the boundary can run (not even the transaction auto-commit that an awaited
+// promise would allow inside tx1-writing) until the harness SIGKILLs the browser process.
+
+import { keyString, type SnapshotKey } from "../../apps/extension/src/snapshot";
+import { openShardStore, type PutPhase, type ShardStore } from "../../apps/extension/src/store/shardStore";
+
+type Shape = { count: number; size: number };
+const stores = new Map<string, ShardStore>();
+
+function keyOf(n: number): SnapshotKey {
+  return {
+    host: "github.com",
+    repoId: 100,
+    sha: n.toString(16).padStart(40, "0"),
+    configFingerprint: "cfg-1",
+    analyzer: { id: "ts", version: "1.0.0" },
+    schemaVersion: 1,
+  };
+}
+
+/** Deterministic bytes of shard `i` of snapshot `n` (xorshift32). */
+function shardBytes(n: number, i: number, size: number): Uint8Array {
+  const out = new Uint8Array(size);
+  let x = (Math.imul(n + 1, 0x9e3779b1) ^ Math.imul(i + 7, 0x85ebca6b)) >>> 0 || 1;
+  for (let j = 0; j < size; j++) {
+    x ^= x << 13;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    out[j] = x & 0xff;
+  }
+  return out;
+}
+const shardName = (i: number): string => `shard-${i}.bin`;
+function shardsOf(n: number, shape: Shape): Map<string, Uint8Array> {
+  const m = new Map<string, Uint8Array>();
+  for (let i = 0; i < shape.count; i++) m.set(shardName(i), shardBytes(n, i, shape.size));
+  return m;
+}
+function same(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+const need = (name: string): ShardStore => {
+  const s = stores.get(name);
+  if (s === undefined) throw new Error(`store ${name} is not open in this page`);
+  return s;
+};
+
+const REACHED_KEY = "cbxKillReached";
+const BLOCK_MS = 90_000;
+
+function blockHere(phase: PutPhase): never {
+  console.log(`CBX_KILL_REACHED ${phase}`); // seen by the harness over CDP
+  try {
+    localStorage.setItem(REACHED_KEY, phase); // and readable from a second tab while this thread is blocked
+  } catch {
+    // the console line is the other signal
+  }
+  const end = Date.now() + BLOCK_MS;
+  while (Date.now() < end) {
+    // blocked on purpose: the harness kills the browser from outside
+  }
+  throw new Error(`kill at ${phase} did not arrive within ${BLOCK_MS} ms`);
+}
+
+async function rawDb(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(name);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+const all = <T>(r: IDBRequest<T>): Promise<T> =>
+  new Promise((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+
+const api = {
+  /** `killAt` arms the hook: the first put that reaches that boundary blocks there. */
+  async open(name: string, killAt?: PutPhase): Promise<true> {
+    stores.get(name)?.close();
+    stores.set(
+      name,
+      await openShardStore({
+        dbName: name,
+        ...(killAt === undefined
+          ? {}
+          : {
+              onPutPhase: (p: PutPhase) => {
+                if (p === killAt) blockHere(p);
+              },
+            }),
+      }),
+    );
+    return true;
+  },
+  put: async (name: string, p: { n: number } & Shape) => need(name).putSnapshot(keyOf(p.n), shardsOf(p.n, p), {}),
+  /** Starts a put and returns at once (the caller evaluates without awaiting; the put runs until the armed boundary). */
+  startPut(name: string, p: { n: number } & Shape): true {
+    void need(name)
+      .putSnapshot(keyOf(p.n), shardsOf(p.n, p), {})
+      .catch(() => undefined);
+    return true;
+  },
+  /** Through the real read path with default policy: is the key listed, and does each shard read back identical to the original? */
+  async probe(name: string, p: { n: number } & Shape) {
+    const s = need(name);
+    const k = keyOf(p.n);
+    const listed = (await s.list()).some((e) => e.id === keyString(k));
+    const shards: { ok: boolean; match?: boolean }[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const r = await s.getShard(k, shardName(i));
+      shards.push(r.ok ? { ok: true, match: same(r.bytes, shardBytes(p.n, i, p.size)) } : { ok: false });
+    }
+    return { listed, shards };
+  },
+  /** Ids the default `list()` returns (complete snapshots only). */
+  async listIds(name: string) {
+    return (await need(name).list()).map((e) => e.id);
+  },
+  idOf: (n: number) => keyString(keyOf(n)),
+  totalBytes: (name: string) => need(name).totalBytes(),
+  /** Physical content of the database, read outside the store: manifests and the shard count per snapshot id. */
+  async raw(name: string) {
+    const db = await rawDb(name);
+    try {
+      const tx = db.transaction(["manifests", "shards"], "readonly");
+      const manifests = (await all(tx.objectStore("manifests").getAll())) as {
+        id: string;
+        state: string;
+        shardCount: number;
+        bytes: number;
+      }[];
+      const keys = (await all(tx.objectStore("shards").getAllKeys())) as [string, string][];
+      const shardCounts: Record<string, number> = {};
+      for (const [id] of keys) shardCounts[id] = (shardCounts[id] ?? 0) + 1;
+      return {
+        manifests: manifests.map((m) => ({ id: m.id, state: m.state, shardCount: m.shardCount, bytes: m.bytes })),
+        shardCounts,
+      };
+    } finally {
+      db.close();
+    }
+  },
+  async estimate() {
+    const e = await navigator.storage.estimate();
+    return { usage: e.usage ?? null, quota: e.quota ?? null };
+  },
+};
+(window as unknown as { cbxKill: typeof api }).cbxKill = api;

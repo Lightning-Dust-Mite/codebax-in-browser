@@ -156,7 +156,7 @@ const api = {
     const e = await navigator.storage.estimate();
     return { usage: e.usage ?? null, quota: e.quota ?? null };
   },
-  /** Wall time in ms of each of `iterations` getShard calls (the production read: a verified read plus its LRU touch). */
+  /** Wall time in ms of each of `iterations` getShard calls (the production read; the LRU touch is deferred, so this is the read alone). */
   async timeGets(name: string, p: { n: number; i: number; iterations: number }) {
     const s = need(name);
     const k = keyOf(p.n);
@@ -166,6 +166,59 @@ const api = {
       const r = await s.getShard(k, shardName(p.i));
       out.push(performance.now() - t0);
       if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+    }
+    return out;
+  },
+  /**
+   * CIB-30 A/B of the LRU touch. How to read the three arms (each sample is `{arm, readMs, touchMs, totalMs}`):
+   *  - "awaited": the old behaviour. getShard, then wait for the touch, both inside the timer (totalMs = read + touch).
+   *  - "deferred": the product change in its BEST CASE. Only the read is timed; the previous touch is flushed before the next iteration,
+   *    so every readonly tx starts with the `manifests` store idle. A lower bound, not what back-to-back production lookups see.
+   *  - "deferred-contended": the product change under back-to-back lookups. Sequential getShard calls with NO flush between iterations,
+   *    so each readonly tx queues behind the previous call's readwrite touch on `manifests`, as in production. One flush after the loop
+   *    settles the touches; its duration is spread evenly over the samples as `touchMs` (a per-iteration touch time does not exist here).
+   * Read the gap deferred -> deferred-contended as the cost of touch contention; awaited -> deferred-contended as the real saving.
+   * "both" interleaves awaited/deferred iteration by iteration (host noise hits both alike) and then runs the contended block; "all" is
+   * the same and is the default. A single arm runs only that arm.
+   */
+  async timeSplit(
+    name: string,
+    p: { n: number; i: number; iterations: number; arm: "awaited" | "deferred" | "deferred-contended" | "both" | "all" },
+  ) {
+    const s = need(name);
+    const k = keyOf(p.n);
+    const out: {
+      arm: "awaited" | "deferred" | "deferred-contended";
+      readMs: number;
+      touchMs: number;
+      totalMs: number;
+    }[] = [];
+    const interleaved = p.arm === "both" || p.arm === "all";
+    if (p.arm !== "deferred-contended") {
+      for (let j = 0; j < p.iterations; j++) {
+        const arm = interleaved ? (j % 2 === 0 ? "awaited" : "deferred") : (p.arm as "awaited" | "deferred");
+        const t0 = performance.now();
+        const r = await s.getShard(k, shardName(p.i));
+        const t1 = performance.now();
+        if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+        await s.flushTouches();
+        const t2 = performance.now();
+        out.push({ arm, readMs: t1 - t0, touchMs: t2 - t1, totalMs: arm === "awaited" ? t2 - t0 : t1 - t0 });
+      }
+    }
+    if (interleaved || p.arm === "deferred-contended") {
+      await s.flushTouches(); // start from an idle store
+      const reads: number[] = [];
+      for (let j = 0; j < p.iterations; j++) {
+        const t0 = performance.now();
+        const r = await s.getShard(k, shardName(p.i));
+        reads.push(performance.now() - t0);
+        if (!r.ok) throw new Error(`timed read failed: ${r.reason}`);
+      }
+      const f0 = performance.now();
+      await s.flushTouches();
+      const touchMs = (performance.now() - f0) / p.iterations;
+      for (const readMs of reads) out.push({ arm: "deferred-contended", readMs, touchMs, totalMs: readMs });
     }
     return out;
   },

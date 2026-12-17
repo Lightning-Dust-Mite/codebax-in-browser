@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "apps/**",
+      "benchmarks/mobile-perf/**",
       "tools/bench/**",
       "tools/chrome-e2e/**",
       "tools/firefox-e2e/**",
