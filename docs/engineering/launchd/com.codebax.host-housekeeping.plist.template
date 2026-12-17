@@ -6,7 +6,10 @@
   in a checkout that is kept on the integration branch). Install and uninstall steps: docs/engineering/HOST-HOUSEKEEPING.md.
   WARNING: once installed this job is LIVE. It runs the housekeeping command with the execute flag every 30 minutes and really deletes
   what the policy allows. Replace __KEEP_SUBSTRING__ with a substring of the active preview run (add more keep-substring argument pairs
-  as needed); removing the execute argument makes it a dry-run. Keep substrings may also come from the CBX_PREVIEW_KEEP environment
+  as needed); removing the execute argument makes it a dry-run.
+  Replace __NODE_BIN__ (in the PATH below) with the directory that holds a WORKING node and npm (for example the bin directory of the
+  version manager's node). It must come first: the agent PATH is not your shell PATH, and a broken node earlier in it (for example a
+  Homebrew node with a missing shared library) makes the npm-cache category fail with return code -6 (SIGABRT). Keep substrings may also come from the CBX_PREVIEW_KEEP environment
   variable or from preview-keep.txt in the lane home (~/.cache/codebax-lane).
 -->
 <plist version="1.0">
@@ -35,7 +38,7 @@
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+    <string>__NODE_BIN__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
     <key>HOME</key>
     <string>__HOME__</string>
   </dict>
