@@ -8,7 +8,7 @@ Status: partial. Light commands are measured, plus two Python unit-test suites (
 - Host: Intel Core i7-8850H (6 cores, 12 threads), macOS 15.7.9, 17179869184 bytes RAM (16 GiB, `sysctl hw.memsize`). Many sessions share it: load averages were 7.5, 11.3 and 12.9 (15, 5, 1 min) at the start. The admission tool's own examples describe a 128 GiB host, so its thresholds were not derived on this machine.
 - Date: 2026-12-03 (06:04-06:15 UTC). Repository revision for all rows: `017e6e8` (origin/main).
 - Each command: admission check first, then `nice -n 10 /usr/bin/time -l <command>`. Wall time is `real`; peak RSS is "maximum resident set size" in bytes, converted to MiB. At most 2 runs per command. A command was started only after the check admitted it.
-- Admission tool: `scripts/memory-admission.py` in the coding-agent-environment checkout (not modified, not installed here). It knows two weights, `light` and `heavy`. There is no `moderate` weight. `heavy` is refused at pressure >= 2, sustained swap I/O >= 16 MiB/s, compressor >= 35% of RAM, load per core >= 4, or another heavy process; a refusal latches until 3 consecutive good checks at least 30 s apart. `light` is refused only at critical pressure, swap I/O >= 128 MiB/s or compressor >= 50%. Used swap alone is not a gate.
+- Admission tool: `scripts/memory-admission.py` in the workstation tooling checkout (not modified, not installed here). It knows two weights, `light` and `heavy`. There is no `moderate` weight. `heavy` is refused at pressure >= 2, sustained swap I/O >= 16 MiB/s, compressor >= 35% of RAM, load per core >= 4, or another heavy process; a refusal latches until 3 consecutive good checks at least 30 s apart. `light` is refused only at critical pressure, swap I/O >= 128 MiB/s or compressor >= 50%. Used swap alone is not a gate.
 - Because no `moderate` weight exists, each moderate command was checked with `--weight heavy`, the stricter of the two.
 
 ## Evidence table
@@ -112,7 +112,7 @@ This is a proposal for the founder or the owner of the admission tool. Nothing h
 Method: same as above (`/usr/bin/time -l`, no heavy command started; the heavy admission check was refused again while this was written). Host Intel Mac, 16 GiB, date 2026-12-03, revision `198fc56`; the campaign test row was run on the CIB-57 admission-watcher branch (100 tests, the CIB-57 watcher code, now on `main` at `d610aef7` (measured at PR #127 commit `e6590ee`; later commits only merged `main` and fixed a doc typo)). Python 3.15.2.
 
 ### Admission check seen while writing this (exact)
-Command: `python3 ~/coding-agent-environment/scripts/memory-admission.py check --weight heavy`, exit 77, output:
+Command: `memory-admission.py check --weight heavy` (workstation admission tool), exit 77, output:
 ```
 REFUSE heavy | pressure=2 swapIO=205.5MiB/s compressor=15% load/core=0.7
   reason: memory pressure not normal (level 2); heavy work needs level 1

@@ -11,6 +11,7 @@ import {
   parseArgs,
   percentile,
   removedIds,
+  splitReport,
   summarize,
 } from "./storeQuotaLib.mjs";
 
@@ -112,4 +113,55 @@ test("summarize: complete needs no scenario error; verdict PASS needs no FAIL as
   const inc = summarize({ assertions: [pass], scenarioErrors: [{ scenario: "s", error: "boom" }] });
   assert.equal(inc.outcome, "incomplete");
   assert.equal(inc.verdict, "FAIL");
+});
+
+test("parseArgs accepts an optional --arm and still refuses unknown arms", () => {
+  assert.deepEqual(parseArgs(["--out", "r.json", "--arm", "deferred"]), { out: "r.json", arm: "deferred" });
+  assert.deepEqual(parseArgs(["--arm", "both", "--out", "r.json"]), { out: "r.json", arm: "both" });
+  assert.deepEqual(parseArgs(["--out", "r.json", "--arm", "deferred-contended"]), {
+    out: "r.json",
+    arm: "deferred-contended",
+  });
+  assert.deepEqual(parseArgs(["--out", "r.json", "--arm", "all"]), { out: "r.json", arm: "all" });
+  assert.throws(() => parseArgs(["--out", "r.json", "--arm", "fast"]), /unknown/);
+  assert.throws(() => parseArgs(["--out", "r.json", "--arm"]), /unknown|incomplete/);
+});
+
+test("splitReport reports total, read and touch per arm and never a PASS verdict", () => {
+  const samples = [
+    { arm: "awaited", readMs: 0.4, touchMs: 1.2, totalMs: 1.6 },
+    { arm: "awaited", readMs: 0.5, touchMs: 1.0, totalMs: 1.5 },
+    { arm: "deferred", readMs: 0.3, touchMs: 0.9, totalMs: 0.3 },
+    { arm: "deferred", readMs: 0.5, touchMs: 1.1, totalMs: 0.5 },
+  ];
+  const r = splitReport(samples);
+  assert.deepEqual(Object.keys(r), ["awaited", "deferred"]);
+  assert.equal(r.awaited.total.p95Ms, 1.6);
+  assert.equal(r.awaited.read.p95Ms, 0.5);
+  assert.equal(r.awaited.touch.p95Ms, 1.2);
+  assert.equal(r.deferred.total.p95Ms, 0.5);
+  assert.equal(r.deferred.total.observedWithinGoal, true);
+  for (const arm of Object.values(r))
+    for (const part of Object.values(arm)) assert.equal(part.goalVerdict, "NOT_VERIFIED");
+});
+
+test("splitReport omits an arm with no samples", () => {
+  const r = splitReport([{ arm: "deferred", readMs: 0.1, touchMs: 0.2, totalMs: 0.1 }]);
+  assert.deepEqual(Object.keys(r), ["deferred"]);
+});
+
+test("splitReport reports the contended arm additively under deferredContended", () => {
+  const r = splitReport([
+    { arm: "awaited", readMs: 0.4, touchMs: 1.2, totalMs: 1.6 },
+    { arm: "deferred", readMs: 0.3, touchMs: 0.9, totalMs: 0.3 },
+    { arm: "deferred-contended", readMs: 0.8, touchMs: 0.1, totalMs: 0.8 },
+    { arm: "deferred-contended", readMs: 1.4, touchMs: 0.1, totalMs: 1.4 },
+  ]);
+  assert.deepEqual(Object.keys(r), ["awaited", "deferred", "deferredContended"]);
+  assert.equal(r.deferredContended.total.p95Ms, 1.4);
+  assert.equal(r.deferredContended.read.n, 2);
+  assert.equal(r.deferredContended.touch.p95Ms, 0.1);
+  assert.equal(r.deferredContended.total.observedWithinGoal, false);
+  assert.equal(r.deferredContended.total.goalVerdict, "NOT_VERIFIED");
+  assert.equal(r.deferred.total.p95Ms, 0.3); // old fields unchanged
 });
