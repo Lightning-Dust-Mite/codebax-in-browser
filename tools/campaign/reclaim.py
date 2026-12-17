@@ -7,6 +7,8 @@ are pure waste. This module classifies the worktrees and removes only the provab
     python3 reclaim.py classify [--json]                 read-only (the default)
     python3 reclaim.py retention [--execute] [--min-idle-days D]     idle-based worktree retention, dry-run unless --execute
     python3 reclaim.py host-cache [--execute] [--only NAME]          allowlisted reproducible host caches, dry-run unless --execute
+    python3 reclaim.py preview-retention [--execute] [--min-idle-hours H] [--keep-substring S]   idle preview artifacts, dry-run default
+    python3 reclaim.py housekeeping [--execute]    below the preventive target only: caches, preview, worktrees; exits 0
     python3 reclaim.py orphans [--execute] [--min-age-hours H] [--grace-s S]   read-only unless --execute (processes, not worktrees)
     python3 reclaim.py apply [--execute] [--target-gib N] [--budget-s S] [--max-removals N]     dry-run unless --execute
 
@@ -44,6 +46,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -758,6 +761,329 @@ def clean_host_caches(
     return {"executed": execute, "categories": cats, "freed_measured": total}
 
 
+# ---- preview-execution retention (CIB-158) -------------------------------------------------------------------------------------------
+# Another project's per-run artifacts can dominate disk growth: a per-run `node_modules` (next to a lockfile) and a per-run
+# `.terraform/providers` (next to `.terraform.lock.hcl`) are both reproducible by an install / `terraform init`. Only those two kinds of
+# directory, found strictly below the root (never the root's own top-level directories), are ever removed, and only when idle, not used
+# by any process, not on a keep list and not reached through a symlink. Nothing else under the root is touched. Accounting is the
+# measured statvfs delta around each removal.
+PREVIEW_DEFAULT_ROOT = DEFAULT_ROOT / "preview-execution"
+PREVIEW_LOCKFILES = ("package-lock.json", "pnpm-lock.yaml", "yarn.lock", "npm-shrinkwrap.json")
+PREVIEW_TERRAFORM_LOCK = ".terraform.lock.hcl"
+PREVIEW_NEVER_SUBSTRINGS = ("ridge-foundation-aM3vK8fI",)  # LDM evidence: never under such a directory
+DEFAULT_PREVIEW_IDLE_HOURS = 12.0
+DEFAULT_PREVIEW_BUDGET_S = 900.0
+PREVIEW_MAX_DEPTH = 8
+Procs = Callable[[], tuple[set[str], list[str]]]
+
+
+def process_snapshot() -> tuple[set[str], list[str]]:
+    """(cwd of every live process, every process command line). Raises OSError when either cannot be read (the caller fails closed)."""
+    cwds = busy_cwds()
+    cmds: list[str] = []
+    for line in ps_rows().splitlines():
+        pr = parse_proc(line)
+        if pr is not None:
+            cmds.append(pr.command)
+    return cwds, cmds
+
+
+@dataclass
+class PreviewCandidate:
+    artifact: str  # absolute path of the node_modules or .terraform/providers directory
+    run_dir: str
+    kind: str  # "node_modules" or "terraform-providers"
+    mtime: float  # newest of the run dir's and the artifact's own mtime
+
+
+def _preview_lockfile_ok(run_dir: str, kind: str) -> bool:
+    names = PREVIEW_LOCKFILES if kind == "node_modules" else (PREVIEW_TERRAFORM_LOCK,)
+    for n in names:
+        try:
+            if stat.S_ISREG(os.lstat(os.path.join(run_dir, n)).st_mode):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _never(path: str, keep: Iterable[str]) -> bool:
+    return any(s in path for s in (*PREVIEW_NEVER_SUBSTRINGS, *keep) if s)
+
+
+def find_preview_candidates(root: Path, keep: Iterable[str] = (), skipped: dict[str, int] | None = None) -> list[PreviewCandidate]:
+    """Read-only walk under the real root, never following a symlink, never descending into an artifact. A candidate is a `node_modules`
+    whose parent holds a lockfile, or a `.terraform/providers` whose run dir holds `.terraform.lock.hcl`; the run dir is never the root."""
+    keep = tuple(keep)
+    skip = skipped if skipped is not None else {}
+    real_root = os.path.realpath(root)
+    found: list[PreviewCandidate] = []
+
+    def note(why: str) -> None:
+        skip[why] = skip.get(why, 0) + 1
+
+    for dp, dns, _fns in os.walk(real_root, followlinks=False):
+        depth = 0 if dp == real_root else dp[len(real_root) + 1 :].count(os.sep) + 1
+        keepers: list[str] = []
+        for d in sorted(dns):
+            full = os.path.join(dp, d)
+            is_nm, is_tf = d == "node_modules", d == ".terraform"
+            if (is_nm or is_tf) and dp != real_root:
+                if os.path.islink(full):
+                    note("symlink")
+                    continue
+                kind = "node_modules" if is_nm else "terraform-providers"
+                art = full if is_nm else os.path.join(full, "providers")
+                if not is_nm and (os.path.islink(art) or not os.path.isdir(art)):
+                    note("symlink" if os.path.islink(art) else "no-providers-dir")
+                    continue
+                if not _preview_lockfile_ok(dp, kind):
+                    note("no-lockfile")
+                elif _never(art, keep):
+                    note("keep-list")
+                elif os.path.realpath(art) != art or not art.startswith(real_root + os.sep):
+                    note("outside-root")
+                else:
+                    try:
+                        m = max(os.lstat(dp).st_mtime, os.lstat(art).st_mtime)
+                    except OSError:
+                        note("unreadable")
+                        continue
+                    found.append(PreviewCandidate(art, dp, kind, m))
+                continue  # an artifact directory (or `.terraform`) is never descended into
+            if os.path.islink(full) or _never(full, keep) or depth + 1 >= PREVIEW_MAX_DEPTH:
+                if _never(full, keep):
+                    note("keep-list")
+                continue
+            keepers.append(d)
+        dns[:] = keepers
+    return sorted(found, key=lambda c: (c.mtime, c.artifact))
+
+
+def _preview_busy_reason(c: PreviewCandidate, snap: tuple[set[str], list[str]]) -> str | None:
+    cwds, cmds = snap
+    if any(w == c.run_dir or w.startswith(c.run_dir + "/") for w in cwds):
+        return "a process cwd is inside the run dir"
+    if any(c.run_dir in cmd or c.artifact in cmd for cmd in cmds):
+        return "a process command line names the run dir"
+    return None
+
+
+def clean_preview_retention(
+    root: Path | None = None,
+    *,
+    execute: bool = False,
+    min_idle_hours: float = DEFAULT_PREVIEW_IDLE_HOURS,
+    keep: Iterable[str] = (),
+    target_bytes: int = NO_TARGET_BYTES,
+    budget_s: float = DEFAULT_PREVIEW_BUDGET_S,
+    max_removals: int = DEFAULT_MAX_REMOVALS,
+    audit_log: Path | None = None,
+    procs: Procs = process_snapshot,
+    free: Free | None = None,
+    clock: Callable[[], float] = time.time,
+) -> dict[str, Any]:
+    """Remove idle, unused, reproducible per-run artifacts under the preview root (see the section comment). Dry-run unless `execute`.
+    An unreadable process table removes nothing. Returns the removed relative paths with sizes and the MEASURED physical delta."""
+    if not min_idle_hours > 0:  # also rejects NaN: the idle filter is never disabled by accident
+        raise ValueError(f"min_idle_hours must be > 0 (got {min_idle_hours})")
+    base = (root or PREVIEW_DEFAULT_ROOT).expanduser()
+    real_root = os.path.realpath(base)
+    free_fn: Free = free or (lambda: data_volume_free(DEFAULT_ROOT))
+    log = audit_log or DEFAULT_HOME / "reclaim-audit.jsonl"
+    keep = tuple(keep)
+    started = clock()
+    skipped: dict[str, int] = {}
+    out: dict[str, Any] = {
+        "executed": execute, "category": "preview-retention", "candidates": 0, "removed": [], "skipped": skipped, "freed_measured": 0,
+        "stopped": "",
+    }  # fmt: skip
+    if not os.path.isdir(real_root):
+        out["stopped"] = "root missing"
+        return out
+    found = find_preview_candidates(base, keep, skipped)
+    cands = [c for c in found if clock() - c.mtime >= min_idle_hours * 3600.0]
+    if len(found) > len(cands):
+        skipped["not-idle"] = len(found) - len(cands)
+    out["candidates"] = len(cands)
+    snap: tuple[set[str], list[str]] | None = None
+    snap_at = -1e9
+    free_start = free_fn()
+    for c in cands:
+        rel = os.path.relpath(c.artifact, real_root)
+        if clock() - started >= budget_s:
+            out["stopped"] = "time budget"
+            break
+        if len(out["removed"]) >= max_removals:
+            out["stopped"] = "removal cap"
+            break
+        before = free_fn()
+        if before >= target_bytes:
+            out["stopped"] = "target reached"
+            break
+        if snap is None or clock() - snap_at >= BUSY_TTL_S:
+            try:
+                snap, snap_at = procs(), clock()
+            except (OSError, subprocess.SubprocessError):
+                out["stopped"] = "process table unreadable"
+                break
+        why = _preview_busy_reason(c, snap)
+        # immediate re-check of everything the walk decided: type, containment, lockfile, idleness
+        if why is None:
+            try:
+                if not stat.S_ISDIR(os.lstat(c.artifact).st_mode) or os.path.realpath(c.artifact) != c.artifact:
+                    why = "not a plain directory inside the root any more"
+                elif not c.artifact.startswith(real_root + os.sep) or not _preview_lockfile_ok(c.run_dir, c.kind):
+                    why = "lockfile or containment check failed"
+                elif clock() - max(os.lstat(c.run_dir).st_mtime, os.lstat(c.artifact).st_mtime) < min_idle_hours * 3600.0:
+                    why = "touched since classification"
+            except OSError:
+                why = "unreadable"
+        if why is not None:
+            key = "process-attached" if why.startswith("a process") else "rechecked"
+            skipped[key] = skipped.get(key, 0) + 1
+            continue
+        size = dir_size_estimate(c.artifact)
+        rec: dict[str, Any] = {"path": rel, "kind": c.kind, "size_estimate": size}
+        if execute:
+            try:
+                shutil.rmtree(c.artifact)
+            except OSError as e:
+                skipped["remove_failed"] = skipped.get("remove_failed", 0) + 1
+                append_audit(log, {"ts": clock(), "event": "preview_retention_error", "path": rel, "error": f"{type(e).__name__}: {e}"})
+                continue
+            rec["measured_delta"] = free_fn() - before
+        out["removed"].append(rec)
+        append_audit(log, {"ts": clock(), "event": "preview_retention" if execute else "preview_retention_would_remove",
+                           "executed": execute, **rec})  # fmt: skip
+    else:
+        out["stopped"] = "no more candidates"
+    if execute:
+        out["freed_measured"] = free_fn() - free_start  # the volume's own change, not a sum of sizes
+    append_audit(log, {"ts": clock(), "event": "preview_retention_summary", "executed": execute, "candidates": out["candidates"],
+                       "removed": len(out["removed"]), "freed_measured": out["freed_measured"], "stopped": out["stopped"]})  # fmt: skip
+    return out
+
+
+# ---- housekeeping (CIB-158): one guarded entry for a scheduler ---------------------------------------------------------------------
+LOCK_STALE_S = 3 * 3600.0
+DEFAULT_HOUSEKEEPING_BUDGET_S = 1500.0  # under the 30 minute launchd interval
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # exists, owned by someone else
+    return True
+
+
+def acquire_lock(path: Path, *, now: float, pid: int | None = None, alive: Callable[[int], bool] = pid_alive,
+                 stale_s: float = LOCK_STALE_S) -> bool:  # fmt: skip
+    """Create `path` exclusively with this PID. An existing lock is replaced only when its PID is gone or it is older than `stale_s`
+    (an unreadable lock counts as stale once old enough by mtime). False means another run holds it and the caller does nothing."""
+    me = os.getpid() if pid is None else pid
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            try:
+                held = json.loads(path.read_text(encoding="utf-8"))
+                stale = not alive(int(held["pid"])) or now - float(held["ts"]) >= stale_s
+            except (OSError, ValueError, KeyError, TypeError):
+                try:
+                    stale = now - path.stat().st_mtime >= stale_s
+                except OSError:
+                    stale = True
+            if not stale:
+                return False
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                return False
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"pid": me, "ts": now}))
+        return True
+    return False
+
+
+def release_lock(path: Path, *, pid: int | None = None) -> None:
+    me = os.getpid() if pid is None else pid
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("pid") == me:
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def housekeeping(
+    repo: Path,
+    root: Path,
+    *,
+    execute: bool = False,
+    target_bytes: int = PREVENTIVE_TRIGGER_BYTES,
+    budget_s: float = DEFAULT_HOUSEKEEPING_BUDGET_S,
+    home: Path = DEFAULT_HOME,
+    audit_log: Path | None = None,
+    lock_path: Path | None = None,
+    free: Free | None = None,
+    clock: Callable[[], float] = time.time,
+    cache_kw: dict[str, Any] | None = None,
+    preview_kw: dict[str, Any] | None = None,
+    worktree_kw: dict[str, Any] | None = None,
+    min_idle_days: float = DEFAULT_RETENTION_IDLE_DAYS,
+) -> dict[str, Any]:
+    """Only while free space is under `target_bytes`: host caches, then preview retention, then worktree retention, sharing one time
+    budget and stopping early once the target is met. One run at a time (lock file). A failing step is logged and never stops the next.
+    Dry-run unless `execute`."""
+    free_fn: Free = free or (lambda: data_volume_free(root))
+    log = audit_log or home / "reclaim-audit.jsonl"
+    lock = lock_path or home / "housekeeping.lock"
+    start_free = free_fn()
+    if start_free >= target_bytes:
+        return {"ran": False, "reason": "free space is at or above the target", "free": start_free, "target": target_bytes}
+    started = clock()
+    if not acquire_lock(lock, now=started):
+        return {"ran": False, "reason": "another housekeeping run holds the lock", "free": start_free}
+    out: dict[str, Any] = {"ran": True, "executed": execute, "free_start": start_free, "target": target_bytes, "steps": {}}
+    try:
+        steps: list[tuple[str, Callable[[float], dict[str, Any]]]] = [
+            ("host_caches", lambda b: clean_host_caches(execute=execute, audit_log=log, free=free_fn, clock=clock, budget_s=min(
+                DEFAULT_CACHE_BUDGET_S, b), **(cache_kw or {}))),
+            ("preview_retention", lambda b: clean_preview_retention(execute=execute, audit_log=log, free=free_fn, clock=clock,
+                                                                   target_bytes=target_bytes, budget_s=b, **(preview_kw or {}))),
+            ("worktrees", lambda b: apply(repo, root, execute=execute, target_bytes=target_bytes, budget_s=b, audit_log=log,
+                                          free=free_fn, clock=clock, min_idle_s=min_idle_days * 86400.0, **(worktree_kw or {}))),
+        ]  # fmt: skip
+        for name, step in steps:
+            remaining = budget_s - (clock() - started)
+            if remaining <= 0:
+                out["steps"][name] = {"skipped": "time budget"}
+                continue
+            if name != "host_caches" and free_fn() >= target_bytes:
+                out["steps"][name] = {"skipped": "target reached"}
+                continue
+            try:
+                out["steps"][name] = step(remaining)
+            except Exception as e:  # noqa: BLE001 - housekeeping must never fail the scheduler
+                out["steps"][name] = {"error": f"{type(e).__name__}: {e}"}
+                append_audit(log, {"ts": clock(), "event": "housekeeping_error", "step": name, "error": f"{type(e).__name__}: {e}"})
+        out["free_end"] = free_fn()
+        if execute:
+            out["freed_measured"] = out["free_end"] - start_free
+        append_audit(log, {"ts": clock(), "event": "housekeeping", "executed": execute, "free_start": start_free,
+                           "free_end": out["free_end"], "steps": {k: sorted(v) for k, v in out["steps"].items()}})  # fmt: skip
+    finally:
+        release_lock(lock)
+    return out
+
+
 def due(state: Path, now: float, min_interval_s: float = MIN_INTERVAL_S) -> bool:
     try:
         last = float(json.loads(state.read_text(encoding="utf-8")).get("last_run", 0))
@@ -775,11 +1101,14 @@ def reclaim_once(
     min_interval_s: float = MIN_INTERVAL_S,
     host_caches: bool = False,
     cache_kw: dict[str, Any] | None = None,
+    preview_retention: bool = False,
+    preview_kw: dict[str, Any] | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
     """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts. With
     `host_caches`, regenerable host caches are cleaned first (only while free space is under the target; a failure there is recorded and
-    never stops the worktree reclaim)."""
+    never stops the worktree reclaim). With `preview_retention`, idle reproducible preview artifacts are then removed under the same
+    condition and error handling (CIB-158)."""
     t = time.time() if now is None else now
     state = home / "reclaim-state.json"
     if not due(state, t, min_interval_s):
@@ -795,6 +1124,14 @@ def reclaim_once(
                 out["host_caches"] = clean_host_caches(execute=True, **ckw)
         except Exception as e:  # noqa: BLE001 - housekeeping must never break the tick
             out["host_caches"] = {"error": f"{type(e).__name__}: {e}"}
+    if preview_retention:
+        pkw = {"free": kw.get("free") or (lambda: data_volume_free(root)), "audit_log": kw["audit_log"], **(preview_kw or {})}
+        try:
+            target = kw.get("target_bytes", DEFAULT_TARGET_BYTES)
+            if pkw["free"]() < target:  # re-read after the host caches: they may already have met the target
+                out["preview_retention"] = clean_preview_retention(execute=True, target_bytes=target, **pkw)
+        except Exception as e:  # noqa: BLE001 - housekeeping must never break the tick
+            out["preview_retention"] = {"error": f"{type(e).__name__}: {e}"}
     try:
         return {**out, **apply(repo, root, execute=True, **kw)}
     except OSError as e:
@@ -842,6 +1179,26 @@ def main(argv: Iterable[str] | None = None) -> int:
     h.add_argument("--execute", action="store_true")
     h.add_argument("--only", action="append", choices=[c.name for c in HOST_CACHES])
     h.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    pr = sub.add_parser("preview-retention", help="idle reproducible per-run node_modules / .terraform/providers; dry-run unless --execute")
+    pr.add_argument("--execute", action="store_true")
+    pr.add_argument("--preview-root", default=str(PREVIEW_DEFAULT_ROOT))
+    pr.add_argument("--min-idle-hours", type=_positive_days, default=DEFAULT_PREVIEW_IDLE_HOURS)
+    pr.add_argument(
+        "--keep-substring", action="append", default=[], help="never touch a path containing this (repeatable; name the active run)"
+    )
+    pr.add_argument("--budget-s", type=float, default=DEFAULT_PREVIEW_BUDGET_S)
+    pr.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
+    hk = sub.add_parser("housekeeping", help="below the preventive target only: host-cache, preview-retention, worktrees; always exits 0")
+    hk.add_argument("--execute", action="store_true")
+    hk.add_argument("--preview-root", default=str(PREVIEW_DEFAULT_ROOT))
+    hk.add_argument("--min-idle-hours", type=_positive_days, default=DEFAULT_PREVIEW_IDLE_HOURS)
+    hk.add_argument("--min-idle-days", type=_positive_days, default=DEFAULT_RETENTION_IDLE_DAYS)
+    hk.add_argument(
+        "--keep-substring", action="append", default=[], help="never touch a path containing this (repeatable; name the active run)"
+    )
+    hk.add_argument("--budget-s", type=float, default=DEFAULT_HOUSEKEEPING_BUDGET_S)
+    hk.add_argument("--lock-file", default=str(DEFAULT_HOME / "housekeeping.lock"))
+    hk.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     o = sub.add_parser("orphans", help="orphaned e2e Chrome / node --test processes; read-only unless --execute")
     o.add_argument("--execute", action="store_true")
     o.add_argument("--min-age-hours", type=float, default=DEFAULT_MIN_AGE_HOURS)
@@ -855,6 +1212,24 @@ def main(argv: Iterable[str] | None = None) -> int:
                 root, execute=args.execute, min_age_hours=args.min_age_hours, grace_s=args.grace_s,
                 audit_log=Path(args.audit_log).expanduser(),
             )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "preview-retention":
+            out = clean_preview_retention(
+                Path(args.preview_root), execute=args.execute, min_idle_hours=args.min_idle_hours, keep=args.keep_substring,
+                budget_s=args.budget_s, audit_log=Path(args.audit_log).expanduser(),
+            )  # fmt: skip
+            print(json.dumps(out, indent=1, sort_keys=True))
+            return 0
+        if args.cmd == "housekeeping":
+            try:
+                out = housekeeping(
+                    repo, root, execute=args.execute, budget_s=args.budget_s, audit_log=Path(args.audit_log).expanduser(),
+                    lock_path=Path(args.lock_file).expanduser(), min_idle_days=args.min_idle_days,
+                    preview_kw={"root": Path(args.preview_root), "min_idle_hours": args.min_idle_hours, "keep": args.keep_substring},
+                )  # fmt: skip
+            except Exception as e:  # noqa: BLE001 - a scheduler-run housekeeping failure is logged, never a non-zero exit
+                out = {"ran": False, "error": f"{type(e).__name__}: {e}"}
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
         if args.cmd == "host-cache":
