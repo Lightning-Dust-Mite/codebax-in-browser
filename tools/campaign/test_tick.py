@@ -239,7 +239,7 @@ class HostCacheWiring(unittest.TestCase):
     def test_the_production_reclaim_turns_host_caches_on_and_forwards_the_rest(self) -> None:
         with mock.patch.object(reclaim_mod, "reclaim_once", return_value={"ran": False}) as spy:
             self.assertEqual(tick.host_cache_reclaim(target_bytes=5), {"ran": False})
-        spy.assert_called_once_with(host_caches=True, target_bytes=5)
+        spy.assert_called_once_with(host_caches=True, preview_retention=True, target_bytes=5)
 
 
 class RegistrationAndRunner(TickBase):
