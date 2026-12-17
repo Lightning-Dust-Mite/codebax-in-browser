@@ -16,7 +16,7 @@ Result schema `cib65-perf/1`. Status words are only `PASS`, `FAIL`, `NOT_RUN`, `
 
 Only with `--profile DESKTOP_PROXY`: synthetic in-process timing of the harness itself
 (clock resolution, a fixed busy-loop's P50/P95/max and jitter, non-monotonic clock count) and a
-schema round-trip (reported as `harness_ok` / `schema_round_trip_ok` booleans, not status words) (serialise, parse, validate). This is harness validation (calibration step C1).
+schema round-trip (serialise, parse, validate; reported as `harness_ok` / `schema_round_trip_ok` booleans, not status words). This is harness validation (calibration step C1).
 
 ## What is NOT measured
 
@@ -30,5 +30,5 @@ long_tasks, worker_lifecycle) is `NOT_RUN` with an owner and a trigger: a real d
 the CIB-63 / CIB-72 owner step. Device profile names (`IPHONE_SAFARI`, `IPAD_SAFARI`,
 `ANDROID_PHONE_FIREFOX`, `ANDROID_TABLET_FIREFOX`, `LOW_RAM_DEVICE`, `MIDHIGH_DEVICE`) are device classes
 from the plan (`ANDROID_TABLET_FIREFOX` is a proposed class, not in the plan priority list); naming one does not mean such a device exists (see the inventory table in the plan).
-A `PASS`/`FAIL` budget verdict is rejected by the validator unless `environment_label` is `REAL_DEVICE`,
-which this skeleton never emits.
+The validator checks shape only: it cannot authenticate that a `REAL_DEVICE` result came from a real device. A `PASS`/`FAIL` budget verdict is rejected by the validator unless `environment_label` is `REAL_DEVICE`,
+which this skeleton never emits; on such a result PASS/FAIL must carry a finite non-negative numeric `value`.
