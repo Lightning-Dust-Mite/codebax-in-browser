@@ -1138,10 +1138,11 @@ class PreviewRetention(PreviewBase):
         evidence = self.mk("r", parent="ridge-foundation-aM3vK8fI")
         evidence2 = self.mk("r", parent="x-ridge-foundation-aM3vK8fI-y")
         other = self.mk("run-other")
-        out = self.clean(keep=["run-active-77"])
-        self.assertTrue(active.is_dir() and evidence.is_dir() and evidence2.is_dir())
+        by_artifact = self.mk("run-art", parent=".")
+        out = self.clean(keep=["run-active-77", "run-art/node_modules"])  # the second names only the artifact path, not a run dir
+        self.assertTrue(active.is_dir() and evidence.is_dir() and evidence2.is_dir() and by_artifact.is_dir())
         self.assertFalse(other.exists())
-        self.assertEqual(out["skipped"]["keep-list"], 3)
+        self.assertEqual(out["skipped"]["keep-list"], 4)
 
     def test_symlinks_are_never_followed(self) -> None:
         outside = Path(self.tmp.name).resolve() / "outside"
@@ -1169,6 +1170,8 @@ class PreviewRetention(PreviewBase):
         def swap() -> tuple[set[str], list[str]]:
             shutil.rmtree(a)
             a.symlink_to(outside)
+            self.stamp(a, 48.0)
+            self.stamp(a.parent, 48.0)  # keep both idle so only the type recheck can catch the swap
             return set(), []
 
         out = self.clean(procs=swap)
@@ -1194,16 +1197,16 @@ class PreviewRetention(PreviewBase):
             (self.pv / top / ".terraform.lock.hcl").write_text("")
         (self.pv / "node_modules").mkdir()
         (self.pv / "package-lock.json").write_text("{}")
-        for p in [self.pv, *self.pv.iterdir()]:
-            self.stamp(p, 500.0)
-        for p in self.pv.glob("*/*"):
-            self.stamp(p, 500.0)
         a = self.mk("run1")
         top = self.mk("pf-top", parent=".")  # a run dir directly under the root is a normal candidate
         nested = a / "pkg" / "node_modules"
         nested.mkdir()
         (a / "pkg" / "package-lock.json").write_text("{}")
         self.stamp(a, 48.0)
+        for p in (self.pv / "node_modules", *(self.pv / d for d in ("infra", "browser", "evidence"))):
+            for q in (p, *p.glob("*"), *p.glob(".terraform/providers")):
+                self.stamp(q, 500.0)  # idle and lockfile-backed: only the root-level rules keep them
+        self.stamp(self.pv, 500.0)
         before = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
         out = self.clean()
         after = sorted(str(p.relative_to(self.pv)) for p in self.pv.rglob("*") if p.relative_to(self.pv).parts[0] not in ("g", "pf-top"))
