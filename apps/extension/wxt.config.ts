@@ -1,6 +1,7 @@
 import { defineConfig } from "wxt";
 import { manifestFor } from "./scripts/manifestFor.ts";
 import { offscreenLibsPlugin } from "./scripts/offscreenLibs.ts";
+import { PUT_PHASE_HOOK_DEFINE, putPhaseHookFlagFromEnv } from "./scripts/putPhaseHookFlag.ts";
 import { PY_FLAG_DEFINE, pyAnalysisFlagFromEnv, pyFlagReportPlugin } from "./scripts/pyFlag.ts";
 import {
   SERVE_PARTIAL_DEFINE,
@@ -50,6 +51,7 @@ export default defineConfig({
       define: {
         [PY_FLAG_DEFINE]: JSON.stringify(pyFlag),
         [SERVE_PARTIAL_DEFINE]: JSON.stringify(servePartial),
+        [PUT_PHASE_HOOK_DEFINE]: JSON.stringify(putPhaseHookFlagFromEnv(process.env)),
       },
       plugins: [
         offscreenLibsPlugin(),
