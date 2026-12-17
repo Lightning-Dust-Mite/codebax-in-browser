@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   accountingProblems,
-  expectedAfterKill,
   cleanupTracked,
+  expectedAfterKill,
   GOALS,
   installSignalHandlers,
   isForbiddenPort,
@@ -186,13 +186,27 @@ test("readDebugWsUrl retries a half-written file, is bounded, and refuses forbid
   assert.equal(slept, 3);
   let calls = 0;
   await assert.rejects(
-    readDebugWsUrl({ read: () => (calls++, "9222"), sleep: async () => {}, attempts: 5 }),
+    readDebugWsUrl({
+      read: () => {
+        calls++;
+        return "9222";
+      },
+      sleep: async () => {},
+      attempts: 5,
+    }),
     /did not expose a valid debug port/,
   );
   assert.equal(calls, 5);
   calls = 0;
   await assert.rejects(
-    readDebugWsUrl({ read: () => (calls++, "9333\n/devtools/browser/x"), sleep: async () => {}, attempts: 5 }),
+    readDebugWsUrl({
+      read: () => {
+        calls++;
+        return "9333\n/devtools/browser/x";
+      },
+      sleep: async () => {},
+      attempts: 5,
+    }),
     /forbidden debug port 9333/,
   );
   assert.equal(calls, 1);
