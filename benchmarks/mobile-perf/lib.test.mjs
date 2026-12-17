@@ -88,7 +88,7 @@ test("validator rejects unknown status words, verdicts without a device, and mis
   assert.ok(validateResult(r).some((e) => e.includes("budgets.B2")));
   r = base();
   delete r.device_fields.memory.owner;
-  assert.ok(validateResult(r).some((e) => e.includes("owner and trigger")));
+  assert.ok(validateResult(r).some((e) => e.includes("device_fields.memory.owner is required")));
   r = base();
   r.device_fields.thermal_state.value = 41;
   assert.ok(validateResult(r).some((e) => e.includes("device_fields.thermal_state.value")));
@@ -222,15 +222,191 @@ rejects(
   "battery_pct",
 );
 
-test("REAL_DEVICE entries may carry a finite numeric value only in `value`", () => {
+const realEntry = (status, extra = {}) => ({ status, reason: "r", owner: "o", trigger: "t", ...extra });
+const realResult = () => {
   const r = buildResult({ profile: "LOW_RAM_DEVICE" });
   r.environment_label = "REAL_DEVICE";
-  r.budgets.B1 = { status: "PASS", value: 12 };
+  return r;
+};
+const errsOf = (r) => validateResult(r).join("; ");
+
+test("REAL_DEVICE: PASS/FAIL need a finite non-negative numeric value, in `value` only", () => {
+  const r = realResult();
+  r.budgets.B1 = realEntry("PASS", { value: 12 });
   assert.deepEqual(validateResult(r), []);
-  r.budgets.B1 = { status: "PASS", value: { p95: 12 } };
-  assert.ok(validateResult(r).length > 0);
-  r.budgets.B1 = { status: "PASS", samples: [1] };
-  assert.ok(validateResult(r).length > 0);
-  r.budgets.B1 = { status: "NOT_RUN", owner: "o", trigger: "t", value: 1 };
-  assert.ok(validateResult(r).length > 0);
+  for (const bad of [
+    { value: { p95: 12 } },
+    { samples: [1] },
+    {},
+    { value: Number.NaN },
+    { value: Number.POSITIVE_INFINITY },
+    { value: -1 },
+    { value: "12" },
+  ]) {
+    r.budgets.B1 = realEntry("FAIL", bad);
+    assert.ok(validateResult(r).length > 0, JSON.stringify(bad));
+  }
+  r.budgets.B1 = realEntry("NOT_RUN", { value: 1 });
+  assert.match(errsOf(r), /must not carry a value/);
+});
+
+test("REAL_DEVICE: claims keys and types are still validated", () => {
+  const r = realResult();
+  r.claims.extra = true;
+  assert.match(errsOf(r), /claims.extra is not an allowed key/);
+  r.claims = { device_performance: "yes", battery: true, thermal: false };
+  assert.match(errsOf(r), /claims.device_performance must be a boolean/);
+  r.claims = { device_performance: true, battery: true, thermal: true };
+  assert.deepEqual(validateResult(r), []);
+});
+
+test("REAL_DEVICE: verdict words are allowed in free text", () => {
+  const r = realResult();
+  r.budgets.B1 = realEntry("PASS", { value: 3, reason: "PASS at n=200" });
+  assert.deepEqual(validateResult(r), []);
+});
+
+for (const bad of [
+  "constructor",
+  "toString",
+  "__proto__",
+  "hasOwnProperty",
+  7,
+  null,
+  {},
+  ["DESKTOP_PROXY"],
+  Symbol("x"),
+]) {
+  test(`validator rejects profile ${String(bad)}`, () => {
+    const r = buildResult({ profile: "DESKTOP_PROXY" });
+    r.profile = bad;
+    assert.match(errsOf(r), /unknown or non-string profile/);
+  });
+  test(`buildResult rejects profile ${String(bad)}`, () => {
+    assert.throws(() => buildResult({ profile: bad }), /unknown profile/);
+  });
+}
+
+test("JSON.parse'd __proto__ profile without labels is rejected", () => {
+  const r = JSON.parse('{"schema":"cib65-perf/1","profile":"__proto__","budgets":{},"device_fields":{},"claims":{}}');
+  assert.match(errsOf(r), /unknown or non-string profile/);
+});
+
+test("missing or wrong environment_label / intended_label are rejected", () => {
+  const base = () => buildResult({ profile: "DESKTOP_PROXY" });
+  let r = base();
+  delete r.environment_label;
+  assert.match(errsOf(r), /environment_label must be/);
+  r = base();
+  r.environment_label = "REAL_DEVICE";
+  assert.match(errsOf(r), /environment_label must be/);
+  r = base();
+  delete r.intended_label;
+  assert.match(errsOf(r), /intended_label must be/);
+  r = base();
+  r.intended_label = "REAL_DEVICE";
+  assert.match(errsOf(r), /intended_label must be/);
+  r = buildResult({ profile: "IPHONE_SAFARI" });
+  delete r.environment_label;
+  assert.match(errsOf(r), /environment_label must be/);
+});
+
+test("schema must be cib65-perf/1", () => {
+  const r = buildResult({ profile: "DESKTOP_PROXY" });
+  r.schema = "cib65-perf/2";
+  assert.match(errsOf(r), /schema must be/);
+});
+
+test("non-object results and array groups are rejected", () => {
+  assert.deepEqual(validateResult(null), ["result must be an object"]);
+  assert.deepEqual(validateResult([]), ["result must be an object"]);
+  for (const k of ["budgets", "device_fields", "claims"]) {
+    const r = buildResult({ profile: "DESKTOP_PROXY" });
+    r[k] = [];
+    assert.match(errsOf(r), new RegExp(`${k} must be an object`));
+  }
+  const r = buildResult({ profile: "DESKTOP_PROXY" });
+  r.budgets.B1 = [];
+  assert.match(errsOf(r), /budgets.B1 must be an object/);
+  const t = buildResult({
+    profile: "DESKTOP_PROXY",
+    selfTest: runSelfTest({ now: fakeClock(1), samples: 3 }),
+    roundTripOk: true,
+  });
+  t.harness_selftest = [];
+  assert.match(errsOf(t), /harness_selftest must be an object/);
+});
+
+const withSelfTest = () =>
+  buildResult({
+    profile: "DESKTOP_PROXY",
+    selfTest: runSelfTest({ now: fakeClock(0.5), samples: 4 }),
+    roundTripOk: true,
+  });
+
+test("claims: extra key and non-false values rejected on non-real", () => {
+  const r = buildResult({ profile: "DESKTOP_PROXY" });
+  r.claims.extra = false;
+  assert.match(errsOf(r), /claims.extra is not an allowed key/);
+  r.claims = { device_performance: true, battery: false, thermal: false };
+  assert.match(errsOf(r), /claims.device_performance must be false/);
+  r.claims = { battery: false, thermal: false };
+  assert.match(errsOf(r), /claims.device_performance must be a boolean/);
+});
+
+test("harness_selftest is only valid for DESKTOP_PROXY", () => {
+  const r = buildResult({ profile: "IPHONE_SAFARI" });
+  r.harness_selftest = withSelfTest().harness_selftest;
+  assert.match(errsOf(r), /only valid for DESKTOP_PROXY/);
+});
+
+test("harness_selftest: exact keys, boolean _ok, finite non-negative numbers", () => {
+  let r = withSelfTest();
+  r.harness_selftest = {};
+  assert.match(errsOf(r), /harness_selftest.scope is required/);
+  r = withSelfTest();
+  r.harness_selftest.harness_ok = "true";
+  assert.match(errsOf(r), /harness_ok must be a boolean/);
+  r = withSelfTest();
+  r.harness_selftest.schema_round_trip_ok = 1;
+  assert.match(errsOf(r), /schema_round_trip_ok must be a boolean/);
+  for (const v of [Number.NaN, Number.POSITIVE_INFINITY, -1, "1", null]) {
+    r = withSelfTest();
+    r.harness_selftest.loop_p95_ms = v;
+    assert.match(errsOf(r), /loop_p95_ms must be a finite non-negative number/);
+  }
+  r = withSelfTest();
+  r.harness_selftest.clock_resolution_ms = null;
+  assert.deepEqual(validateResult(r), []);
+  r = withSelfTest();
+  delete r.harness_selftest.samples;
+  assert.match(errsOf(r), /samples is required/);
+  r = withSelfTest();
+  r.harness_selftest.scope = "x".repeat(501);
+  assert.match(errsOf(r), /exceeds 500/);
+  r = withSelfTest();
+  r.harness_selftest.scope = "this is a PASS";
+  assert.match(errsOf(r), /verdict word/);
+});
+
+test("entries require non-empty bounded strings and reject verdict words in free text", () => {
+  for (const k of ["reason", "owner", "trigger", "status"]) {
+    const r = buildResult({ profile: "DESKTOP_PROXY" });
+    delete r.budgets.B4[k];
+    assert.match(errsOf(r), new RegExp(`budgets.B4.${k}`));
+  }
+  for (const k of ["reason", "owner", "trigger"]) {
+    let r = buildResult({ profile: "DESKTOP_PROXY" });
+    r.budgets.B4[k] = "";
+    assert.match(errsOf(r), /non-empty string/);
+    r = buildResult({ profile: "DESKTOP_PROXY" });
+    r.budgets.B4[k] = "y".repeat(501);
+    assert.match(errsOf(r), /exceeds 500/);
+    r = buildResult({ profile: "DESKTOP_PROXY" });
+    r.budgets.B4[k] = "it will Pass later";
+    assert.match(errsOf(r), /verdict word/);
+    r = buildResult({ profile: "DESKTOP_PROXY" });
+    r.budgets.B4[k] = "FAIL";
+    assert.match(errsOf(r), /verdict word/);
+  }
 });
