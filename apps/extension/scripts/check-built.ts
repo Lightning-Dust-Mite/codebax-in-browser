@@ -20,6 +20,12 @@ import { analyzerHostProblems } from "./analyzerHostLint.ts";
 import { listBuildEntries } from "./buildEntries.ts";
 import { builtIsolationProblems } from "./bundleIsolation.ts";
 import { builtOffscreenLint, observeInstalledTypescript } from "./offscreenAstLint.ts";
+import {
+  PUT_PHASE_HOOK_DEFINE,
+  PUT_PHASE_HOOK_GLOBAL,
+  putPhaseHookFlagFromEnv,
+  putPhaseHookProblems,
+} from "./putPhaseHookFlag.ts";
 import { pyBuildProblems, pyWorkerVerified } from "./pyBuildChecks.ts";
 import { type EngineLock, verifyPyEngine } from "./pyEngine.ts";
 import { PY_FLAG_DEFINE, PY_FLAG_REPORT_FILE, parsePyFlagReport } from "./pyFlag.ts";
@@ -171,6 +177,18 @@ const servePartial = servePartialFlagProblems(
 );
 console.log(`serve partial tier A: ${servePartial.state}`);
 offscreenErrors.push(...servePartial.errors);
+// CIB-42: the put-phase test hook (scripts/putPhaseHookFlag.ts) must be in a build exactly when CODEBAX_TEST_PUT_PHASE_HOOK=1 requested it;
+// a release build carries neither the define nor the hook's global name in any script.
+const builtJs = allFiles.filter((f) => f.endsWith(".js"));
+const putPhaseHook = putPhaseHookProblems(
+  {
+    unreplaced: builtJs.filter((f) => fs.readFileSync(path.join(outDir, f), "utf8").includes(PUT_PHASE_HOOK_DEFINE)),
+    withGlobal: builtJs.filter((f) => fs.readFileSync(path.join(outDir, f), "utf8").includes(PUT_PHASE_HOOK_GLOBAL)),
+  },
+  putPhaseHookFlagFromEnv(process.env),
+);
+console.log(`put-phase test hook: ${putPhaseHook.state}`);
+offscreenErrors.push(...putPhaseHook.errors);
 // The Python worker (ADR-0010): when pyWorker.js is built it is judged by its own AST lint profile (never the offscreen one), and the
 // engine files are reported INCLUDED, NOT_INCLUDED or FAIL. NOT_INCLUDED is printed as such and is never a PASS.
 offscreenErrors.push(
