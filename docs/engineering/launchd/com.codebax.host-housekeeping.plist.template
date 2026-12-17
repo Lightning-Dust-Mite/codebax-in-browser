@@ -4,7 +4,9 @@
   Host-local launchd agent template for CIB-158 host housekeeping (Intel Mac campaign host only).
   Replace __HOME__ (absolute home directory), __PYTHON__ (absolute python3) and __SCRIPT__ (absolute path of tools/campaign/reclaim.py
   in a checkout that is kept on the integration branch). Install and uninstall steps: docs/engineering/HOST-HOUSEKEEPING.md.
-  The command is dry-run unless --execute is present; add --keep-substring <active run> for every preview run that must survive.
+  WARNING: once installed this job is LIVE. It runs `housekeeping --execute` every 30 minutes and really deletes what the policy allows.
+  Replace __KEEP_SUBSTRING__ with a substring of the active preview run (add more --keep-substring pairs as needed); removing the
+  --execute argument makes it a dry-run. Keep substrings may also come from $CBX_PREVIEW_KEEP or ~/.cache/codebax-lane/preview-keep.txt.
 -->
 <plist version="1.0">
 <dict>
@@ -16,6 +18,8 @@
     <string>__SCRIPT__</string>
     <string>housekeeping</string>
     <string>--execute</string>
+    <string>--keep-substring</string>
+    <string>__KEEP_SUBSTRING__</string>
   </array>
   <key>StartInterval</key>
   <integer>1800</integer>
