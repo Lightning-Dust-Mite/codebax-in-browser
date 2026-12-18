@@ -527,3 +527,48 @@ class GhFailureIsNotNothingEligible(Scenario):
         self.run_check()
         self.assertEqual(self.run_check(gh_fails=False)[1]["kind"], "nothing_eligible")
         self.assertEqual(self.run_check()[1]["decision"], "allow")  # the count started again
+
+
+class MarkerConsumedBeforeTheTick(Scenario):
+    """Defect D3: `campaign_resume consume` moved the marker, but the next real tick has not applied the event yet. The state still
+    says the task is claimed or ready, so any answer from it is stale. The stop check refuses with `pending_event` until a tick runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.queue(
+            {"id": "T1", "status": "READY", "weight": "light"},
+            {"id": "T2", "status": "WAITING_DEPENDENCY", "weight": "light", "deps": ["T1"]},
+        )
+
+    def test_c1_an_unclaimed_finished_task_is_not_offered_again(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        self.assertTrue(campaign_resume.consume(self.camp, "T1"))  # the marker is gone, the tick has not run
+        d = self.chk()
+        self.assertEqual((d.allow, d.kind), (False, "pending_event"))
+        self.assertNotIn("start_worker T1", d.eligible)
+        self.assertTrue(any(e.startswith("marker:T1:") for e in self.tk().consumed))
+        d = self.chk()
+        self.assertEqual((d.kind, d.eligible), ("eligible", ["start_worker T2"]))
+
+    def test_c2_a_claimed_task_does_not_hide_its_released_successor(self) -> None:
+        self.tk(claim=True)
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        self.assertTrue(campaign_resume.consume(self.camp, "T1"))
+        d = self.chk()
+        self.assertEqual((d.allow, d.kind), (False, "pending_event"))
+        self.assertIn("tick.py --claim", d.reason)
+        self.assertEqual([a["task"] for a in self.tk(claim=True).next_actions], ["T2"])
+        self.assertEqual(self.chk().in_flight, ["task T2 (WAITING_DEPENDENCY)"])
+
+    def test_the_hook_message_points_at_the_tick(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        campaign_resume.consume(self.camp, "T1")
+        code, body = run_in_process(self, lambda: self.prs)
+        self.assertEqual((code, body["kind"]), (2, "pending_event"))
+        self.assertTrue(body["eligible"][0].startswith("event:marker:T1:"))
+
+    def test_the_stalled_bound_still_applies_to_an_unapplied_event(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        campaign_resume.consume(self.camp, "T1")
+        seen = [self.chk(counter=True) for _ in range(stop_gate.MAX_STALL + 1)]
+        self.assertEqual([d.kind for d in seen], ["pending_event"] * stop_gate.MAX_STALL + ["stalled"])
