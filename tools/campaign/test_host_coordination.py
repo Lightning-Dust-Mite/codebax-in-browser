@@ -110,6 +110,34 @@ class DockerContexts(unittest.TestCase):
         self.assertFalse(hc.same_docker_daemon(a, a))
 
 
+class Anchoring(unittest.TestCase):
+    def test_trailing_newline_is_rejected_by_every_pattern(self) -> None:
+        self.assertIsNone(hc.UUID_RE.fullmatch(INTEL + "\n"))
+        self.assertIsNotNone(hc.UUID_RE.fullmatch(INTEL))
+        self.assertEqual(hc.docker_endpoint_identity("default\n", fake({}), LOCAL).endpoint, None)
+        self.assertIsNotNone(hc.answer_probe("HOSTID? aaaaaaaa11111111\n", LOCAL))  # surrounding whitespace is stripped, not matched
+        self.assertIsNone(hc.answer_probe("HOSTID? aaaaaaaa\n11111111", LOCAL))
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 DD\nEE"))
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3}\n aaaaaaaa11111111 none"))
+
+    def test_uuid_inside_ioreg_with_trailing_newline_is_not_a_verified_identity(self) -> None:
+        h = hc.host_identity(fake({hc.IOREG_ARGV: hc.CommandResult(0, f'"IOPlatformUUID" = "{INTEL}\n"')}))
+        self.assertFalse(h.verified)
+
+    def test_a_daemon_id_from_docker_with_an_embedded_newline_is_unknown(self) -> None:
+        t = docker("default", "unix:///var/run/docker.sock", "AAAA\nBBBB")
+        self.assertIsNone(hc.docker_endpoint_identity("default", fake(t), LOCAL).daemon_id)
+
+    def test_none_is_only_the_canonical_lowercase_marker(self) -> None:
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 none").docker_daemon_id)  # type: ignore[union-attr]
+        for bad in ("NONE", "None", "nOnE"):
+            self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 {bad}"), bad)
+            e = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///x", bad)), LOCAL)
+            self.assertIsNone(e.daemon_id, bad)
+        e = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///x", "none")), LOCAL)
+        self.assertIsNone(e.daemon_id)
+
+
 class Classification(unittest.TestCase):
     def test_kinds(self) -> None:
         for k in ("disk", "ram", "swap", "process", "worktree", "docker", "resource_admission"):
