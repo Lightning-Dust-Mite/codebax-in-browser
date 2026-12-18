@@ -1,3 +1,5 @@
+> Superseded by MVP1.0-ACCEPTANCE-LEDGER.md (on mvp-1.0).
+
 # MVP 1.0 acceptance ledger (CIB-158)
 
 Status: recorded 2026-12-10. Documentation only. **READY_FOR_RELEASE is false** for MVP 1.0, for every other version and for the portfolio. This ledger authorizes no tag, release, publication or deployment. Release approval is a separate founder decision.
