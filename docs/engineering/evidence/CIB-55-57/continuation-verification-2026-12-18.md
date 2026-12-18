@@ -33,9 +33,9 @@ Existing coverage names tests that already exist on `mvp-1.1`. The new scenario 
 | 5 | Stop gate enforced | `test_stop_gate.py`: `EligibleWorkBlocksTheStop`, `StopFileAndCompletion`, `CommandLine::test_tick_stop_check_exit_codes`, `CompletionsAndErrors` | `HookContract` (real subprocess) | S1: a refused stop is fed back to the model in a live session | Fixtures: PASS. Live refusals in the campaign logs: observed, not an isolated test. Isolated session: NOT_RUN. Hook timeout 10 s vs 90 s: NOT_VERIFIED |
 | 10 | Continues without a new human message | none possible | none (`DependencyChain` only shows the refusal text is actionable) | S1: one user prompt, then a Stop-hook block, then tool calls continue | NOT_VERIFIED |
 | 1 | Continues after a dependency completes | `test_dispatch.py::CompletionEventIsConsumedOnce::test_a_worker_marker_releases_the_successor_exactly_once`; `test_tick.py::ReconcileFromFacts::test_a_finished_lane_job_is_consumed_and_releases_its_successor_in_the_same_tick` | `DependencyChain` | S1 (task dependencies), S4 (CI) | Decision logic: PASS. In a session: NOT_VERIFIED. CI finishing with no session alive: FAIL by reading (no trigger exists, see design gap 1) |
-| 6 | No premature termination | `test_stop_gate.py::BoundedBlocks`; `::EligibleWorkBlocksTheStop::test_a_hand_edited_waiting_status_cannot_end_the_campaign` | `OvernightTimeline` (a change of facts re-arms the gate after a stalled allow) | S1 | Stall bound: PASS. D1: FAIL. D2: FAIL |
-| 9 | No duplicate execution | `test_tick.py::ReconcileFromFacts::test_claim_hands_a_task_out_once`; `::RegistrationAndRunner::test_a_held_lane_lock_means_no_second_runner_and_the_running_job_is_untouched`; `test_campaign_resume.py::Decide::test_a_consumed_marker_is_never_run_twice`; `::DispatchOnce::test_dispatch_under_racing_callers_is_exactly_once`; `test_dispatch.py::SingleRunnerIntegrity` | `RestartReconcile` (re-reading is byte-identical, one runner) | S1 (`out.txt` has no duplicates) | Fixtures: PASS. D3: FAIL. D4: NOT_VERIFIED |
-| 8 | Unfinished work reconciled | `test_dispatch.py::BlockedTaskDoesNotBlockOthers::test_a_claimed_task_is_in_flight_until_the_claim_expires`; `::CompletionEventIsConsumedOnce::test_a_failed_marker_releases_nothing_frees_the_claim_and_counts_toward_quarantine`; `::test_a_crash_before_the_atomic_write_loses_nothing_and_the_rerun_applies_the_event`; `test_campaign_resume.py::JobRegistry::test_orphan_detection_in_both_directions`; `test_lane.py::Crashes` | `CrashedWorker`, `RestartReconcile` | S2 | Fixtures: PASS. D3: FAIL. A hand-written `RUNNING` status never expires (design gap 5): FAIL by reading |
+| 6 | No premature termination | `test_stop_gate.py::BoundedBlocks`; `::EligibleWorkBlocksTheStop::test_a_hand_edited_waiting_status_cannot_end_the_campaign` | `OvernightTimeline` (a change of facts re-arms the gate after a stalled allow) | S1 | Stall bound: PASS. D1: FAIL (fix withheld, owner decision pending). D2: PASS (LOCAL_EQUIVALENT_PASS, `GhFailureIsNotNothingEligible`) |
+| 9 | No duplicate execution | `test_tick.py::ReconcileFromFacts::test_claim_hands_a_task_out_once`; `::RegistrationAndRunner::test_a_held_lane_lock_means_no_second_runner_and_the_running_job_is_untouched`; `test_campaign_resume.py::Decide::test_a_consumed_marker_is_never_run_twice`; `::DispatchOnce::test_dispatch_under_racing_callers_is_exactly_once`; `test_dispatch.py::SingleRunnerIntegrity` | `RestartReconcile` (re-reading is byte-identical, one runner) | S1 (`out.txt` has no duplicates) | Fixtures: PASS. D3: PASS (LOCAL_EQUIVALENT_PASS, `MarkerConsumedBeforeTheTick`). D4: NOT_VERIFIED |
+| 8 | Unfinished work reconciled | `test_dispatch.py::BlockedTaskDoesNotBlockOthers::test_a_claimed_task_is_in_flight_until_the_claim_expires`; `::CompletionEventIsConsumedOnce::test_a_failed_marker_releases_nothing_frees_the_claim_and_counts_toward_quarantine`; `::test_a_crash_before_the_atomic_write_loses_nothing_and_the_rerun_applies_the_event`; `test_campaign_resume.py::JobRegistry::test_orphan_detection_in_both_directions`; `test_lane.py::Crashes` | `CrashedWorker`, `RestartReconcile` | S2 | Fixtures: PASS. D3: PASS (LOCAL_EQUIVALENT_PASS, `MarkerConsumedBeforeTheTick`). A hand-written `RUNNING` status never expires (design gap 5): FAIL by reading |
 | 2 | Recovery after a session crash | `test_tick.py::RegistrationAndRunner::test_a_dead_lock_holder_is_replaced_by_a_new_runner`; `test_campaign_resume.py::Recovery`; `::DispatchOnce::test_crash_before_the_marker_is_finished_by_the_next_dispatch_with_the_same_id` | `CrashedWorker` | S2 | Pieces: PASS. Unattended relaunch with no marker pending: FAIL by reading. S2: NOT_RUN |
 | 3 | Recovery after a restart | `test_campaign_resume.py::Recovery::test_a_killed_detached_watcher_process_drops_its_lock`; `test_lane.py::Locking::test_dead_holder_and_reused_pid_are_stale` | `RestartReconcile` | S3 (simulated); a real reboot would kill the live campaign | Files and locks: PASS. Relaunch after a reboot: FAIL by reading (the LaunchAgent has `RunAtLoad` off). Real reboot: NOT_RUN |
 | 11 | Resource refusal and recovery | `test_stop_gate.py::RetriesAndAdmission`; `test_lane.py::Admission`; `test_campaign_resume.py::WatchGrant`, `::WatchBounds`, `::WatchFailClosed`; `test_tick.py::DiskReclaim` | `AdmissionChain` | S1b | Fixtures: PASS. A deferred stop with no enqueued job or live watcher (design gap 3): FAIL by reading. A real grant leading to a resumed session: NOT_VERIFIED |
@@ -70,22 +70,26 @@ Existing coverage names tests that already exist on `mvp-1.1`. The new scenario 
 
 ## Defects found
 
-Not fixed here. They belong to a separate fix change with a regression test each. The probe inputs reproduce each one on a temporary
+D2 and D3 are fixed by the change that updates this note, each with a regression test in `test_continuation_scenarios.py`; their rows read LOCAL_EQUIVALENT_PASS (not CI PASS: CI does not run these modules). D1 is not fixed (see D1). D4 is not fixed. The probe inputs reproduce each one on a temporary
 campaign.
 
-- **D1. A draft PR makes its task look in flight forever. FAIL.**
+- **D1. A draft PR makes its task look in flight forever. FAIL (misclassification, observed live for CIB-25).**
   `tick.py` adds draft PRs to `pr_owned` (about lines 241-244), claims the task (289) and gives it owner `in_pr` (325-329);
   `stop_gate.in_flight_items` counts `in_pr` as in flight (line 83).
   Probe input (reproduced in this session): queue `[{"id": "CIB-25", "status": "WAITING_DEPENDENCY", "deps": ["X"]}]`, one open green PR
   with `isDraft: true` on branch `mvp1.1/CIB-25/feat/a`. Result: `BLOCK in_flight ['task CIB-25 (WAITING_DEPENDENCY)']`; the task's real dependency is hidden.
   Observed in the live `stop-check.log` on 12-18 06:58 for CIB-25 held by two do-not-merge drafts. Fix shape: when every owning PR is a
   draft, the task is not in flight and keeps its own prerequisite.
-- **D2. A `gh` failure allows the stop as `nothing_eligible`. FAIL (premature termination).**
+  The fix was prepared and reviewed, then withheld because it loosens the stop gate: for a draft-only WAITING_DEPENDENCY, DEFERRED or
+  dependency-cycle task the result changes from `BLOCK in_flight` to `ALLOW nothing_eligible`. An empty eligible queue is never completion,
+  so changing the live Stop hook this way is an owner decision, pending. The current behaviour is bounded: `MAX_INFLIGHT` (2) blocks, then a
+  `stalled` allow.
+- **D2. A `gh` failure allows the stop as `nothing_eligible`. Before: FAIL (premature termination). Now: PASS (LOCAL_EQUIVALENT_PASS).**
   `tick.py` turns the `OSError` into a warning (lines 238-240); `stop_gate.classify` never reads `res.gh["ok"]`, so the `MAX_ERRORS`
   counter never sees it. Probe input: `gh` callable raising `OSError("no network")`, empty queue. Result:
   `ALLOW nothing_eligible "nothing is eligible, nothing is in flight, ..."`, which is false. Fix shape: route `gh.ok == false` into the
   existing error path (still fail-open, but counted and loud on the third failure).
-- **D3. The stop check ignores completion events that `campaign_resume consume` already moved but the tick has not consumed. FAIL
+- **D3. The stop check ignores completion events that `campaign_resume consume` already moved but the tick has not consumed. Before: FAIL
   (duplicate execution).**
   `stop_gate.decide` runs the tick as a dry run, which only lists pending events; `pending_completions` skips `processed/`.
   Probe C1: marker for T1 written, `campaign_resume consume T1` run, then the stop check before any real tick: T1 is finished but the
