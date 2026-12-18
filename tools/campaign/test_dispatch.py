@@ -685,7 +685,9 @@ class VerificationLanesAreRegistered(Base):
             now=NOW,
         )
         report = sync(self.reg, ctx, self.store, apply=True)
-        names = sorted(report.registered)
+        paused = {w["id"] for w in self.reg["workloads"] if w.get("paused")}
+        self.assertIn("cib30-touch-ab", paused)
+        names = sorted(set(report.registered) - paused)
         self.assertGreaterEqual(len(names), 12)
         clock, procs = FakeClock(), FakeProcs()
         launcher = FakeLauncher(clock, procs)
@@ -712,6 +714,10 @@ class VerificationLanesAreRegistered(Base):
             self.assertLessEqual(at[0], k + n - 1 + n, (name, order))
             self.assertTrue(all(b - a - 1 <= k + n - 1 + n for a, b in zip(at, at[1:], strict=False)), (name, order))
         self.assertTrue(all(a != b for a, b in zip(order, order[1:], strict=False)), order)
+        # A paused entry is registered paused and the lane never gives it a window until `lane.py resume`.
+        self.assertEqual(paused & set(order), set())
+        with lane.registry(self.lane_home) as reg:
+            self.assertTrue(all(reg["jobs"][name]["paused"] for name in paused))
 
 
 class LightWorkersKeepFlowingWhileHeavyRuns(Base):
