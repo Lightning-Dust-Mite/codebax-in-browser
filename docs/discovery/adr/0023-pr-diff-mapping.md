@@ -4,6 +4,8 @@ Status: PROPOSED
 
 Independent review: FAIL at 02b62c5b4731bac202269bc5fa8b02770fd81ad9 (2 blocking findings, B1 base binding and B2 merge base; record: `docs/discovery/security-review-CIB-50-pr-diff-mapping.md`; reviewer: an independent read-only AI agent, AI-advisory, not a human). Amended 2026-12-10 by sections 2, 3.3 and 9 (D1) below. Independent re-review required and NOT_RUN; this amendment is not a pass.
 
+Re-review of the D1 amendment: CHANGES REQUESTED (F1 to F3; record: `docs/discovery/security-review-CIB-50-pr-diff-mapping-rereview.md`; AI-assisted, HUMAN-UNVERIFIED). The text below responds to F1 to F3 (see "Review response" at the end); a second independent re-review of that response is requested and NOT_RUN. Status stays PROPOSED.
+
 Version: MVP 2.1 (development-ahead under the founder authorisation of 2026-12-10; READY_FOR_RELEASE is false; no release, tag or publication follows from this document). Implementation and acceptance belong to CIB-51 and start only after this design is independently reviewed (CIB-50 criterion 3).
 
 ## 1. Context
@@ -41,6 +43,8 @@ The side is never inferred from colour, position or text. It comes only from the
 ### 3.3 Commit binding
 
 The pair is bound to the PR view in the same way MVP1 binds a blob view (ADR-0013): the page may state a SHA as an untrusted hint, and the service worker confirms the PR's base and head from the repository API. The page never selects a commit. If the head SHA the page shows differs from the head the repository reports now, the result is `stale` and the index for the older head is never reused for the newer one, and vice versa. A force push, a new commit, a rebase, a base-branch change or a retarget all produce `stale`.
+
+**One confirmation for the pair (review finding F3).** The head is confirmed first, from the page hint through the commit read. The compare call for the merge base is then keyed on that confirmed head SHA (base branch against that SHA), never on a head read separately from `pulls/<n>`, so the head cannot move between two reads. The compare response has no single head-commit field, so the head SHA is taken from one named source: the echo of the requested head in the response where it carries one, otherwise the SHA of the last element of `commits[]`. The head-equality check must not depend on `per_page=1` (a one-element page may omit that element or the echo); if the head cannot be established from the response, or differs from the confirmed head, the result is `stale`. Fork PRs are refused (D3) for this reason: the head SHA of a fork lives in the fork repository, not in the base repository's compare namespace, so a compare against it in the base repository cannot be keyed on the confirmed head. Fork behaviour of the endpoint remains NOT_VERIFIED.
 
 **Base binding (amendment for B1).** Comparing the head alone does not detect a retarget or a base-branch advance that moves the merge base while the head stays equal. The pair is therefore bound on both sides: the page supplies an untrusted `mergeBaseSha` hint beside the head hint, and `confirmPair` requires it to equal the confirmed `mergeBaseSha` (a pure comparison of caller-supplied values). A differing hint is `stale`; a missing or malformed hint is a refusal (`base-unbound` or `bad-sha`), never a pass. Whether the real GitHub page exposes the merge base (or any attribute that identifies it) is NOT_VERIFIED. If it does not, the CIB-51 wiring must use the fallback: re-confirm the pair after the diff has rendered and again before each navigation, and compare it with the pair captured when the diff rows were parsed (or compare a diff fingerprint taken at parse time with one taken at confirmation); any difference is `stale`. Until one of these is verified in a real browser, the base side is not navigable. This is a CIB-51 gate, NOT_RUN here. A re-read is allowed only as a new, budgeted resolution (ADR-0013 section 9), never as a silent upgrade of the answer in flight.
 
@@ -83,6 +87,33 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 - PR metadata (the PR's head SHA and the merge base) is NOT currently an approved read path. Reading `pulls/<n>` or the compare endpoint is a proposal that needs explicit approval and a budget entry (D1). Until approved, the head is taken from the URL or the page as an untrusted hint and confirmed through the existing commit read, and the base side is refused (`missing-side`) unless the pair can be confirmed.
 - Private repositories follow ADR-0021 and add nothing here.
 
+### 6.1 Call budget for the PR files view (review finding F1; PROPOSED, owner approval pending)
+
+The unit of account is one `api.github.com` call, as in `sw/callBudget.ts` and ADR-0013 sections 7 and 9. ADR-0013 prices a cold branch URL at 3 units and a SHA URL at 4 and has no PR row. This section adds that row. It is a proposal; the owner decides whether to approve it (decision J). No code or constant changes.
+
+| Step in one cold PR files view | Calls | Note |
+|---|---|---|
+| Confirm the head SHA the page shows (untrusted hint) through the existing SHA-route read | up to 4 | already priced in ADR-0013 section 7; no `pulls/<n>` read is made |
+| Compare call for the merge base (D1): base branch against the confirmed head SHA | 1 | the only call this ADR adds |
+| Base and head tarballs from `codeload.github.com` | 0 | not `api.github.com` calls; not charged to the budget |
+| Cold PR files view, total | up to 5 | worst case; fewer if the head confirmation is already memoised |
+| Repeat navigation inside the same view with the same head | 0 | memoised, see below |
+
+Memoisation: the compare answer is memoised in worker memory per (owner, repo, PR, head SHA), for no longer than the existing 60 s route-memo window (`DEFAULT_WINDOW_MS`). The merge base can move when the base branch advances, so the memo is bounded in time and never reused for another head (a new head is a new key and a new charge). A refusal (`too-many-requests`, cool-down `rate-limited`) is not memoised, as in ADR-0013 section 9.
+
+Charging: each of the up to 4 head-confirmation calls and the compare call is charged per call and checked all or nothing per call (ADR-0013 section 9), not per view. A view that is refused part-way (for example the budget runs out before the compare call) can therefore have spent up to 4 calls for no result. The failure mode stays fail-closed: the refusal is visible, no merge base is used, and nothing is navigated.
+
+Fit against the existing limits, which stay as they are: per tab 12 per 60 s (two cold PR files views per minute from one tab cost at most 10; a third is refused `too-many-requests`, fail closed), worker aggregate 24 per 60 s (4 cold views per minute across all tabs cost 20 of 24; a 5th would reach 25 and is refused), and 55 per hour (at most 11 PR resolutions per hour if nothing else spends calls, because the memo lasts 60 s and a non-memoised branch success re-costs up to 5 on re-navigation; blob views and other tabs share the same 55, so the real number is lower). The 55 per hour cap is UNCHANGED; raising it is a Level 2 founder decision and is not proposed. Both figures are arithmetic on fake-API unit counts, not measurements of GitHub or of rate-limit behaviour: NOT_VERIFIED against the real endpoint. This also supplies the estimate that D7 left open for the API side (about 5 units per cold view, against the earlier unmeasured "about four").
+
+### 6.2 Handling of the compare response (review finding F2)
+
+The compare response carries commit messages and, in `files[]`, patch text, which is source. Nothing of that is needed. Statements that bind the CIB-51 wiring and are NOT_VERIFIED until it is built and reviewed:
+
+- Only two values are read from the response: `merge_base_commit.sha` and the head SHA (the echo of the requested head, else the last `commits[]` element, per section 3.3; for the equality check). Both are validated as full 40-hex lower-case SHAs; anything else is a refusal.
+- No patch text, file list or commit message is stored, logged, memoised or placed in an error message, and none is passed to the page or to another extension component. The memo of section 6.1 holds the two SHAs and the key, nothing else. This follows `docs/engineering/DATA-RETENTION.md` sections 3 and 4 (no raw source text persisted, temporary source material not logged and released on every exit path), including the failure paths.
+- The fetch sets `cache: "no-store"`. The default cache mode would let a `cache-control: public, max-age=60` answer from `api.github.com` sit in the browser HTTP cache, and the merge base is mutable, so a cached answer is also a staleness risk.
+- Where the endpoint allows a smaller response (for example `per_page=1`), the call may use it, but the head-equality check does not rely on it. Whether it is allowed, and whether the merge base and head SHA are still returned in full, is NOT_VERIFIED.
+
 ## 7. Out of scope
 
 - Any change to the native review UI, comments, approvals, suggestions or merge controls; any code-review automation or summarisation.
@@ -105,7 +136,7 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 - D4. Whether whole-file context beyond the hunks is ever navigable.
 - D5. Handling of a pure rename with no hunks. Proposed: its symbols stay unmapped (a coverage loss, not a safety issue).
 - D6. Large-diff limits (files and lines per pair) and the refusal wording. The resolver trusts the caller-supplied `truncated` and `binary` flags, so the CIB-51 DOM parser must set them.
-- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9). Two tarballs plus about four API calls against the 55 per hour unauthenticated cap: NOT_VERIFIED.
+- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9). Two tarballs plus up to 5 API calls per cold PR files view (section 6.1) against the 55 per hour unauthenticated cap: arithmetic on fake-API counts, NOT_VERIFIED against real GitHub.
 
 ## 10. Relationship to other records
 
@@ -114,3 +145,29 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 - ADR-0019: touch interaction is separate. CIB-51 implements; CIB-116 covers cross-browser parity.
 - Independent review of this ADR: FAIL at 02b62c5b (2 blocking, see the header). Re-review of this amendment: NOT_RUN.
 - Wiring obligations for CIB-51, not in `diffSide.ts` or `prView.ts`: the allowlist check of section 4 item 9 (`snapshot/allowlist.ts`), the same-path collision check of item 7, and the base-binding source or re-confirmation of section 3.3. The resolver passes a pair with base equal to head through (`confirmPair` refuses it as `degenerate-pair`); this is a documented choice pinned by a test. GUJ: the code is wired to no content script and the GUJ gate for the CIB-51 wiring is NOT_RUN.
+
+## 11. Review response (CIB-50 re-review, findings F1 to F3)
+
+Record answered: `docs/discovery/security-review-CIB-50-pr-diff-mapping-rereview.md`. Each finding and the change made in this ADR (documentation only; no code, permission, host, CSP or cap change):
+
+| Finding | Change |
+|---|---|
+| F1 no concrete budget entry (blocking for D1) | Section 6.1 adds the PR files view row: up to 4 calls for the existing head confirmation plus 1 compare call, up to 5 per cold view, memoised per (owner, repo, PR, head) for at most the 60 s route-memo window, fitted against the unchanged 12 per 60 s per tab, 24 per 60 s per worker and 55 per hour limits. The 55 per hour cap is unchanged. |
+| F2 compare-response data handling unstated (blocking for D1) | Section 6.2: only `merge_base_commit.sha` and the head SHA are read; no patch or message text is stored, logged or put in an error; `cache: "no-store"`; a smaller response is preferred where allowed (NOT_VERIFIED). |
+| F3 derive the pair from one confirmation (non-blocking) | Section 3.3: the compare call is keyed on the confirmed head SHA, its own head must equal it (else `stale`), and the fork refusal (D3) is explained by the fork head not being in the base repository's compare namespace. |
+
+Status of this response, stated plainly:
+
+- Acceptance of ADR-0023 and the call-budget approval itself stay with the owner (decision J). Nothing here accepts either; the ADR stays PROPOSED.
+- A second independent re-review of the lines added for F1 to F3 is requested and is NOT_RUN. These changes are not a pass.
+- NOT_VERIFIED, unchanged: compare endpoint caps, criss-cross merge bases, fork behaviour, whether the page exposes a merge-base hint, Firefox CORS behaviour of the compare call, and every call count against real GitHub. NOT_RUN: any real GitHub or browser check, and the Golden User Journey gate for CIB-51.
+
+Follow-up after the PR review (nits, documentation only):
+
+- D7 (section 9) said "about four API calls"; it now points to the up to 5 of section 6.1, so the two no longer disagree.
+
+- Sections 3.3 and 6.2 now name the source of the head SHA in the compare response and state that the equality check does not depend on `per_page=1` (still NOT_VERIFIED).
+
+- Section 6.1 states the 24 per 60 s aggregate fit (4 cold views cost 20 of 24, a 5th would reach 25) and says "11 resolutions per hour" instead of views.
+
+- Section 6.1 states that calls are charged per call, all or nothing per call, that a partial view can waste up to 4 calls, and that the failure mode stays fail-closed.
