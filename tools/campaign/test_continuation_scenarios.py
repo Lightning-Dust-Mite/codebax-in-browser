@@ -455,6 +455,17 @@ if __name__ == "__main__":
     unittest.main()
 
 
+def run_in_process(sc: "Scenario", gh: Any) -> tuple[int, dict[str, Any]]:
+    """Run `stop_gate.run` (the hook's entry point, with counters and log) in process; return (exit code, printed JSON body)."""
+    args = stop_gate.argparse.Namespace(
+        campaign=str(sc.camp), registry=str(sc.paths(EMPTY).registry), lane_home=str(sc.lane_home), repo=None, slots=3, no_counter=False
+    )
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        code = stop_gate.run(args, env=sc.env, now=NOW, gh=gh, identity=sc.identity, admission=sc.admission)
+    return code, json.loads(buf.getvalue())
+
+
 class DraftPrDoesNotOwnATask(Scenario):
     """Defect D1: a draft PR (do-not-merge, WIP) is not in flight work. The task it names keeps its own prerequisite."""
 
@@ -480,3 +491,39 @@ class DraftPrDoesNotOwnATask(Scenario):
         self.prs = [pr(227, "mvp1.1/CIB-25/feat/a", GREEN, draft=True), pr(228, "mvp1.1/CIB-25/fix/b", WAIT)]
         rows = {r.id: (r.owner, r.prerequisites) for r in self.tk(dry=True).matrix}
         self.assertEqual(rows["CIB-25"], ("in_pr", ["open PR #228 (CI pending) owns this ticket"]))
+
+
+class GhFailureIsNotNothingEligible(Scenario):
+    """Defect D2: when `gh` fails the open PRs and their CI are unknown, so the check cannot answer "nothing is eligible". It takes the
+    existing fail-open error path: counted by MAX_ERRORS, allowed, and refused once, loudly, on the Nth consecutive failure."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.queue()
+
+    def failing_gh(self) -> list[dict[str, Any]]:
+        raise OSError("no network")
+
+    def run_check(self, *, gh_fails: bool = True) -> tuple[int, dict[str, Any]]:
+        return run_in_process(self, self.failing_gh if gh_fails else (lambda: self.prs))
+
+    def test_decide_does_not_report_nothing_eligible_when_gh_failed(self) -> None:
+        with self.assertRaises(RuntimeError) as ctx:
+            stop_gate.decide(
+                self.paths(EMPTY), self.env, NOW, gh=self.failing_gh, identity=self.identity, admission=self.admission, day="2026-12-10"
+            )
+        self.assertIn("gh failed", str(ctx.exception))
+        self.assertIn("no network", str(ctx.exception))
+
+    def test_repeated_gh_failures_are_counted_and_refuse_loudly_on_the_third(self) -> None:
+        seen = [self.run_check()[1] for _ in range(stop_gate.MAX_ERRORS)]
+        self.assertEqual([(b["decision"], b["kind"]) for b in seen], [("allow", "error")] * 2 + [("block", "error")])
+        self.assertIn("failed 3 times in a row", seen[-1]["reason"])
+        log = (self.camp / ".claude" / "stop-check.log").read_text(encoding="utf-8")
+        self.assertNotIn("nothing_eligible", log)
+
+    def test_a_recovered_gh_resets_the_error_count(self) -> None:
+        self.run_check()
+        self.run_check()
+        self.assertEqual(self.run_check(gh_fails=False)[1]["kind"], "nothing_eligible")
+        self.assertEqual(self.run_check()[1]["decision"], "allow")  # the count started again
