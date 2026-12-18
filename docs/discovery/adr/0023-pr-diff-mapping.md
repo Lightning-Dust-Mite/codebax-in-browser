@@ -4,6 +4,8 @@ Status: PROPOSED
 
 Independent review: FAIL at 02b62c5b4731bac202269bc5fa8b02770fd81ad9 (2 blocking findings, B1 base binding and B2 merge base; record: `docs/discovery/security-review-CIB-50-pr-diff-mapping.md`; reviewer: an independent read-only AI agent, AI-advisory, not a human). Amended 2026-12-10 by sections 2, 3.3 and 9 (D1) below. Independent re-review required and NOT_RUN; this amendment is not a pass.
 
+Re-review of the D1 amendment: CHANGES REQUESTED (F1 to F3; record: `docs/discovery/security-review-CIB-50-pr-diff-mapping-rereview.md`; AI-assisted, HUMAN-UNVERIFIED). The text below responds to F1 to F3 (see "Review response" at the end); a second independent re-review of that response is requested and NOT_RUN. Status stays PROPOSED.
+
 Version: MVP 2.1 (development-ahead under the founder authorisation of 2026-12-10; READY_FOR_RELEASE is false; no release, tag or publication follows from this document). Implementation and acceptance belong to CIB-51 and start only after this design is independently reviewed (CIB-50 criterion 3).
 
 ## 1. Context
@@ -141,3 +143,19 @@ The compare response carries commit messages and, in `files[]`, patch text, whic
 - ADR-0019: touch interaction is separate. CIB-51 implements; CIB-116 covers cross-browser parity.
 - Independent review of this ADR: FAIL at 02b62c5b (2 blocking, see the header). Re-review of this amendment: NOT_RUN.
 - Wiring obligations for CIB-51, not in `diffSide.ts` or `prView.ts`: the allowlist check of section 4 item 9 (`snapshot/allowlist.ts`), the same-path collision check of item 7, and the base-binding source or re-confirmation of section 3.3. The resolver passes a pair with base equal to head through (`confirmPair` refuses it as `degenerate-pair`); this is a documented choice pinned by a test. GUJ: the code is wired to no content script and the GUJ gate for the CIB-51 wiring is NOT_RUN.
+
+## 11. Review response (CIB-50 re-review, findings F1 to F3)
+
+Record answered: `docs/discovery/security-review-CIB-50-pr-diff-mapping-rereview.md`. Each finding and the change made in this ADR (documentation only; no code, permission, host, CSP or cap change):
+
+| Finding | Change |
+|---|---|
+| F1 no concrete budget entry (blocking for D1) | Section 6.1 adds the PR files view row: up to 4 calls for the existing head confirmation plus 1 compare call, up to 5 per cold view, memoised per (owner, repo, PR, head) for at most the 60 s route-memo window, fitted against the unchanged 12 per 60 s per tab, 24 per 60 s per worker and 55 per hour limits. The 55 per hour cap is unchanged. |
+| F2 compare-response data handling unstated (blocking for D1) | Section 6.2: only `merge_base_commit.sha` and the head SHA are read; no patch or message text is stored, logged or put in an error; `cache: "no-store"`; a smaller response is preferred where allowed (NOT_VERIFIED). |
+| F3 derive the pair from one confirmation (non-blocking) | Section 3.3: the compare call is keyed on the confirmed head SHA, its own head must equal it (else `stale`), and the fork refusal (D3) is explained by the fork head not being in the base repository's compare namespace. |
+
+Status of this response, stated plainly:
+
+- Acceptance of ADR-0023 and the call-budget approval itself stay with the owner (decision J). Nothing here accepts either; the ADR stays PROPOSED.
+- A second independent re-review of the lines added for F1 to F3 is requested and is NOT_RUN. These changes are not a pass.
+- NOT_VERIFIED, unchanged: compare endpoint caps, criss-cross merge bases, fork behaviour, whether the page exposes a merge-base hint, Firefox CORS behaviour of the compare call, and every call count against real GitHub. NOT_RUN: any real GitHub or browser check, and the Golden User Journey gate for CIB-51.
