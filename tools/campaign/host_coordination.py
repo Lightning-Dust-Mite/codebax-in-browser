@@ -48,10 +48,15 @@ Runner = Callable[[Sequence[str]], CommandResult]
 
 
 def _run(runner: Runner, argv: Sequence[str]) -> CommandResult | None:
+    """Any runner failure, or a result of the wrong shape, is "no answer": callers treat it as unverified and nothing here raises."""
     try:
-        return runner(argv)
-    except (OSError, ValueError):
+        res = runner(argv)
+        code, out = res[0], res[1]
+    except Exception:
         return None
+    if not isinstance(code, int) or isinstance(code, bool) or not isinstance(out, str):
+        return None
+    return CommandResult(code, out)
 
 
 @dataclass(frozen=True)
@@ -172,7 +177,7 @@ class ProbeRejected(Exception):
 
 @dataclass
 class ProbeLedger:
-    """One outstanding single-use nonce per peer. An answer is accepted once, for the nonce issued to THAT peer; a replay, a different
+    """One outstanding single-use nonce per peer, never shared between peers. An answer is accepted once, for the nonce issued to THAT peer; a replay, a different
     peer's answer or a stale nonce is rejected. A nonce proves freshness, not authenticity: see the limits in the doc."""
 
     nonce_source: Callable[[], str] = lambda: secrets.token_hex(8)
@@ -180,6 +185,10 @@ class ProbeLedger:
 
     def issue(self, peer: str) -> str:
         nonce = self.nonce_source()
+        if not _NONCE_RE.fullmatch(nonce):
+            raise ProbeRejected("nonce source produced a nonce that is not 8-64 alphanumeric characters")
+        if any(other != peer and issued == nonce for other, issued in self._issued.items()):
+            raise ProbeRejected("nonce already issued to another peer: refusing to reuse it")
         self._issued[peer] = nonce
         return probe_text(nonce)
 
