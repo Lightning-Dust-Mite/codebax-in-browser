@@ -83,6 +83,22 @@ Specification (the visual design is part of CIB-51 and is not fixed here):
 - PR metadata (the PR's head SHA and the merge base) is NOT currently an approved read path. Reading `pulls/<n>` or the compare endpoint is a proposal that needs explicit approval and a budget entry (D1). Until approved, the head is taken from the URL or the page as an untrusted hint and confirmed through the existing commit read, and the base side is refused (`missing-side`) unless the pair can be confirmed.
 - Private repositories follow ADR-0021 and add nothing here.
 
+### 6.1 Call budget for the PR files view (review finding F1; PROPOSED, owner approval pending)
+
+The unit of account is one `api.github.com` call, as in `sw/callBudget.ts` and ADR-0013 sections 7 and 9. ADR-0013 prices a cold branch URL at 3 units and a SHA URL at 4 and has no PR row. This section adds that row. It is a proposal; the owner decides whether to approve it (decision J). No code or constant changes.
+
+| Step in one cold PR files view | Calls | Note |
+|---|---|---|
+| Confirm the head SHA the page shows (untrusted hint) through the existing SHA-route read | up to 4 | already priced in ADR-0013 section 7; no `pulls/<n>` read is made |
+| Compare call for the merge base (D1): base branch against the confirmed head SHA | 1 | the only call this ADR adds |
+| Base and head tarballs from `codeload.github.com` | 0 | not `api.github.com` calls; not charged to the budget |
+| Cold PR files view, total | up to 5 | worst case; fewer if the head confirmation is already memoised |
+| Repeat navigation inside the same view with the same head | 0 | memoised, see below |
+
+Memoisation: the compare answer is memoised in worker memory per (owner, repo, PR, head SHA), for no longer than the existing 60 s route-memo window (`DEFAULT_WINDOW_MS`). The merge base can move when the base branch advances, so the memo is bounded in time and never reused for another head (a new head is a new key and a new charge). A refusal (`too-many-requests`, cool-down `rate-limited`) is not memoised, as in ADR-0013 section 9.
+
+Fit against the existing limits, which stay as they are: per tab 12 per 60 s (two cold PR files views per minute from one tab cost at most 10; a third is refused `too-many-requests`, fail closed), worker aggregate 24 per 60 s, and 55 per hour (at most 11 cold PR files views per hour if nothing else spends calls; blob views and other tabs share the same 55, so the real number is lower). The 55 per hour cap is UNCHANGED; raising it is a Level 2 founder decision and is not proposed. Both figures are arithmetic on fake-API unit counts, not measurements of GitHub or of rate-limit behaviour: NOT_VERIFIED against the real endpoint. This also supplies the estimate that D7 left open for the API side (about 5 units per cold view, against the earlier unmeasured "about four").
+
 ## 7. Out of scope
 
 - Any change to the native review UI, comments, approvals, suggestions or merge controls; any code-review automation or summarisation.
