@@ -1,6 +1,6 @@
 # Host-aware session discovery and resource routing (CIB-57)
 
-Status: module and tests PASS locally; wiring into live campaign scripts NOT_RUN (follow-up). Code: `tools/campaign/host_coordination.py`.
+Status: module, CLI and tests PASS locally; wiring into live campaign scripts NOT_RUN (follow-up). Code: `tools/campaign/host_coordination.py`.
 Tests: `tools/campaign/test_host_coordination.py`.
 
 ## Rule
@@ -49,6 +49,12 @@ disk, the daemon itself) is still checked by the caller whatever the route says.
 identity overlaps the resource, with non-empty evidence. A remote, unverified, evidence-free or non-overlapping objection does not
 block local recovery. For a genuinely shared resource the host test is dropped (overlap and evidence suffice).
 
+Host-derived kinds (`disk`, `ram`, `swap`, `process`, `resource_admission`) have no separate resource identity: the machine is the
+identity. For them the identity is the local host key and a peer's declaration is its verified host, so a same-host verified objector
+with evidence blocks; any other-host, unverified or evidence-free objector does not, and a `Resource.identity` that is given but is not
+the local host key does not block. `docker` (daemon id) and `worktree` (path) still need a declared identity that overlaps; without an
+established identity, and for unknown kinds, `blocks_local_recovery` stays fail-closed (returns False).
+
 ## Handshake
 
 Probe: `HOSTID? <nonce>`. Answer: `HOSTID <ioplatformuuid> <nonce> <docker_daemon_id|none>`.
@@ -57,6 +63,31 @@ Probe: `HOSTID? <nonce>`. Answer: `HOSTID <ioplatformuuid> <nonce> <docker_daemo
 a nonce that is not the one issued to that peer, and a malformed line. A session answers with `answer_probe(text, host, daemon_id)` and
 stays silent when it cannot show a verified IOPlatformUUID. Only an accepted answer may set `Peer.host_uuid` and
 `Peer.docker_daemon_id`.
+
+Parsing is strict: the identifier patterns use `fullmatch`, so a trailing newline is rejected. The daemon token `none` marks "no
+daemon" only in canonical lowercase; `NONE`, `None` and similar are rejected as an answer token and as a daemon id.
+
+`ProbeLedger.issue` refuses a nonce that is already outstanding for another peer (and one that is not 8-64 alphanumerics) with
+`ProbeRejected`. `host_identity`, `docker_endpoint_identity` and the other runner callers treat any runner exception, a result of the
+wrong shape or non-string stdout as "no answer" (unverified); they never raise.
+
+## Command line
+
+Run by hand with the real `ioreg`/`docker` (tests use fake runners only):
+
+```
+python3 tools/campaign/host_coordination.py whoami
+python3 tools/campaign/host_coordination.py probe-new --peer PEER
+python3 tools/campaign/host_coordination.py route --peers-file peers.json --kind KIND [--resource-id ID]
+```
+
+- `whoami`: JSON with the local host identity (`uuid`, `hostname`, `verified`, `key`) and the current docker context's endpoint
+  identity (`context`, `endpoint`, `local`, `daemon_id`, `host`), `null` when docker is unavailable.
+- `probe-new`: prints a fresh `HOSTID? <nonce>` line to send to the peer. The nonce is not stored: keep it to pass back to `route`.
+- `route`: reads a JSON list of `{"name", "nonce", "answer", "resource_ids"}`. `answer` is the peer's `HOSTID ...` reply to the probe
+  carrying `nonce`. Host fields come only from an answer accepted for its nonce (a `host_uuid` key in the file is ignored); a missing or
+  rejected answer, or a nonce reused by another peer, leaves the peer unverified, with the reason in `rejected_answers`. Output is the
+  `route` result as JSON. The origin host is read with the real `ioreg`.
 
 ## Acknowledgement
 
@@ -70,4 +101,5 @@ resource is unused; a late reply may still arrive. ACKED and OBJECTED are final.
 - The nonce proves freshness, not authenticity. A session can state a false UUID; this module does not defend against a lying session.
 - A unix socket forwarded from another machine looks local by scheme; the daemon ID and `proven_local_daemon_ids` are the only check.
 - Wiring into tick, stop_gate, lane and the CI campaign test list: NOT_RUN (follow-up).
-- Behaviour on a real machine (`ioreg`, `docker`): NOT_VERIFIED; tests use fake runners only.
+- Behaviour on a real machine (`ioreg`, `docker`, `docker context show`), including other hosts: NOT_VERIFIED; tests use fake runners only
+  and the CLI's real runner has not been exercised by tests.
