@@ -70,6 +70,10 @@ The options above did not consider requesting `nativeMessaging` through `optiona
 
 A permission added in a new version may disable the extension on update until the user re-accepts the new permission (WEB-RECALLED, NOT_VERIFIED, to be cited under V1). If that holds, adding `nativeMessaging` to `permissions` turns every existing user's update into a warning-and-re-accept event, and the optional route exists to avoid it. The user-facing cost of each route is therefore part of D1.
 
+### 4.2 N2 fallback is under-specified (review finding N2)
+
+The N2 fallback as written does not yet have a workable place for the per-install secret. The `storage` permission is rejected by the gate (`gates.test.ts:109`, extra permission), so the extension has no approved way to persist the secret; "or the options page" does not supply one. Private Network Access and mixed-content behaviour for an extension page calling loopback are also NOT_VERIFIED. Until both are resolved, N2 is a named fallback only, and not a feasible alternative to N1 on current evidence. Resolving secret storage would need another permission or gate decision at Level 2.
+
 ## 5. Bridge design (proposed requirements for N1; CIB-47 implements, CIB-115 ports)
 
 ### 5.1 Authentication
