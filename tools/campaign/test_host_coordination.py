@@ -1,6 +1,11 @@
 """Tests of host-aware session discovery and resource routing (CIB-57): injected command runners only, synthetic UUIDs and hostnames.
 No real ioreg, docker, subprocess or network."""
 
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
 from collections.abc import Sequence
 
@@ -108,6 +113,80 @@ class DockerContexts(unittest.TestCase):
         a = self.ep("default", "unix:///var/run/docker.sock", None)
         self.assertIsNone(a.daemon_id)
         self.assertFalse(hc.same_docker_daemon(a, a))
+
+
+class Hardening(unittest.TestCase):
+    def test_a_nonce_already_issued_to_another_peer_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111")
+        led.issue("a")
+        with self.assertRaisesRegex(hc.ProbeRejected, "another peer"):
+            led.issue("b")
+        reply = hc.answer_probe(hc.probe_text("aaaaaaaa11111111"), M3_HOST) or ""
+        with self.assertRaises(hc.ProbeRejected):
+            led.verify("b", reply)  # b was never issued a probe
+        self.assertEqual(led.verify("a", reply).nonce, "aaaaaaaa11111111")
+
+    def test_a_nonce_token_with_a_trailing_newline_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111\n")
+        with self.assertRaises(hc.ProbeRejected):
+            led.issue("a")
+
+    def test_a_nonce_can_be_reused_after_it_was_consumed_and_a_malformed_nonce_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111")
+        led.verify("a", hc.answer_probe(led.issue("a"), M3_HOST) or "")
+        led.issue("b")
+        bad = hc.ProbeLedger(nonce_source=lambda: "short")
+        with self.assertRaises(hc.ProbeRejected):
+            bad.issue("a")
+
+    def test_a_raising_runner_is_an_unverified_identity_not_an_exception(self) -> None:
+        for exc in (RuntimeError("boom"), KeyError("k"), TimeoutError(), UnicodeDecodeError("utf-8", b"", 0, 1, "x")):
+
+            def run(argv: Sequence[str], exc: Exception = exc) -> hc.CommandResult:
+                raise exc
+
+            self.assertFalse(hc.host_identity(run).verified)
+            e = hc.docker_endpoint_identity("default", run, LOCAL)
+            self.assertEqual((e.endpoint, e.local, e.daemon_id, e.host_id), (None, False, None, None))
+
+    def test_non_string_stdout_or_a_malformed_result_is_unverified(self) -> None:
+        for result in (hc.CommandResult(0, None), hc.CommandResult(0, b"x"), hc.CommandResult("0", "x"), None, 5, ()):  # type: ignore[arg-type]
+
+            def run(argv: Sequence[str], result: object = result) -> hc.CommandResult:
+                return result  # type: ignore[return-value]
+
+            h = hc.host_identity(run)
+            self.assertFalse(h.verified)
+            self.assertIsNone(h.hostname)
+            self.assertIsNone(hc.docker_endpoint_identity("default", run, LOCAL).endpoint)
+
+
+class Anchoring(unittest.TestCase):
+    def test_trailing_newline_is_rejected_by_every_pattern(self) -> None:
+        self.assertIsNone(hc.UUID_RE.fullmatch(INTEL + "\n"))
+        self.assertIsNotNone(hc.UUID_RE.fullmatch(INTEL))
+        self.assertEqual(hc.docker_endpoint_identity("default\n", fake({}), LOCAL).endpoint, None)
+        self.assertIsNotNone(hc.answer_probe("HOSTID? aaaaaaaa11111111\n", LOCAL))  # surrounding whitespace is stripped, not matched
+        self.assertIsNone(hc.answer_probe("HOSTID? aaaaaaaa\n11111111", LOCAL))
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 DD\nEE"))
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3}\n aaaaaaaa11111111 none"))
+
+    def test_uuid_inside_ioreg_with_trailing_newline_is_not_a_verified_identity(self) -> None:
+        h = hc.host_identity(fake({hc.IOREG_ARGV: hc.CommandResult(0, f'"IOPlatformUUID" = "{INTEL}\n"')}))
+        self.assertFalse(h.verified)
+
+    def test_a_daemon_id_from_docker_with_an_embedded_newline_is_unknown(self) -> None:
+        t = docker("default", "unix:///var/run/docker.sock", "AAAA\nBBBB")
+        self.assertIsNone(hc.docker_endpoint_identity("default", fake(t), LOCAL).daemon_id)
+
+    def test_none_is_only_the_canonical_lowercase_marker(self) -> None:
+        self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 none").docker_daemon_id)  # type: ignore[union-attr]
+        for bad in ("NONE", "None", "nOnE"):
+            self.assertIsNone(hc.parse_answer(f"HOSTID {M3} aaaaaaaa11111111 {bad}"), bad)
+            e = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///x", bad)), LOCAL)
+            self.assertIsNone(e.daemon_id, bad)
+        e = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///x", "none")), LOCAL)
+        self.assertIsNone(e.daemon_id)
 
 
 class Classification(unittest.TestCase):
@@ -261,6 +340,27 @@ class Objections(unittest.TestCase):
         p = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
         self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "mine"), LOCAL, hc.Resource("docker", None)))
 
+    def test_host_derived_kinds_block_for_a_verified_same_host_objector_with_evidence(self) -> None:
+        for kind in sorted(hc.HOST_DERIVED_KINDS):
+            res = hc.Resource(kind)
+            self.assertTrue(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "swap in use by job 7"), LOCAL, res), kind)
+            self.assertTrue(
+                hc.blocks_local_recovery(hc.Objection(peer("local", INTEL.lower()), "x"), LOCAL, hc.Resource(kind, INTEL)), kind
+            )
+
+    def test_host_derived_kinds_do_not_block_for_other_unverified_or_evidence_free_objectors(self) -> None:
+        for kind in sorted(hc.HOST_DERIVED_KINDS):
+            res = hc.Resource(kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("remote", M3), "mine"), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("ghost", None), "mine"), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), " "), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), hc.HostId(None, "h", False), res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), LOCAL, hc.Resource(kind, M3)), kind)
+
+    def test_worktree_and_unknown_kinds_without_identity_still_fail_closed(self) -> None:
+        for kind in ("worktree", "mystery"):
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), LOCAL, hc.Resource(kind)), kind)
+
     def test_a_remote_objection_on_a_genuinely_shared_resource_still_blocks(self) -> None:
         p = peer("remote", M3, resource_ids=frozenset({"org/repo"}))
         self.assertTrue(hc.blocks_local_recovery(hc.Objection(p, "release branch is frozen"), LOCAL, hc.Resource("repository", "org/repo")))
@@ -308,6 +408,120 @@ class Acknowledgement(unittest.TestCase):
         self.assertFalse(self.t.ack("nope", "p"))
         self.assertEqual(self.t.state("m1", "p"), hc.SENT)
         self.assertIsNone(self.t.state("m1", "other"))
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, argv: list[str], table: dict[tuple[str, ...], hc.CommandResult] | None = None) -> tuple[int, str]:
+        out = io.StringIO()
+        code = hc.main(argv, runner=fake(table or {}), out=out)
+        return code, out.getvalue()
+
+    def test_whoami_prints_host_and_docker_context_as_json(self) -> None:
+        table = {
+            **ioreg(INTEL),
+            **docker("desk", "unix:///x.sock", DAEMON_LOCAL),
+            ("docker", "context", "show"): hc.CommandResult(0, "desk\n"),
+        }
+        code, text = self.run_cli(["whoami"], table)
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["host"]["key"], INTEL.lower())
+        self.assertEqual((data["docker"]["context"], data["docker"]["local"], data["docker"]["daemon_id"]), ("desk", True, DAEMON_LOCAL))
+        self.assertEqual(data["docker"]["host"]["key"], INTEL.lower())
+
+    def test_whoami_with_nothing_available_is_unverified_and_still_succeeds(self) -> None:
+        code, text = self.run_cli(["whoami"])
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual((data["host"]["verified"], data["host"]["key"], data["docker"]), (False, None, None))
+
+    def peers_file(self, entries: object) -> str:
+        fd, path = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh)
+        self.addCleanup(os.unlink, path)
+        return path
+
+    def answer(self, host: hc.HostId, nonce: str, daemon: str | None = None) -> str:
+        return hc.answer_probe(hc.probe_text(nonce), host, daemon) or ""
+
+    def test_route_uses_only_verified_answers(self) -> None:
+        entries = [
+            {"name": "here", "nonce": "aaaaaaaa11111111", "answer": self.answer(LOCAL, "aaaaaaaa11111111")},
+            {"name": "there", "nonce": "bbbbbbbb22222222", "answer": self.answer(M3_HOST, "bbbbbbbb22222222")},
+            {"name": "liar", "host_uuid": INTEL, "docker_daemon_id": DAEMON_LOCAL},  # undeclared by answer: ignored
+            {"name": "stale", "nonce": "cccccccc33333333", "answer": self.answer(LOCAL, "dddddddd44444444")},
+        ]
+        code, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "disk"], ioreg(INTEL))
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["route"]["coordinate"], ["here"])
+        self.assertEqual(data["route"]["skip_remote"], ["there"])
+        self.assertEqual(data["route"]["unverified"], ["liar", "stale"])
+        self.assertEqual(list(data["rejected_answers"]), ["stale"])
+
+    def test_route_rejects_a_nonce_shared_between_peers_and_honours_resource_id(self) -> None:
+        a = self.answer(LOCAL, "aaaaaaaa11111111", DAEMON_LOCAL)
+        entries = [
+            {"name": "a", "nonce": "aaaaaaaa11111111", "answer": a},
+            {"name": "b", "nonce": "aaaaaaaa11111111", "answer": a},
+        ]
+        _, text = self.run_cli(
+            ["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL)
+        )
+        data = json.loads(text)
+        self.assertEqual((data["route"]["coordinate"], data["route"]["unverified"]), (["a"], ["b"]))
+        self.assertIn("another peer", data["rejected_answers"]["b"])
+        other = self.answer(LOCAL, "aaaaaaaa11111111", "FFFF:3333:CCCC")
+        entries = [{"name": "c", "nonce": "aaaaaaaa11111111", "answer": other}]
+        _, text = self.run_cli(
+            ["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL)
+        )
+        self.assertEqual(json.loads(text)["route"]["skip_unrelated"], ["c"])
+
+    def test_route_with_an_unverified_origin_places_nobody(self) -> None:
+        entries = [{"name": "a", "nonce": "aaaaaaaa11111111", "answer": self.answer(LOCAL, "aaaaaaaa11111111")}]
+        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "disk"])
+        self.assertEqual(json.loads(text)["route"]["unverified"], ["a"])
+
+    def test_route_rejects_a_bad_peers_file_with_exit_2_and_a_message(self) -> None:
+        good = {"name": "a"}
+        cases: dict[str, object] = {
+            "not a list": {"name": "a"},
+            "entry not object": ["a"],
+            "name null": [{"name": None}],
+            "name not string": [{"name": 5}],
+            "name missing": [{}],
+            "duplicate": [good, good],
+            "resource_ids null": [{"name": "a", "resource_ids": None}],
+            "resource_ids string": [{"name": "a", "resource_ids": "abc"}],
+            "resource_ids non-string item": [{"name": "a", "resource_ids": [1]}],
+        }
+        for label, entries in cases.items():
+            self.assert_exit_2(self.peers_file(entries), label)
+
+    def assert_exit_2(self, path: str, label: str) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli(["route", "--peers-file", path, "--kind", "disk"])
+        self.assertEqual(code, 2, label)
+        self.assertTrue(err.getvalue().startswith("route: "), label)
+
+    def test_route_rejects_malformed_json_and_a_missing_file(self) -> None:
+        fd, path = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("{not json")
+        self.addCleanup(os.unlink, path)
+        self.assert_exit_2(path, "malformed json")
+        self.assert_exit_2(path + ".missing", "missing file")
+
+    def test_probe_new_prints_a_fresh_probe_line_each_time(self) -> None:
+        _, one = self.run_cli(["probe-new", "--peer", "p"])
+        _, two = self.run_cli(["probe-new", "--peer", "p"])
+        for line in (one, two):
+            self.assertTrue(line.endswith("\n"))
+            self.assertIsNotNone(hc.answer_probe(line, LOCAL))
+        self.assertNotEqual(one, two)
 
 
 if __name__ == "__main__":
