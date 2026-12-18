@@ -24,9 +24,10 @@ import lane
 import stop_gate
 import tick
 from campaign_resume import write_marker
+from test_campaign_resume import ADMIT_LINE, REFUSE_LINE, Clock, Script
 from test_dispatch import NOW, registry_of, workload
 from test_stop_gate import StopBase
-from test_tick import GREEN, pr
+from test_tick import GREEN, WAIT, pr
 
 EMPTY = registry_of()
 HERE = Path(__file__).resolve().parent
@@ -301,6 +302,152 @@ class HookContract(Scenario):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(json.loads(out.stdout)["kind"], "nothing_eligible")
         self.assertTrue((self.camp / ".claude" / "stop-check.log").is_file())
+
+
+class OvernightTimeline(Scenario):
+    """Behaviours 4 and 6, decision logic only: one fake clock over ten hours. It proves which decision the stop check would return at each
+    point of a night, NOT that a real session, a real CI run or a real wake would behave that way. A stalled allow is re-armed by any
+    change of facts; a finished lane job releases its successor in the next tick; the daily cap resets with the day."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reg = registry_of(workload("a", on_done=["b"]), workload("b"))
+
+    def finish(self, job: str) -> None:
+        with lane.registry(self.lane_home) as lr:
+            lr["jobs"][job].update(done=True, status="done")
+
+    def test_the_decision_sequence_over_a_night(self) -> None:
+        hour = 3600
+        seq: list[tuple[int, bool, str]] = []
+
+        def look(hours: int, *, day: str = "2026-12-10") -> stop_gate.Decision:
+            d = self.chk(NOW + hours * hour, registry=self.reg, counter=True, day=day)
+            seq.append((hours, d.allow, d.kind))
+            return d
+
+        self.prs = [pr(5, "mvp1.1/CIB-5/feat/x", WAIT)]
+        self.assertEqual(self.tk(self.reg).registered, ["a"])  # the lane job is registered and its runner holds the lock
+        self.hold_lock(4242)
+        for _ in range(3):  # t0: PR CI pending and a lane job running: two blocks, then the stall bound lets the stop through
+            look(0)
+        self.prs = [pr(5, "mvp1.1/CIB-5/feat/x", GREEN)]
+        self.assertEqual(look(2).eligible, ["review_and_merge #5"])  # CI turned green: the changed facts re-arm the gate
+        self.prs = []  # merged
+        for _ in range(3):
+            look(3)
+        self.alive.clear()  # t+5h: the runner finished job a and exited
+        self.finish("a")
+        released = self.tk(self.reg, now=NOW + 5 * hour)
+        self.assertEqual((released.consumed, released.registered), (["lane-done:a"], ["b"]))
+        self.hold_lock(5555)
+        self.assertEqual(look(5).in_flight, ["lane job b"])
+        self.alive.clear()
+        self.finish("b")
+        self.assertEqual(self.tk(self.reg, now=NOW + 8 * hour).consumed, ["lane-done:b"])
+        look(8)
+        self.queue({"id": "T9", "status": "EXECUTABLE_NOW", "weight": "light"})
+        (self.camp / ".claude" / "counter.json").write_text(
+            json.dumps({"day": "2026-12-10", "daily": stop_gate.MAX_DAILY, "consecutive": 0, "fingerprint": "x"}), encoding="utf-8"
+        )
+        look(10)  # the day's budget is spent: allowed
+        look(10, day="2026-12-11")  # the next day the budget is back and the same eligible task blocks again
+        self.assertEqual(
+            seq,
+            [
+                (0, False, "in_flight"),
+                (0, False, "in_flight"),
+                (0, True, "stalled"),
+                (2, False, "eligible"),
+                (3, False, "in_flight"),
+                (3, False, "in_flight"),
+                (3, True, "stalled"),
+                (5, False, "in_flight"),
+                (8, True, "nothing_eligible"),
+                (10, True, "daily_cap"),
+                (10, False, "eligible"),
+            ],
+        )
+
+
+class AdmissionChain(Scenario):
+    """Behaviour 11, decision logic only: heavy-only work under a refusing checker is deferred; the enqueued job is granted by the watcher
+    only after the checker says ADMIT, exactly one marker results, and then both the stop check and the launcher see it."""
+
+    def test_refusal_then_grant_leads_to_one_marker_the_gate_and_the_launcher_both_act_on(self) -> None:
+        self.queue({"id": "H1", "status": "EXECUTABLE_NOW", "weight": "heavy"})
+        self.refuse = stop_gate.ADMISSION_REFUSE
+        deferred = self.chk()
+        self.assertEqual((deferred.allow, deferred.kind, deferred.deferred), (True, "deferred_heavy", ["start_worker H1 [heavy]"]))
+        campaign_resume.enqueue_job(self.camp, "heavy", "h1-run", description="run the heavy task H1")
+        checker = Script(("REFUSE", REFUSE_LINE), ("REFUSE", REFUSE_LINE), ("ADMIT", ADMIT_LINE))
+        clk = Clock()
+        code, why = campaign_resume.watch_admission(self.camp, "heavy", check=checker, sleep=clk.sleep, clock=clk.clock)
+        self.assertEqual((code, checker.calls), (0, 3), why)  # never granted before the checker said ADMIT
+        markers = sorted(p.stem for p in (self.camp / ".claude" / "completions").glob("*.json"))
+        self.assertEqual(len(markers), 1)
+        self.assertEqual(campaign_resume.pending_jobs(self.camp, "heavy"), [])
+        d = self.chk()
+        self.assertEqual((d.allow, d.kind, d.eligible), (False, "pending_completion", [f"completion:{markers[0]}"]))
+        verdict = campaign_resume.decide(NOW, "active", False, markers, False, campaign_resume.Ledger())
+        self.assertEqual((verdict.action, verdict.markers), ("run", tuple(markers)))
+
+    def test_without_an_enqueued_job_a_refusal_defers_the_stop_and_nothing_will_wake_the_campaign(self) -> None:
+        # the documented gap: `deferred_heavy` allows the stop without checking that a job is enqueued or a watcher is alive
+        self.queue({"id": "H1", "status": "EXECUTABLE_NOW", "weight": "heavy"})
+        self.refuse = stop_gate.ADMISSION_REFUSE
+        self.assertEqual(self.chk().kind, "deferred_heavy")
+        self.assertEqual(campaign_resume.pending_jobs(self.camp, "heavy"), [])
+        self.assertFalse((self.camp / ".claude" / "completions").exists())
+
+    def test_an_unparseable_checker_never_grants(self) -> None:
+        campaign_resume.enqueue_job(self.camp, "heavy", "h1-run", description="run H1")
+        checker = Script(("UNPARSEABLE", "rc=1"))
+        clk = Clock()
+        code, _ = campaign_resume.watch_admission(self.camp, "heavy", check=checker, sleep=clk.sleep, clock=clk.clock)
+        self.assertEqual(code, campaign_resume.EXIT_UNPARSEABLE)
+        self.assertEqual(campaign_resume.pending_jobs(self.camp, "heavy"), ["h1-run"])
+        self.assertEqual(sorted((self.camp / ".claude" / "completions").glob("*.json")), [])
+
+
+class WatcherDetectionOnly(Scenario):
+    """Behaviour 7: the watchdog reports an expired watcher whose process is gone, and nothing else changes. Neither the tick nor the stop
+    check re-arms a watcher, so the CI-wake gap stays a gap (recorded as FAIL by reading in the note)."""
+
+    SPEC = {
+        "id": "ci-wake", "pid": 999999, "start": "recorded-start", "started_at": NOW - 7200, "expires_at": NOW - 60,
+        "command": ["sleep", "3600"],
+    }  # fmt: skip
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.prs = [pr(5, "mvp1.1/CIB-5/feat/x", WAIT)]
+        self.watchers = self.camp / ".claude" / "dispatch" / "watchers.json"
+
+    def watchdog(self, *, mark: bool) -> list[dispatch.WatcherReport]:
+        return dispatch.run_watchdog(self.paths(EMPTY), self.env, NOW, lambda _pid: None, mark=mark)
+
+    def test_an_expired_dead_watcher_is_reported_obsolete(self) -> None:
+        self.watchers.parent.mkdir(parents=True)
+        self.watchers.write_text(json.dumps([self.SPEC]), encoding="utf-8")
+        [report] = self.watchdog(mark=False)
+        self.assertEqual((report.id, report.verdict), ("ci-wake", "OBSOLETE"))
+        self.assertTrue({"expired", "target_dead"} <= {f.code for f in report.findings})
+
+    def test_detection_changes_neither_the_stop_decision_nor_the_fingerprint_nor_the_actions(self) -> None:
+        before = self.chk()
+        actions = self.tk(dry=True).next_actions
+        self.watchers.parent.mkdir(parents=True)
+        self.watchers.write_text(json.dumps([self.SPEC]), encoding="utf-8")
+        for mark in (False, True):
+            self.assertEqual(self.watchdog(mark=mark)[0].verdict, "OBSOLETE")
+            after = self.chk()
+            self.assertEqual(
+                (after.allow, after.kind, after.reason, after.fingerprint), (before.allow, before.kind, before.reason, before.fingerprint)
+            )
+            self.assertEqual(self.tk(dry=True).next_actions, actions)
+        self.assertEqual((before.kind, self.started), ("in_flight", []))  # the pending PR is in flight and nothing was started or re-armed
+        self.assertEqual(self.state().flagged["ci-wake"]["verdict"], "OBSOLETE")  # --mark records the finding and nothing more
 
 
 if __name__ == "__main__":
