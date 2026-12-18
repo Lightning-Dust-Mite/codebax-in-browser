@@ -1,0 +1,314 @@
+"""Tests of host-aware session discovery and resource routing (CIB-57): injected command runners only, synthetic UUIDs and hostnames.
+No real ioreg, docker, subprocess or network."""
+
+import unittest
+from collections.abc import Sequence
+
+import host_coordination as hc
+
+INTEL = "11111111-AAAA-4AAA-8AAA-111111111111"
+M3 = "22222222-BBBB-4BBB-8BBB-222222222222"
+DAEMON_LOCAL = "DDDD:1111:AAAA"
+DAEMON_M3 = "EEEE:2222:BBBB"
+
+
+def fake(table: dict[tuple[str, ...], hc.CommandResult]) -> hc.Runner:
+    def run(argv: Sequence[str]) -> hc.CommandResult:
+        got = table.get(tuple(argv))
+        if got is None:
+            raise FileNotFoundError(argv[0])
+        return got
+
+    return run
+
+
+def ioreg(uuid: str) -> dict[tuple[str, ...], hc.CommandResult]:
+    return {hc.IOREG_ARGV: hc.CommandResult(0, f'  | {{\n    "IOPlatformUUID" = "{uuid}"\n    "model" = "Synthetic1,1"\n  }}\n')}
+
+
+def docker(context: str, endpoint: str, daemon: str | None) -> dict[tuple[str, ...], hc.CommandResult]:
+    t = {("docker", "context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"): hc.CommandResult(0, endpoint + "\n")}
+    if daemon is not None:
+        t[("docker", "--context", context, "info", "--format", "{{.ID}}")] = hc.CommandResult(0, daemon + "\n")
+    return t
+
+
+LOCAL = hc.host_identity(fake(ioreg(INTEL)))
+M3_HOST = hc.host_identity(fake(ioreg(M3)))
+
+
+class HostIdentity(unittest.TestCase):
+    def test_ioplatformuuid_is_the_verified_identity(self) -> None:
+        self.assertTrue(LOCAL.verified)
+        self.assertEqual(LOCAL.key, INTEL.lower())
+
+    def test_hostname_fallback_is_flagged_unverified_and_has_no_key(self) -> None:
+        h = hc.host_identity(fake({("hostname",): hc.CommandResult(0, "synthetic-host.local\n")}))
+        self.assertFalse(h.verified)
+        self.assertIsNone(h.key)
+        self.assertEqual(h.hostname, "synthetic-host.local")
+
+    def test_a_garbage_uuid_is_not_accepted(self) -> None:
+        h = hc.host_identity(fake({hc.IOREG_ARGV: hc.CommandResult(0, '"IOPlatformUUID" = "not-a-uuid"')}))
+        self.assertFalse(h.verified)
+
+    def test_nothing_available_is_unverified(self) -> None:
+        h = hc.host_identity(fake({}))
+        self.assertFalse(h.verified)
+        self.assertIsNone(h.hostname)
+
+
+class DockerContexts(unittest.TestCase):
+    def ep(self, context: str, endpoint: str, daemon: str | None, **kw: object) -> hc.DockerEndpoint:
+        return hc.docker_endpoint_identity(context, fake(docker(context, endpoint, daemon)), LOCAL, **kw)  # type: ignore[arg-type]
+
+    def test_default_and_desktop_linux_unix_sockets_are_the_same_host_and_daemon(self) -> None:
+        a = self.ep("default", "unix:///var/run/docker.sock", DAEMON_LOCAL)
+        b = self.ep("desktop-linux", "unix:///home-less/.docker/run/docker.sock", DAEMON_LOCAL)
+        self.assertTrue(a.local and b.local)
+        self.assertTrue(hc.same_docker_host(a, b))
+        self.assertTrue(hc.same_docker_daemon(a, b))
+
+    def test_different_context_names_can_still_be_different_daemons_on_one_host(self) -> None:
+        a = self.ep("default", "unix:///var/run/docker.sock", DAEMON_LOCAL)
+        b = self.ep("colima", "unix:///colima.sock", "FFFF:3333:CCCC")
+        self.assertTrue(hc.same_docker_host(a, b))
+        self.assertFalse(hc.same_docker_daemon(a, b))
+
+    def test_tcp_and_ssh_endpoints_are_another_host_unless_proven(self) -> None:
+        for url in ("tcp://203.0.113.9:2376", "ssh://builder@203.0.113.9", "tcp://127.0.0.1:2375"):
+            e = self.ep("remote", url, DAEMON_M3)
+            self.assertFalse(e.local, url)
+            self.assertIsNone(e.host_id, url)
+        loc = self.ep("default", "unix:///var/run/docker.sock", DAEMON_LOCAL)
+        self.assertFalse(hc.same_docker_host(loc, self.ep("remote", "tcp://203.0.113.9:2376", DAEMON_M3)))
+
+    def test_a_tcp_endpoint_whose_daemon_id_is_proven_local_is_local(self) -> None:
+        e = self.ep("tunnel", "tcp://127.0.0.1:2375", DAEMON_LOCAL, proven_local_daemon_ids=frozenset({DAEMON_LOCAL}))
+        self.assertTrue(e.local)
+        self.assertEqual(e.host_id, LOCAL)
+
+    def test_the_same_context_name_on_two_hosts_is_two_daemons_two_hosts(self) -> None:
+        here = self.ep("default", "unix:///var/run/docker.sock", DAEMON_LOCAL)
+        there = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///var/run/docker.sock", DAEMON_M3)), M3_HOST)
+        self.assertFalse(hc.same_docker_daemon(here, there))
+        self.assertFalse(hc.same_docker_host(here, there))
+
+    def test_an_unverified_local_host_gives_no_host_id(self) -> None:
+        unverified = hc.HostId(uuid=None, hostname="synthetic", verified=False)
+        e = hc.docker_endpoint_identity("default", fake(docker("default", "unix:///var/run/docker.sock", DAEMON_LOCAL)), unverified)
+        self.assertTrue(e.local)
+        self.assertIsNone(e.host_id)
+
+    def test_an_option_looking_context_name_is_refused_without_running_anything(self) -> None:
+        e = hc.docker_endpoint_identity("--host=tcp://x", fake({}), LOCAL)
+        self.assertEqual((e.endpoint, e.local, e.daemon_id), (None, False, None))
+
+    def test_a_missing_daemon_leaves_the_id_unknown_and_never_equal(self) -> None:
+        a = self.ep("default", "unix:///var/run/docker.sock", None)
+        self.assertIsNone(a.daemon_id)
+        self.assertFalse(hc.same_docker_daemon(a, a))
+
+
+class Classification(unittest.TestCase):
+    def test_kinds(self) -> None:
+        for k in ("disk", "ram", "swap", "process", "worktree", "docker", "resource_admission"):
+            self.assertEqual(hc.classify_resource(k), "host-local")
+        for k in ("repository", "remote_service", "deployment", "cloud", "shared_infra"):
+            self.assertEqual(hc.classify_resource(k), "shared")
+        self.assertEqual(hc.classify_resource("mystery"), "unknown")
+
+
+class Handshake(unittest.TestCase):
+    def ledger(self) -> hc.ProbeLedger:
+        nonces = iter(["aaaaaaaa11111111", "bbbbbbbb22222222", "cccccccc33333333"])
+        return hc.ProbeLedger(nonce_source=lambda: next(nonces))
+
+    def test_roundtrip(self) -> None:
+        led = self.ledger()
+        probe = led.issue("peer-1")
+        self.assertEqual(probe, "HOSTID? aaaaaaaa11111111")
+        reply = hc.answer_probe(probe, M3_HOST, DAEMON_M3)
+        self.assertEqual(reply, f"HOSTID {M3.lower()} aaaaaaaa11111111 {DAEMON_M3}")
+        self.assertEqual(led.verify("peer-1", reply or ""), hc.ProbeAnswer(M3.lower(), "aaaaaaaa11111111", DAEMON_M3))
+
+    def test_no_daemon_is_none(self) -> None:
+        led = self.ledger()
+        reply = hc.answer_probe(led.issue("p"), LOCAL) or ""
+        self.assertTrue(reply.endswith(" none"))
+        self.assertIsNone(led.verify("p", reply).docker_daemon_id)
+
+    def test_a_replayed_answer_is_rejected(self) -> None:
+        led = self.ledger()
+        reply = hc.answer_probe(led.issue("p"), M3_HOST) or ""
+        led.verify("p", reply)
+        with self.assertRaises(hc.ProbeRejected):
+            led.verify("p", reply)
+
+    def test_an_old_answer_replayed_against_a_new_probe_is_a_mismatch(self) -> None:
+        led = self.ledger()
+        old = hc.answer_probe(led.issue("p"), M3_HOST) or ""
+        led.issue("p")
+        with self.assertRaisesRegex(hc.ProbeRejected, "mismatch"):
+            led.verify("p", old)
+
+    def test_another_peers_answer_is_rejected(self) -> None:
+        led = self.ledger()
+        a = hc.answer_probe(led.issue("a"), M3_HOST) or ""
+        led.issue("b")
+        with self.assertRaises(hc.ProbeRejected):
+            led.verify("b", a)
+
+    def test_unsolicited_and_malformed_answers_are_rejected(self) -> None:
+        led = self.ledger()
+        with self.assertRaises(hc.ProbeRejected):
+            led.verify("p", f"HOSTID {M3} aaaaaaaa11111111 none")
+        led.issue("p")
+        for bad in ("", "HOSTID nope aaaaaaaa11111111 none", f"HOSTID {M3} aaaaaaaa11111111", f"HOSTID {M3} aaaaaaaa11111111 a b"):
+            with self.assertRaises(hc.ProbeRejected, msg=bad):
+                led.verify("p", bad)
+
+    def test_a_session_without_a_verified_host_stays_silent(self) -> None:
+        self.assertIsNone(hc.answer_probe("HOSTID? aaaaaaaa11111111", hc.HostId(None, "synthetic", False)))
+        self.assertIsNone(hc.answer_probe("HELLO", LOCAL))
+
+
+def peer(name: str, host: str | None, **kw: object) -> hc.Peer:
+    return hc.Peer(name=name, host_uuid=host, **kw)  # type: ignore[arg-type]
+
+
+class Routing(unittest.TestCase):
+    def test_the_aasm_libra_incident_replay(self) -> None:
+        """A Docker maintenance request from the Intel host reached AASM and Libra sessions that live on the M3 host."""
+        peers = [
+            peer("aasm-main", M3, project="aasm", arch="arm64", username="shared-user"),
+            peer("libra-main", M3, project="libra", arch="arm64", username="shared-user", docker_daemon_id=DAEMON_M3),
+            peer("cbx-lane", INTEL, project="codebax", arch="x86_64", username="shared-user", docker_daemon_id=DAEMON_LOCAL),
+        ]
+        for kind in ("docker", "disk", "ram", "swap", "process", "worktree"):
+            r = hc.route(hc.Request(hc.Resource(kind, DAEMON_LOCAL if kind == "docker" else None), LOCAL), peers)
+            self.assertEqual(r.coordinate, ["cbx-lane"], kind)
+            self.assertEqual(sorted(r.skip_remote), ["aasm-main", "libra-main"], kind)
+
+    def test_a_remote_peer_named_like_a_local_project_is_still_skipped(self) -> None:
+        r = hc.route(hc.Request(hc.Resource("docker", DAEMON_LOCAL), LOCAL), [peer("codebax-in-browser", M3, project="codebax-in-browser")])
+        self.assertEqual((r.coordinate, r.skip_remote), ([], ["codebax-in-browser"]))
+
+    def test_arch_username_and_project_are_not_identity(self) -> None:
+        a = peer("a", INTEL, arch="x86_64", username="same", project="same")
+        b = peer("b", M3, arch="x86_64", username="same", project="same")
+        r = hc.route(hc.Request(hc.Resource("disk"), LOCAL), [a, b])
+        self.assertEqual((r.coordinate, r.skip_remote), (["a"], ["b"]))
+
+    def test_unverified_peers_are_listed_not_coordinated_and_never_consent(self) -> None:
+        r = hc.route(hc.Request(hc.Resource("docker", DAEMON_LOCAL), LOCAL), [peer("ghost", None, project="codebax")])
+        self.assertEqual((r.coordinate, r.skip_remote, r.unverified), ([], [], ["ghost"]))
+        self.assertIn("not consent", r.reasons["ghost"])
+
+    def test_an_unverified_origin_places_nobody(self) -> None:
+        origin = hc.HostId(None, "synthetic", False)
+        r = hc.route(hc.Request(hc.Resource("docker", DAEMON_LOCAL), origin), [peer("a", INTEL), peer("b", M3)])
+        self.assertEqual((r.coordinate, r.skip_remote, r.unverified), ([], [], ["a", "b"]))
+
+    def test_a_same_host_peer_with_another_daemon_is_unrelated(self) -> None:
+        r = hc.route(
+            hc.Request(hc.Resource("docker", DAEMON_LOCAL), LOCAL), [peer("colima-user", INTEL, docker_daemon_id="FFFF:3333:CCCC")]
+        )
+        self.assertEqual((r.coordinate, r.skip_unrelated), ([], ["colima-user"]))
+
+    def test_a_same_host_peer_with_no_declared_daemon_is_coordinated(self) -> None:
+        r = hc.route(hc.Request(hc.Resource("docker", DAEMON_LOCAL), LOCAL), [peer("quiet", INTEL)])
+        self.assertEqual(r.coordinate, ["quiet"])
+
+    def test_shared_resources_reach_every_host(self) -> None:
+        for kind in ("repository", "deployment", "cloud"):
+            r = hc.route(hc.Request(hc.Resource(kind, "x"), LOCAL), [peer("a", INTEL), peer("b", M3), peer("c", None)])
+            self.assertEqual(r.coordinate, ["a", "b", "c"], kind)
+
+    def test_an_unknown_kind_is_not_broadcast_across_hosts(self) -> None:
+        r = hc.route(hc.Request(hc.Resource("mystery"), LOCAL), [peer("a", INTEL), peer("b", M3)])
+        self.assertEqual((r.coordinate, r.skip_remote), (["a"], ["b"]))
+
+
+class Objections(unittest.TestCase):
+    docker_res = hc.Resource("docker", DAEMON_LOCAL)
+
+    def test_a_remote_libra_objection_does_not_block_a_local_docker_restart(self) -> None:
+        libra = peer("libra", M3, docker_daemon_id=DAEMON_LOCAL)  # even a copied daemon id: the host is another machine
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(libra, "my containers are running"), LOCAL, self.docker_res))
+        libra2 = peer("libra", M3, docker_daemon_id=DAEMON_M3)
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(libra2, "my containers are running"), LOCAL, self.docker_res))
+
+    def test_a_same_host_objector_with_the_same_daemon_and_evidence_blocks(self) -> None:
+        p = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
+        self.assertTrue(hc.blocks_local_recovery(hc.Objection(p, "container abc is mid-migration"), LOCAL, self.docker_res))
+
+    def test_without_evidence_it_does_not_block(self) -> None:
+        p = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "  "), LOCAL, self.docker_res))
+
+    def test_same_host_different_daemon_does_not_block(self) -> None:
+        p = peer("local", INTEL, docker_daemon_id="FFFF:3333:CCCC")
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "mine"), LOCAL, self.docker_res))
+
+    def test_an_unverified_objector_or_unverified_local_host_does_not_block(self) -> None:
+        p = peer("ghost", None, docker_daemon_id=DAEMON_LOCAL)
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "mine"), LOCAL, self.docker_res))
+        ok = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(ok, "mine"), hc.HostId(None, "synthetic", False), self.docker_res))
+
+    def test_an_unestablished_resource_identity_never_blocks(self) -> None:
+        p = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
+        self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "mine"), LOCAL, hc.Resource("docker", None)))
+
+    def test_a_remote_objection_on_a_genuinely_shared_resource_still_blocks(self) -> None:
+        p = peer("remote", M3, resource_ids=frozenset({"org/repo"}))
+        self.assertTrue(hc.blocks_local_recovery(hc.Objection(p, "release branch is frozen"), LOCAL, hc.Resource("repository", "org/repo")))
+
+
+class Acknowledgement(unittest.TestCase):
+    def setUp(self) -> None:
+        self.t = hc.AckTracker()
+        self.t.send("m1", "p", now=0.0, timeout_s=60.0)
+
+    def test_send_then_delivery_is_not_an_ack(self) -> None:
+        self.assertEqual(self.t.state("m1", "p"), hc.SENT)
+        self.assertTrue(self.t.delivered("m1", "p"))
+        self.assertEqual(self.t.state("m1", "p"), hc.DELIVERED_UNCONFIRMED)
+        self.assertFalse(self.t.consent("m1", "p"))
+
+    def test_silence_becomes_no_reply_never_acked_or_consent(self) -> None:
+        self.t.delivered("m1", "p")
+        self.assertEqual(self.t.expire(59.9), [])
+        self.assertEqual(self.t.expire(60.0), [("m1", "p")])
+        self.assertEqual(self.t.state("m1", "p"), hc.NO_REPLY)
+        self.assertFalse(self.t.consent("m1", "p"))
+        self.assertEqual(self.t.expire(10_000.0), [])
+        self.assertEqual(self.t.state("m1", "p"), hc.NO_REPLY)
+
+    def test_an_explicit_ack_is_consent(self) -> None:
+        self.assertTrue(self.t.ack("m1", "p"))
+        self.assertTrue(self.t.consent("m1", "p"))
+
+    def test_a_late_reply_after_no_reply_is_accepted(self) -> None:
+        self.t.expire(61.0)
+        self.assertTrue(self.t.object("m1", "p"))
+        self.assertEqual(self.t.state("m1", "p"), hc.OBJECTED)
+        self.assertFalse(self.t.consent("m1", "p"))
+
+    def test_terminal_states_do_not_move(self) -> None:
+        self.t.ack("m1", "p")
+        self.assertFalse(self.t.object("m1", "p"))
+        self.assertFalse(self.t.delivered("m1", "p"))
+        self.assertEqual(self.t.expire(1e9), [])
+        self.assertEqual(self.t.state("m1", "p"), hc.ACKED)
+
+    def test_a_reply_from_an_unaddressed_peer_or_unknown_message_does_nothing(self) -> None:
+        self.assertFalse(self.t.ack("m1", "other"))
+        self.assertFalse(self.t.ack("nope", "p"))
+        self.assertEqual(self.t.state("m1", "p"), hc.SENT)
+        self.assertIsNone(self.t.state("m1", "other"))
+
+
+if __name__ == "__main__":
+    unittest.main()
