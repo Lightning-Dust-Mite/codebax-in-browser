@@ -177,6 +177,25 @@ The review found that D2 omits the following. Each is listed, none is decided:
 
 Follow-ups: V1 replace WEB-RECALLED platform facts with primary-source citations (Chrome native messaging, Firefox native messaging, Safari app-extension messaging, Windows registry and macOS and Linux manifest locations, message-size limits, Private Network Access for loopback) with access dates. F1 amend ADR-0008 `ProviderId` and provider invariants for a native provider. F2 negative tests of section 8 (CIB-47, CIB-115, CIB-123). F3 evidence requests E1 and E2.
 
+## 10.1 Review response (CIB-46 package 6)
+
+Source: the recorded independent review, `docs/discovery/security-review-CIB-46-native-companion.md`, written 2026-12-10 against reviewed commit `5c2528f5` (verdict PASS as a PROPOSED design record, blocking=0, AI-advisory identity). That record is a scribe's durable copy; this section did not re-run the review. The finding ids D1, D2, D3 and N2 below are the review's own and are not the decision ids D1 to D8 of section 9, which they sometimes touch.
+
+| Review finding | Change in this ADR | Where |
+|---|---|---|
+| D1: `optional_permissions` not considered; a permission increase disables the extension on update | Added the lint-rejected route and the update risk, marked WEB-RECALLED | 4.1 |
+| D2: update channel, store-policy clauses and `allowed_origins` id pin missing | Added the three omissions as listed, undecided items | 5.1 item 1, 9.1 |
+| D3: local checkouts should be stated out of scope | Added a scope statement | 1 |
+| N2: fallback secret storage not possible under the `storage` lint rejection | Stated N2 as fallback only, not feasible as written | 4.2 |
+
+The recorded findings match the summary this change was requested from. Two points of wording follow the record: the record says the N2 fallback is "under-specified" and that secret storage "is not possible given the `storage` permission is lint-rejected", and it flags Private Network Access as NOT_VERIFIED; the text above says the same and no more. The other findings of the record (D4, D5, D8, N1, sandboxing, extraction, telemetry, failure modes, F1) are not blocking and are not changed here.
+
+What this does not do:
+- Decisions D1, D2, D6 and D7 of section 9 stay with the owner (decision J). Nothing here decides or recommends a change to them.
+- ADR-0022 stays PROPOSED. Acceptance is NOT_RUN.
+- An independent re-review of this revised text is NOT_RUN. The status line and section 10 row 6 still read that a review has not been run; the recorded review of `5c2528f5` exists but predates these edits and is not a review of them.
+- Every platform fact added here is WEB-RECALLED and NOT_VERIFIED. No test, build or measurement was run.
+
 ## 11. Consequences
 
 If ACCEPTED with N0 as default, nothing changes in the product until criterion 4 is evidenced. If N1 is approved later, this ADR's section 8 becomes the requirement list for CIB-47, the manifest, `manifest-lint.ts`, `gates.test.ts`, `docs/discovery/threat-model-draft.md`, `DATA-RETENTION.md` and the website security and privacy page must change in the same release, and CIB-115 verifies each browser and OS combination. This document changes no code, test, dependency, manifest, CSP or protected path.
