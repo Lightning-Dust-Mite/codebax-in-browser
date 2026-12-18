@@ -12,11 +12,15 @@ Not wired into tick, stop_gate or lane in this change: it is an importable modul
 fresh `HOSTID?` probe (see `ProbeLedger`); silence is "unverified", which never blocks and never counts as consent.
 """
 
+import argparse
+import json
 import re
 import secrets
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
-from typing import NamedTuple
+from dataclasses import asdict, dataclass, field
+from typing import Any, NamedTuple, TextIO
 
 IOREG_ARGV = ("ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
 HOSTNAME_ARGV = ("hostname",)
@@ -362,3 +366,105 @@ class AckTracker:
 
     def consent(self, message_id: str, peer: str) -> bool:
         return self.state(message_id, peer) == ACKED
+
+
+# --- command line (for a coordinating session to verify hosts before sending resource messages) ---------------------------------------
+
+
+def default_runner(argv: Sequence[str]) -> CommandResult:
+    """The only place a real command runs. Used when the CLI is run by hand; tests inject a fake runner instead."""
+    proc = subprocess.run(list(argv), capture_output=True, text=True, timeout=15, check=False)
+    return CommandResult(proc.returncode, proc.stdout)
+
+
+def _host_json(host: HostId) -> dict[str, Any]:
+    return {"uuid": host.uuid, "hostname": host.hostname, "verified": host.verified, "key": host.key}
+
+
+def _peer_from_entry(entry: dict[str, Any], ledger: ProbeLedger, nonces: dict[str, str]) -> tuple[Peer, str | None]:
+    """Build a Peer from a file entry. Host fields are taken ONLY from a `HOSTID` answer the ledger accepts for the entry's nonce; the
+    entry's own host_uuid/docker_daemon_id keys are ignored. Returns the peer and, when an answer was given but rejected, why."""
+    name = str(entry["name"])
+    resource_ids = frozenset(str(x) for x in entry.get("resource_ids", ()))
+    answer, nonce = entry.get("answer"), entry.get("nonce")
+    if not isinstance(answer, str) or not isinstance(nonce, str):
+        return Peer(name=name, resource_ids=resource_ids), None
+    if nonce in nonces.values():
+        return Peer(name=name, resource_ids=resource_ids), "nonce already used for another peer in this file"
+    nonces[name] = nonce
+    try:
+        ledger.issue(name)
+        accepted = ledger.verify(name, answer)
+    except ProbeRejected as exc:
+        return Peer(name=name, resource_ids=resource_ids), str(exc)
+    return Peer(name, accepted.host_uuid, accepted.docker_daemon_id, resource_ids), None
+
+
+def cmd_whoami(runner: Runner, out: TextIO) -> int:
+    host = host_identity(runner)
+    ctx = _run(runner, ("docker", "context", "show"))
+    context = ctx.stdout.strip() if ctx is not None and ctx.returncode == 0 else ""
+    docker_json: dict[str, Any] | None = None
+    if context:
+        ep = docker_endpoint_identity(context, runner, host)
+        docker_json = {
+            "context": ep.context,
+            "endpoint": ep.endpoint,
+            "local": ep.local,
+            "daemon_id": ep.daemon_id,
+            "host": _host_json(ep.host_id) if ep.host_id else None,
+        }
+    json.dump({"host": _host_json(host), "docker": docker_json}, out, indent=2)
+    out.write("\n")
+    return 0
+
+
+def cmd_route(peers_file: str, kind: str, resource_id: str | None, runner: Runner, out: TextIO) -> int:
+    with open(peers_file, encoding="utf-8") as fh:
+        entries = json.load(fh)
+    if not isinstance(entries, list) or not all(isinstance(e, dict) and "name" in e for e in entries):
+        sys.stderr.write("peers file must be a JSON list of objects with a name\n")
+        return 2
+    nonces: dict[str, str] = {}
+    current: list[str] = []
+    ledger = ProbeLedger(nonce_source=lambda: nonces[current[0]])
+    peers: list[Peer] = []
+    rejected: dict[str, str] = {}
+    for entry in entries:
+        current[:] = [str(entry["name"])]
+        peer, why = _peer_from_entry(entry, ledger, nonces)
+        peers.append(peer)
+        if why:
+            rejected[peer.name] = why
+    result = route(Request(Resource(kind, resource_id), host_identity(runner)), peers)
+    json.dump({"route": asdict(result), "rejected_answers": rejected}, out, indent=2)
+    out.write("\n")
+    return 0
+
+
+def cmd_probe_new(peer_name: str, out: TextIO) -> int:
+    out.write(ProbeLedger().issue(peer_name) + "\n")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None, runner: Runner = default_runner, out: TextIO | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="host_coordination", description="Verify physical hosts before resource coordination messages.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("whoami", help="print local host identity and the current docker context endpoint identity as JSON")
+    r = sub.add_parser("route", help="route a resource request over peers read from a JSON file")
+    r.add_argument("--peers-file", required=True)
+    r.add_argument("--kind", required=True)
+    r.add_argument("--resource-id")
+    pn = sub.add_parser("probe-new", help="print a fresh HOSTID? probe line for a peer")
+    pn.add_argument("--peer", required=True)
+    args = parser.parse_args(argv)
+    stream = out if out is not None else sys.stdout
+    if args.command == "whoami":
+        return cmd_whoami(runner, stream)
+    if args.command == "route":
+        return cmd_route(args.peers_file, args.kind, args.resource_id, runner, stream)
+    return cmd_probe_new(args.peer, stream)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
