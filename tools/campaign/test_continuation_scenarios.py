@@ -6,9 +6,12 @@ tmp registry and a tmp lane home, with an injected `gh`, process table, admissio
 of the continuation chain on today's code. They do not prove live behaviour: a real `claude` session, a real hook timeout, a crash, a
 reboot, real GitHub CI or a real admission grant are all out of reach here (the note lists them as NOT_RUN or NOT_VERIFIED).
 
-Known defects D1-D4 of the note are deliberately NOT asserted here (that is a separate fix change); these tests pin only what is true and
-green today. Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
+Defects D2 and D3 of the note are asserted by the last two classes (their fixes); D1 is not asserted (its fix is withheld pending an owner
+decision) and D4 stays NOT_VERIFIED.
+Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -448,6 +451,98 @@ class WatcherDetectionOnly(Scenario):
             self.assertEqual(self.tk(dry=True).next_actions, actions)
         self.assertEqual((before.kind, self.started), ("in_flight", []))  # the pending PR is in flight and nothing was started or re-armed
         self.assertEqual(self.state().flagged["ci-wake"]["verdict"], "OBSOLETE")  # --mark records the finding and nothing more
+
+
+def run_in_process(sc: "Scenario", gh: Any) -> tuple[int, dict[str, Any]]:
+    """Run `stop_gate.run` (the hook's entry point, with counters and log) in process; return (exit code, printed JSON body)."""
+    args = stop_gate.argparse.Namespace(
+        campaign=str(sc.camp), registry=str(sc.paths(EMPTY).registry), lane_home=str(sc.lane_home), repo=None, slots=3, no_counter=False
+    )
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        code = stop_gate.run(args, env=sc.env, now=NOW, gh=gh, identity=sc.identity, admission=sc.admission)
+    return code, json.loads(buf.getvalue())
+
+
+class GhFailureIsNotNothingEligible(Scenario):
+    """Defect D2: when `gh` fails the open PRs and their CI are unknown, so the check cannot answer "nothing is eligible". It takes the
+    existing fail-open error path: counted by MAX_ERRORS, allowed, and refused once, loudly, on the Nth consecutive failure."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.queue()
+
+    def failing_gh(self) -> list[dict[str, Any]]:
+        raise OSError("no network")
+
+    def run_check(self, *, gh_fails: bool = True) -> tuple[int, dict[str, Any]]:
+        return run_in_process(self, self.failing_gh if gh_fails else (lambda: self.prs))
+
+    def test_decide_does_not_report_nothing_eligible_when_gh_failed(self) -> None:
+        with self.assertRaises(RuntimeError) as ctx:
+            stop_gate.decide(
+                self.paths(EMPTY), self.env, NOW, gh=self.failing_gh, identity=self.identity, admission=self.admission, day="2026-12-10"
+            )
+        self.assertIn("gh failed", str(ctx.exception))
+        self.assertIn("no network", str(ctx.exception))
+
+    def test_repeated_gh_failures_are_counted_and_refuse_loudly_on_the_third(self) -> None:
+        seen = [self.run_check()[1] for _ in range(stop_gate.MAX_ERRORS)]
+        self.assertEqual([(b["decision"], b["kind"]) for b in seen], [("allow", "error")] * 2 + [("block", "error")])
+        self.assertIn("failed 3 times in a row", seen[-1]["reason"])
+        log = (self.camp / ".claude" / "stop-check.log").read_text(encoding="utf-8")
+        self.assertNotIn("nothing_eligible", log)
+
+    def test_a_recovered_gh_resets_the_error_count(self) -> None:
+        self.run_check()
+        self.run_check()
+        self.assertEqual(self.run_check(gh_fails=False)[1]["kind"], "nothing_eligible")
+        self.assertEqual(self.run_check()[1]["decision"], "allow")  # the count started again
+
+
+class MarkerConsumedBeforeTheTick(Scenario):
+    """Defect D3: `campaign_resume consume` moved the marker, but the next real tick has not applied the event yet. The state still
+    says the task is claimed or ready, so any answer from it is stale. The stop check refuses with `pending_event` until a tick runs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.queue(
+            {"id": "T1", "status": "READY", "weight": "light"},
+            {"id": "T2", "status": "WAITING_DEPENDENCY", "weight": "light", "deps": ["T1"]},
+        )
+
+    def test_c1_an_unclaimed_finished_task_is_not_offered_again(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        self.assertTrue(campaign_resume.consume(self.camp, "T1"))  # the marker is gone, the tick has not run
+        d = self.chk()
+        self.assertEqual((d.allow, d.kind), (False, "pending_event"))
+        self.assertNotIn("start_worker T1", d.eligible)
+        self.assertTrue(any(e.startswith("marker:T1:") for e in self.tk().consumed))
+        d = self.chk()
+        self.assertEqual((d.kind, d.eligible), ("eligible", ["start_worker T2"]))
+
+    def test_c2_a_claimed_task_does_not_hide_its_released_successor(self) -> None:
+        self.tk(claim=True)
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        self.assertTrue(campaign_resume.consume(self.camp, "T1"))
+        d = self.chk()
+        self.assertEqual((d.allow, d.kind), (False, "pending_event"))
+        self.assertIn("tick.py --claim", d.reason)
+        self.assertEqual([a["task"] for a in self.tk(claim=True).next_actions], ["T2"])
+        self.assertEqual(self.chk().in_flight, ["task T2 (WAITING_DEPENDENCY)"])
+
+    def test_the_hook_message_points_at_the_tick(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        campaign_resume.consume(self.camp, "T1")
+        code, body = run_in_process(self, lambda: self.prs)
+        self.assertEqual((code, body["kind"]), (2, "pending_event"))
+        self.assertTrue(body["eligible"][0].startswith("event:marker:T1:"))
+
+    def test_the_stalled_bound_still_applies_to_an_unapplied_event(self) -> None:
+        write_marker(self.camp, "T1", 0, now=NOW + 10)
+        campaign_resume.consume(self.camp, "T1")
+        seen = [self.chk(counter=True) for _ in range(stop_gate.MAX_STALL + 1)]
+        self.assertEqual([d.kind for d in seen], ["pending_event"] * stop_gate.MAX_STALL + ["stalled"])
 
 
 if __name__ == "__main__":
