@@ -28,6 +28,7 @@ _DAEMON_RE = re.compile(r"^[0-9A-Za-z:._-]{1,128}$")
 
 HOST_LOCAL_KINDS = frozenset({"disk", "ram", "swap", "process", "worktree", "docker", "resource_admission"})
 SHARED_KINDS = frozenset({"repository", "remote_service", "deployment", "cloud", "shared_infra"})
+HOST_DERIVED_KINDS = frozenset({"disk", "ram", "swap", "process", "resource_admission"})  # identity IS the host key
 OVERLAP_KINDS = frozenset({"docker", "worktree"})  # same-host peers must also declare the same resource identity
 
 
@@ -265,9 +266,19 @@ class Objection:
 
 def blocks_local_recovery(objection: Objection, local_host: HostId, resource: Resource) -> bool:
     """True only for an objector proven on THIS host whose declared resource identity overlaps, with evidence. A remote, unverified,
-    evidence-free or non-overlapping objection never blocks local recovery. For a genuinely shared resource the host test is dropped
+    evidence-free or non-overlapping objection never blocks local recovery. Host-derived kinds (disk, ram, swap, process,
+    resource_admission) carry no separate identity: a verified same-host objector with evidence blocks, anything else does not. For a genuinely shared resource the host test is dropped
     (overlap plus evidence is enough)."""
-    if not objection.evidence.strip() or resource.identity is None or resource.identity not in _declared(objection.peer):
+    if not objection.evidence.strip():
+        return False
+    if resource.kind in HOST_DERIVED_KINDS:
+        # Identified by the machine itself: the identity is the local host key, the peer's declaration is its verified host.
+        local = local_host.key
+        host = objection.peer.host_uuid
+        if local is None or host is None or host.lower() != local:
+            return False
+        return resource.identity is None or resource.identity.lower() == local
+    if resource.identity is None or resource.identity not in _declared(objection.peer):
         return False
     if classify_resource(resource.kind) == "shared":
         return True
