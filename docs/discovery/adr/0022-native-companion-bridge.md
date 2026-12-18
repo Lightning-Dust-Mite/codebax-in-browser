@@ -1,6 +1,6 @@
 # ADR-0022: Optional native companion and authenticated browser bridge: architecture options and threat model (status: PROPOSED, CIB-46; docs only, no code)
 
-Status: PROPOSED. An independent security review (ticket acceptance 6) precedes ACCEPTED and has NOT been run. Entry criterion 4 (ticket acceptance 4) is NOT_VERIFIED in full and only partly evidenced (section 3). Nothing here is implemented, built or run. Several decisions change a permission, a trust boundary or the distribution model and belong to the founder; they are listed in section 9 and are not decided here.
+Status: PROPOSED. An independent security review (ticket acceptance 6) precedes ACCEPTED. A review of an earlier revision is recorded (`docs/discovery/security-review-CIB-46-native-companion.md`, PASS as PROPOSED, against `5c2528f5`); no review of the current text has been run (see 10.1). Entry criterion 4 (ticket acceptance 4) is NOT_VERIFIED in full and only partly evidenced (section 3). Nothing here is implemented, built or run. Several decisions change a permission, a trust boundary or the distribution model and belong to the founder; they are listed in section 9 and are not decided here.
 
 Base: `origin/mvp-2.0` at `b152d6ee` (merge of PR #473, which synced `mvp-2.0` to `mvp-1.1@03601c15`). Every `file:line` was read at that commit. Paths are repository-relative.
 Evidence classes: SRC (read from this repository), DOC (a repository document), JIRA (read-only read on 2026-12-10), WEB-RECALLED (a browser or OS platform fact stated from general knowledge and NOT re-fetched or exercised in this slice, so NOT_VERIFIED until a primary-source citation with access date is added), NOT_RUN (nothing executed).
@@ -67,7 +67,7 @@ Proposed leaning (a proposal, not a decision; requires the section 9 decisions D
 
 ### 4.1 Permission route: `optional_permissions` and update behaviour (review finding D1)
 
-The options above did not consider requesting `nativeMessaging` through `optional_permissions` instead of `permissions`. That route is currently closed by the gate: `manifest-lint.ts:361` fails the build on any `optional_permissions` value (empty or not), and `gates.test.ts:165-166` pins that rejection (the CIB-32 hardening addendum, `docs/discovery/adr/0002-addendum-offscreen-permissions.md`). Taking it needs its own protected-gate edit and its own Level 2 request, in addition to the `nativeMessaging` delta of D1; it is not decided here.
+The options above did not consider requesting `nativeMessaging` through `optional_permissions` instead of `permissions`. That route is currently closed by the gate: `manifest-lint.ts:361` fails the build on any `optional_permissions` value (empty or not), and `gates.test.ts:165-166` pins that rejection (the CIB-32 hardening addendum, `docs/discovery/adr/0002-addendum-offscreen-permissions.md`). Taking it needs its own gate edit and its own Level 2 request, in addition to the `nativeMessaging` delta of D1; it is not decided here.
 
 A permission added in a new version may disable the extension on update until the user re-accepts the new permission (WEB-RECALLED, NOT_VERIFIED, to be cited under V1). If that holds, adding `nativeMessaging` to `permissions` turns every existing user's update into a warning-and-re-accept event, and the optional route exists to avoid it. The user-facing cost of each route is therefore part of D1.
 
@@ -173,7 +173,7 @@ The review found that D2 omits the following. Each is listed, none is decided:
 | 3 Never executes repository code; safe extraction; bounded resources | WRITTEN as requirements | Not implemented, not tested (NOT_RUN). |
 | 4 Entry criterion | NOT_VERIFIED | Section 3.1; evidence requests E1 and E2; no PASS claimed. |
 | 5 Idle footprint not above MVP1.1 | Stated as a gate for CIB-49 | No measurement here; the only baselines are descriptive n = 2 ranges; threshold is D6. |
-| 6 Independent security review | NOT_RUN | Required before ACCEPTED; the ticket cannot close on this document. |
+| 6 Independent security review | NOT_RUN for this revision (earlier revision reviewed, see 10.1); required before ACCEPTED | The ticket cannot close on this document. |
 
 Follow-ups: V1 replace WEB-RECALLED platform facts with primary-source citations (Chrome native messaging, Firefox native messaging, Safari app-extension messaging, Windows registry and macOS and Linux manifest locations, message-size limits, Private Network Access for loopback) with access dates. F1 amend ADR-0008 `ProviderId` and provider invariants for a native provider. F2 negative tests of section 8 (CIB-47, CIB-115, CIB-123). F3 evidence requests E1 and E2.
 
