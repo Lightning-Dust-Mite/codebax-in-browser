@@ -227,6 +227,8 @@ class CompletionsAndErrors(StopBase):
         self.completions("selftest-1.json")
         (self.camp / ".claude" / "completions" / "processed").mkdir()
         (self.camp / ".claude" / "completions" / "processed" / "old.json").write_text("{}")
+        # a processed marker is work until a real tick has applied its event (defect D3); afterwards it is not
+        tick.tick(self.paths(EMPTY), self.env, NOW, gh=lambda: self.prs, identity=self.identity)
         self.assertTrue(self.stop().allow)
 
     def test_the_stop_file_beats_a_pending_completion(self) -> None:
