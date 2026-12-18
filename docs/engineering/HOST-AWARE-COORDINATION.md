@@ -64,12 +64,17 @@ a nonce that is not the one issued to that peer, and a malformed line. A session
 stays silent when it cannot show a verified IOPlatformUUID. Only an accepted answer may set `Peer.host_uuid` and
 `Peer.docker_daemon_id`.
 
-Parsing is strict: the identifier patterns use `fullmatch`, so a trailing newline is rejected. The daemon token `none` marks "no
+Parsing is strict: the identifier patterns use `fullmatch`, so a trailing newline on a field is rejected; surrounding whitespace of the
+whole message is stripped before it is split. The daemon token `none` marks "no
 daemon" only in canonical lowercase; `NONE`, `None` and similar are rejected as an answer token and as a daemon id.
 
-`ProbeLedger.issue` refuses a nonce that is already outstanding for another peer (and one that is not 8-64 alphanumerics) with
+`ProbeLedger.issue` refuses a nonce that is already outstanding for another peer (and one that is not 8-64 alphanumerics, including one with a trailing newline) with
 `ProbeRejected`. `host_identity`, `docker_endpoint_identity` and the other runner callers treat any runner exception, a result of the
 wrong shape or non-string stdout as "no answer" (unverified); they never raise.
+
+A nonce is single-use per outstanding probe: once consumed by `verify`, the same value may be issued again, even to another peer (a test
+pins this). That is acceptable because the default source is `secrets.token_hex(8)` (64 random bits), so a repeat is not expected, and
+a consumed nonce can never verify a second answer.
 
 ## Command line
 
@@ -87,7 +92,11 @@ python3 tools/campaign/host_coordination.py route --peers-file peers.json --kind
 - `route`: reads a JSON list of `{"name", "nonce", "answer", "resource_ids"}`. `answer` is the peer's `HOSTID ...` reply to the probe
   carrying `nonce`. Host fields come only from an answer accepted for its nonce (a `host_uuid` key in the file is ignored); a missing or
   rejected answer, or a nonce reused by another peer, leaves the peer unverified, with the reason in `rejected_answers`. Output is the
-  `route` result as JSON. The origin host is read with the real `ioreg`.
+  `route` result as JSON. The origin host is read with the real `ioreg`. A bad peers file (missing, malformed JSON, not a list, a
+  non-string or duplicate `name`, `resource_ids` not a list of strings) makes `route` print `route: <reason>` to stderr and exit 2.
+- **The CLI does not prove freshness.** `probe-new` stores nothing and `route` takes both `nonce` and `answer` from the peers file, so a
+  pre-recorded `HOSTID <uuid> <nonce> ...` line with a matching nonce verifies. `route` trusts the peers file: the operator must have
+  collected the answers just now, in reply to probes sent just now. Within one file a nonce may appear for only one peer.
 
 ## Acknowledgement
 
@@ -98,7 +107,7 @@ resource is unused; a late reply may still arrive. ACKED and OBJECTED are final.
 ## Limits
 
 - Sessions cannot be forced to answer a probe: an unanswered peer stays unverified (NOT_VERIFIED).
-- The nonce proves freshness, not authenticity. A session can state a false UUID; this module does not defend against a lying session.
+- The nonce proves freshness only inside `ProbeLedger` in one process; the CLI `route` cannot (see above). It never proves authenticity. A session can state a false UUID; this module does not defend against a lying session.
 - A unix socket forwarded from another machine looks local by scheme; the daemon ID and `proven_local_daemon_ids` are the only check.
 - Wiring into tick, stop_gate, lane and the CI campaign test list: NOT_RUN (follow-up).
 - Behaviour on a real machine (`ioreg`, `docker`, `docker context show`), including other hosts: NOT_VERIFIED; tests use fake runners only
