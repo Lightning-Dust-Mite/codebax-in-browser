@@ -48,7 +48,7 @@ Admission = Callable[[], int | None]  # exit code of `memory-admission.py check 
 @dataclass
 class Decision:
     allow: bool
-    kind: str  # stop_file | eligible | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
+    kind: str  # stop_file | eligible | pending_event | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
     reason: str
     eligible: list[str] = field(default_factory=list)
     in_flight: list[str] = field(default_factory=list)
@@ -150,6 +150,8 @@ def decide(
         return Decision(True, "stop_file", "STOP file present: the founder's stop is honoured")
     res = tick.tick(paths, env, now, slots=slots, dry_run=True, gh=gh, identity=identity)
     ld = dispatch.load_all(paths, env, now, dispatch.FileLane(paths.lane_home))
+    if not res.gh.get("ok", True):  # PRs and CI are unknown: a decision on partial facts would be a false `nothing_eligible`
+        raise RuntimeError(f"gh failed, open PRs and CI unknown ({res.gh.get('error', 'no detail')})")
     pending = pending_completions(paths.campaign)
     d = classify(res, admission, pending)
     d.fingerprint = fingerprint(res, [*sorted(ld.ctx.done), *(f"completion:{m}" for m in pending)])
