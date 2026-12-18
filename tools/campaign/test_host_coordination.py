@@ -1,6 +1,7 @@
 """Tests of host-aware session discovery and resource routing (CIB-57): injected command runners only, synthetic UUIDs and hostnames.
 No real ioreg, docker, subprocess or network."""
 
+import contextlib
 import io
 import json
 import os
@@ -124,6 +125,11 @@ class Hardening(unittest.TestCase):
         with self.assertRaises(hc.ProbeRejected):
             led.verify("b", reply)  # b was never issued a probe
         self.assertEqual(led.verify("a", reply).nonce, "aaaaaaaa11111111")
+
+    def test_a_nonce_token_with_a_trailing_newline_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111\n")
+        with self.assertRaises(hc.ProbeRejected):
+            led.issue("a")
 
     def test_a_nonce_can_be_reused_after_it_was_consumed_and_a_malformed_nonce_is_refused(self) -> None:
         led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111")
@@ -478,9 +484,36 @@ class Cli(unittest.TestCase):
         _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "disk"])
         self.assertEqual(json.loads(text)["route"]["unverified"], ["a"])
 
-    def test_route_rejects_a_malformed_peers_file(self) -> None:
-        code, _ = self.run_cli(["route", "--peers-file", self.peers_file({"name": "a"}), "--kind", "disk"])
-        self.assertEqual(code, 2)
+    def test_route_rejects_a_bad_peers_file_with_exit_2_and_a_message(self) -> None:
+        good = {"name": "a"}
+        cases: dict[str, object] = {
+            "not a list": {"name": "a"},
+            "entry not object": ["a"],
+            "name null": [{"name": None}],
+            "name not string": [{"name": 5}],
+            "name missing": [{}],
+            "duplicate": [good, good],
+            "resource_ids null": [{"name": "a", "resource_ids": None}],
+            "resource_ids string": [{"name": "a", "resource_ids": "abc"}],
+            "resource_ids non-string item": [{"name": "a", "resource_ids": [1]}],
+        }
+        for label, entries in cases.items():
+            self.assert_exit_2(self.peers_file(entries), label)
+
+    def assert_exit_2(self, path: str, label: str) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code, _ = self.run_cli(["route", "--peers-file", path, "--kind", "disk"])
+        self.assertEqual(code, 2, label)
+        self.assertTrue(err.getvalue().startswith("route: "), label)
+
+    def test_route_rejects_malformed_json_and_a_missing_file(self) -> None:
+        fd, path = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("{not json")
+        self.addCleanup(os.unlink, path)
+        self.assert_exit_2(path, "malformed json")
+        self.assert_exit_2(path + ".missing", "missing file")
 
     def test_probe_new_prints_a_fresh_probe_line_each_time(self) -> None:
         _, one = self.run_cli(["probe-new", "--peer", "p"])
