@@ -99,6 +99,15 @@ Memoisation: the compare answer is memoised in worker memory per (owner, repo, P
 
 Fit against the existing limits, which stay as they are: per tab 12 per 60 s (two cold PR files views per minute from one tab cost at most 10; a third is refused `too-many-requests`, fail closed), worker aggregate 24 per 60 s, and 55 per hour (at most 11 cold PR files views per hour if nothing else spends calls; blob views and other tabs share the same 55, so the real number is lower). The 55 per hour cap is UNCHANGED; raising it is a Level 2 founder decision and is not proposed. Both figures are arithmetic on fake-API unit counts, not measurements of GitHub or of rate-limit behaviour: NOT_VERIFIED against the real endpoint. This also supplies the estimate that D7 left open for the API side (about 5 units per cold view, against the earlier unmeasured "about four").
 
+### 6.2 Handling of the compare response (review finding F2)
+
+The compare response carries commit messages and, in `files[]`, patch text, which is source. Nothing of that is needed. Statements that bind the CIB-51 wiring and are NOT_VERIFIED until it is built and reviewed:
+
+- Only two values are read from the response: `merge_base_commit.sha` and the head commit SHA (for the equality check of section 3.3). Both are validated as full 40-hex lower-case SHAs; anything else is a refusal.
+- No patch text, file list or commit message is stored, logged, memoised or placed in an error message, and none is passed to the page or to another extension component. The memo of section 6.1 holds the two SHAs and the key, nothing else. This follows `docs/engineering/DATA-RETENTION.md` sections 3 and 4 (no raw source text persisted, temporary source material not logged and released on every exit path), including the failure paths.
+- The fetch sets `cache: "no-store"`. The default cache mode would let a `cache-control: public, max-age=60` answer from `api.github.com` sit in the browser HTTP cache, and the merge base is mutable, so a cached answer is also a staleness risk.
+- Where the endpoint allows a smaller response (for example `per_page=1`), the call should use it. Whether it does, and whether the merge base and head SHA are still returned in full, is NOT_VERIFIED.
+
 ## 7. Out of scope
 
 - Any change to the native review UI, comments, approvals, suggestions or merge controls; any code-review automation or summarisation.
