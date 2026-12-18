@@ -261,6 +261,25 @@ class Objections(unittest.TestCase):
         p = peer("local", INTEL, docker_daemon_id=DAEMON_LOCAL)
         self.assertFalse(hc.blocks_local_recovery(hc.Objection(p, "mine"), LOCAL, hc.Resource("docker", None)))
 
+    def test_host_derived_kinds_block_for_a_verified_same_host_objector_with_evidence(self) -> None:
+        for kind in sorted(hc.HOST_DERIVED_KINDS):
+            res = hc.Resource(kind)
+            self.assertTrue(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "swap in use by job 7"), LOCAL, res), kind)
+            self.assertTrue(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL.lower()), "x"), LOCAL, hc.Resource(kind, INTEL)), kind)
+
+    def test_host_derived_kinds_do_not_block_for_other_unverified_or_evidence_free_objectors(self) -> None:
+        for kind in sorted(hc.HOST_DERIVED_KINDS):
+            res = hc.Resource(kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("remote", M3), "mine"), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("ghost", None), "mine"), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), " "), LOCAL, res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), hc.HostId(None, "h", False), res), kind)
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), LOCAL, hc.Resource(kind, M3)), kind)
+
+    def test_worktree_and_unknown_kinds_without_identity_still_fail_closed(self) -> None:
+        for kind in ("worktree", "mystery"):
+            self.assertFalse(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "mine"), LOCAL, hc.Resource(kind)), kind)
+
     def test_a_remote_objection_on_a_genuinely_shared_resource_still_blocks(self) -> None:
         p = peer("remote", M3, resource_ids=frozenset({"org/repo"}))
         self.assertTrue(hc.blocks_local_recovery(hc.Objection(p, "release branch is frozen"), LOCAL, hc.Resource("repository", "org/repo")))
