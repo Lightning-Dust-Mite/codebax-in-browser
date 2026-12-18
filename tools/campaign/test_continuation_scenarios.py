@@ -451,10 +451,6 @@ class WatcherDetectionOnly(Scenario):
         self.assertEqual(self.state().flagged["ci-wake"]["verdict"], "OBSOLETE")  # --mark records the finding and nothing more
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def run_in_process(sc: "Scenario", gh: Any) -> tuple[int, dict[str, Any]]:
     """Run `stop_gate.run` (the hook's entry point, with counters and log) in process; return (exit code, printed JSON body)."""
     args = stop_gate.argparse.Namespace(
@@ -545,3 +541,7 @@ class MarkerConsumedBeforeTheTick(Scenario):
         campaign_resume.consume(self.camp, "T1")
         seen = [self.chk(counter=True) for _ in range(stop_gate.MAX_STALL + 1)]
         self.assertEqual([d.kind for d in seen], ["pending_event"] * stop_gate.MAX_STALL + ["stalled"])
+
+
+if __name__ == "__main__":
+    unittest.main()
