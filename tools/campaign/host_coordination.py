@@ -31,7 +31,6 @@ _NONCE_RE = re.compile(r"[0-9A-Za-z]{8,64}")
 _DAEMON_RE = re.compile(r"[0-9A-Za-z:._-]{1,128}")
 
 
-
 def _valid_daemon(token: str) -> bool:
     """`none` (canonical lowercase) is the wire marker for "no daemon"; any casing of it is refused as a daemon id."""
     return _DAEMON_RE.fullmatch(token) is not None and token.lower() != "none"
@@ -181,7 +180,8 @@ class ProbeRejected(Exception):
 
 @dataclass
 class ProbeLedger:
-    """One outstanding single-use nonce per peer, never shared between peers. An answer is accepted once, for the nonce issued to THAT peer; a replay, a different
+    """One outstanding single-use nonce per peer, never shared between peers. An answer is accepted once,
+    for the nonce issued to THAT peer; a replay, a different
     peer's answer or a stale nonce is rejected. A nonce proves freshness, not authenticity: see the limits in the doc."""
 
     nonce_source: Callable[[], str] = lambda: secrets.token_hex(8)
@@ -287,7 +287,8 @@ class Objection:
 def blocks_local_recovery(objection: Objection, local_host: HostId, resource: Resource) -> bool:
     """True only for an objector proven on THIS host whose declared resource identity overlaps, with evidence. A remote, unverified,
     evidence-free or non-overlapping objection never blocks local recovery. Host-derived kinds (disk, ram, swap, process,
-    resource_admission) carry no separate identity: a verified same-host objector with evidence blocks, anything else does not. For a genuinely shared resource the host test is dropped
+    resource_admission) carry no separate identity: a verified same-host objector with evidence blocks, anything else does not.
+    For a genuinely shared resource the host test is dropped
     (overlap plus evidence is enough)."""
     if not objection.evidence.strip():
         return False

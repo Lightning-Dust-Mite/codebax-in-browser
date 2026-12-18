@@ -338,7 +338,9 @@ class Objections(unittest.TestCase):
         for kind in sorted(hc.HOST_DERIVED_KINDS):
             res = hc.Resource(kind)
             self.assertTrue(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL), "swap in use by job 7"), LOCAL, res), kind)
-            self.assertTrue(hc.blocks_local_recovery(hc.Objection(peer("local", INTEL.lower()), "x"), LOCAL, hc.Resource(kind, INTEL)), kind)
+            self.assertTrue(
+                hc.blocks_local_recovery(hc.Objection(peer("local", INTEL.lower()), "x"), LOCAL, hc.Resource(kind, INTEL)), kind
+            )
 
     def test_host_derived_kinds_do_not_block_for_other_unverified_or_evidence_free_objectors(self) -> None:
         for kind in sorted(hc.HOST_DERIVED_KINDS):
@@ -409,7 +411,11 @@ class Cli(unittest.TestCase):
         return code, out.getvalue()
 
     def test_whoami_prints_host_and_docker_context_as_json(self) -> None:
-        table = {**ioreg(INTEL), **docker("desk", "unix:///x.sock", DAEMON_LOCAL), ("docker", "context", "show"): hc.CommandResult(0, "desk\n")}
+        table = {
+            **ioreg(INTEL),
+            **docker("desk", "unix:///x.sock", DAEMON_LOCAL),
+            ("docker", "context", "show"): hc.CommandResult(0, "desk\n"),
+        }
         code, text = self.run_cli(["whoami"], table)
         data = json.loads(text)
         self.assertEqual(code, 0)
@@ -454,13 +460,17 @@ class Cli(unittest.TestCase):
             {"name": "a", "nonce": "aaaaaaaa11111111", "answer": a},
             {"name": "b", "nonce": "aaaaaaaa11111111", "answer": a},
         ]
-        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL))
+        _, text = self.run_cli(
+            ["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL)
+        )
         data = json.loads(text)
         self.assertEqual((data["route"]["coordinate"], data["route"]["unverified"]), (["a"], ["b"]))
         self.assertIn("another peer", data["rejected_answers"]["b"])
         other = self.answer(LOCAL, "aaaaaaaa11111111", "FFFF:3333:CCCC")
         entries = [{"name": "c", "nonce": "aaaaaaaa11111111", "answer": other}]
-        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL))
+        _, text = self.run_cli(
+            ["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL)
+        )
         self.assertEqual(json.loads(text)["route"]["skip_unrelated"], ["c"])
 
     def test_route_with_an_unverified_origin_places_nobody(self) -> None:
