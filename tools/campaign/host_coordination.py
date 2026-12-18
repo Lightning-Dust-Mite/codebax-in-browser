@@ -20,11 +20,18 @@ from typing import NamedTuple
 
 IOREG_ARGV = ("ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
 HOSTNAME_ARGV = ("hostname",)
-UUID_RE = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+UUID_RE = re.compile(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
 _IOREG_UUID_RE = re.compile(r'"IOPlatformUUID"\s*=\s*"([^"]+)"')
-_CONTEXT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-_NONCE_RE = re.compile(r"^[0-9A-Za-z]{8,64}$")
-_DAEMON_RE = re.compile(r"^[0-9A-Za-z:._-]{1,128}$")
+_CONTEXT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_NONCE_RE = re.compile(r"[0-9A-Za-z]{8,64}")
+_DAEMON_RE = re.compile(r"[0-9A-Za-z:._-]{1,128}")
+
+
+
+def _valid_daemon(token: str) -> bool:
+    """`none` (canonical lowercase) is the wire marker for "no daemon"; any casing of it is refused as a daemon id."""
+    return _DAEMON_RE.fullmatch(token) is not None and token.lower() != "none"
+
 
 HOST_LOCAL_KINDS = frozenset({"disk", "ram", "swap", "process", "worktree", "docker", "resource_admission"})
 SHARED_KINDS = frozenset({"repository", "remote_service", "deployment", "cloud", "shared_infra"})
@@ -64,7 +71,7 @@ def host_identity(runner: Runner) -> HostId:
     out = _run(runner, IOREG_ARGV)
     if out is not None and out.returncode == 0:
         match = _IOREG_UUID_RE.search(out.stdout)
-        if match and UUID_RE.match(match.group(1)):
+        if match and UUID_RE.fullmatch(match.group(1)):
             return HostId(uuid=match.group(1).lower(), verified=True)
     name = _run(runner, HOSTNAME_ARGV)
     hostname = name.stdout.strip() if name is not None and name.returncode == 0 and name.stdout.strip() else None
@@ -89,13 +96,13 @@ def docker_endpoint_identity(
     """`unix://` and `npipe://` endpoints are this machine. `tcp://`, `ssh://` and anything else are ANOTHER host unless the daemon id they
     answer is one the caller has already proven local (`proven_local_daemon_ids`). A context NAME proves nothing: two contexts can share a
     socket, and the same name can point at different machines."""
-    if not _CONTEXT_RE.match(context_name):
+    if not _CONTEXT_RE.fullmatch(context_name):
         return DockerEndpoint(context_name, None, False, None, None)
     ep = _run(runner, ("docker", "context", "inspect", context_name, "--format", "{{.Endpoints.docker.Host}}"))
     endpoint = ep.stdout.strip() if ep is not None and ep.returncode == 0 and ep.stdout.strip() else None
     daemon_id: str | None = None
     di = _run(runner, ("docker", "--context", context_name, "info", "--format", "{{.ID}}"))
-    if di is not None and di.returncode == 0 and _DAEMON_RE.match(di.stdout.strip()):
+    if di is not None and di.returncode == 0 and _valid_daemon(di.stdout.strip()):
         daemon_id = di.stdout.strip()
     scheme = endpoint.split("://", 1)[0].lower() if endpoint and "://" in endpoint else None
     local = scheme in ("unix", "npipe") or (daemon_id is not None and daemon_id in proven_local_daemon_ids)
@@ -144,17 +151,17 @@ def probe_text(nonce: str) -> str:
 def answer_probe(text: str, host: HostId, docker_daemon_id: str | None = None) -> str | None:
     """What a session replies. It answers only with a verified host uuid; a session that cannot prove one stays silent (unverified)."""
     parts = text.strip().split(" ")
-    if len(parts) != 2 or parts[0] != "HOSTID?" or not _NONCE_RE.match(parts[1]) or not host.verified or host.uuid is None:
+    if len(parts) != 2 or parts[0] != "HOSTID?" or not _NONCE_RE.fullmatch(parts[1]) or not host.verified or host.uuid is None:
         return None
     return f"HOSTID {host.uuid.lower()} {parts[1]} {docker_daemon_id or 'none'}"
 
 
 def parse_answer(text: str) -> ProbeAnswer | None:
     parts = text.strip().split(" ")
-    if len(parts) != 4 or parts[0] != "HOSTID" or not UUID_RE.match(parts[1]) or not _NONCE_RE.match(parts[2]):
+    if len(parts) != 4 or parts[0] != "HOSTID" or not UUID_RE.fullmatch(parts[1]) or not _NONCE_RE.fullmatch(parts[2]):
         return None
     daemon = parts[3]
-    if daemon != "none" and not _DAEMON_RE.match(daemon):
+    if daemon != "none" and not _valid_daemon(daemon):
         return None
     return ProbeAnswer(parts[1].lower(), parts[2], None if daemon == "none" else daemon)
 
