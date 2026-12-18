@@ -902,6 +902,154 @@
         "CHROME_BIN"
       ],
       "on_done": []
+    },
+    {
+      "id": "cib30-touch-ab",
+      "description": "CIB-30 LRU-touch A/B (all three arms: awaited, deferred, deferred-contended) on the real shard store in real Chrome for Testing: tools/chrome-e2e/storeQuotaRun.mjs --arm all, six sequential runs in one slice, each a fresh Chrome launch with its own temp profile, ephemeral debug port and loopback fixture server only (no github.com). Registered from the session-scratchpad launcher ab_launcher.sh (started with nohup) so the owed workload survives a reboot or session loss. PAUSED on registration, so `dispatch.py sync --apply` inserts the lane job paused and the lane never starts it: release it with `python3 tools/campaign/lane.py resume cib30-touch-ab` ONLY after that scratchpad launcher process has exited (confirm with ps; two concurrent A/B runs would mix their timings). Resumable: a run whose run<N>.json already exists and is non-empty is skipped, so a lost slice repeats only the unfinished runs. Done once run1.json to run6.json all exist with outcome complete. Chrome for Testing 143 (CHROME_BIN under ~/.cache/codebax-toolchain/browsers) is the version of the existing CIB-30 evidence (docs/engineering/evidence/CIB-30/quota-lru-repeat-1.1-2026-12-14.md); the harness bundles the store from source, so no extension build is needed. Timings are indicative only (host noise); a lookup P95 <= 1 ms stays NOT_VERIFIED.",
+      "version": "MVP1.1",
+      "argv": [
+        "sh",
+        "-c",
+        "out=\"$1\"; mkdir -p \"$out\" || exit 1; i=1; while [ \"$i\" -le 6 ]; do f=\"$out/run$i.json\"; if [ ! -s \"$f\" ]; then node tools/chrome-e2e/storeQuotaRun.mjs --arm all --out \"$f\" || exit $?; fi; i=$((i+1)); done",
+        "sh",
+        "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "paused": true,
+      "done_check": [
+        "node",
+        "-e",
+        "const fs=require('fs');const d=process.argv[1];let ok=true;for(let i=1;i<=6;i++){try{ok=ok&&JSON.parse(fs.readFileSync(d+'/run'+i+'.json','utf8')).outcome==='complete'}catch(e){ok=false}}process.exit(ok?0:1)",
+        "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/storeQuotaRun.mjs",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "cib42-recovery-kill",
+      "description": "CIB-42 real-browser kill-recovery run (tools/chrome-e2e/recoveryKillRun.mjs, #738/#741; design docs/engineering/proposals/CIB-42-real-browser-kill-harness.md). For each put boundary of the shard store it launches ONE Chrome for Testing (own temp profile, ephemeral debug port, loopback fixture only, no github.com), blocks a put at the boundary through the store's onPutPhase hook, SIGKILLs the exact Chrome PID it started, relaunches on the SAME profile and checks the recovery invariants through the real read path. All put phases (no --phase filter), about 25 cases, estimate 15 to 20 minutes, one Chrome at a time. Store level only: service-worker terminate, offscreen close and the analyzer boundaries need the built extension and stay NOT_RUN in the result's goals. Exit 0 means the run finished (the verdicts are in the results file), exit 1 a harness error. Done once the results file says outcome complete. Needs CHROME_BIN pointing at Chrome for Testing; no extension build is needed.",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/recoveryKillRun.mjs",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/cib42-recovery-kill/results.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 40,
+      "grace_min": 10,
+      "refused_rcs": [],
+      "max_failures": 2,
+      "done_check": [
+        "node",
+        "-e",
+        "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));process.exit(r.outcome==='complete'?0:1)",
+        "{HOME}/.cache/codebax-dispatch/cib42-recovery-kill/results.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/recoveryKillRun.mjs",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "cib25-live-14b",
+      "description": "CIB-25 acceptance row 14b (release-blocking): live github.com wrong-commit check, a repeat of the 14b run (tools/chrome-e2e/liveWrongCommit.mjs; design docs/engineering/evidence/CIB-25/14b-live-wrong-commit-design-2026-12-12.md). One real Chrome for Testing, the BUILT extension (Tier A build, as the live G2 run), a throw-away profile, anonymous (no token, no login), real CDP input; nothing is created in or pushed to any repository. It spends up to 36 of the shared 60 per hour anonymous GitHub API calls, so it is never registered automatically: it needs the founder-resolved decision 'live-github-run-approved'. The driver reads api.github.com/rate_limit (free), starts only with at least 40 remaining and stops (NOT_VERIFIED for what did not run) on more than 36 calls used or any 403 or 429; exit 0 PASS, 1 FAIL, 2 NOT_VERIFIED, 3 BLOCKED (budget, network, browser, a refusal not a failure, hence refused_rcs [3]), 4 usage. The explicit port is in the driver's required 9500-9599 range. Distinct from row 14c, the earlier local lane job cib25-wrong-commit, whose lane registration is not part of this registry (its exact command is not recorded in the repository). One-shot: done once report.json exists with a PASS or FAIL overall verdict; max_failures is 1 so a failed attempt never silently spends another API budget; a NOT_VERIFIED report needs a fresh out directory and a fresh approval.",
+      "version": "MVP1.1",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/liveWrongCommit.mjs",
+        "--chrome",
+        "{ENV:CHROME_BIN}",
+        "--ext",
+        "apps/extension/.output/chrome-mv3",
+        "--out",
+        "{HOME}/.cache/codebax-dispatch/cib25-live-14b/out",
+        "--port",
+        "9592",
+        "--max-calls",
+        "36"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "interactive",
+      "window_min": 30,
+      "grace_min": 10,
+      "refused_rcs": [
+        3
+      ],
+      "max_failures": 1,
+      "done_check": [
+        "node",
+        "-e",
+        "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));process.exit(r.verdict&&(r.verdict.overall==='PASS'||r.verdict.overall==='FAIL')?0:1)",
+        "{HOME}/.cache/codebax-dispatch/cib25-live-14b/out/report.json"
+      ],
+      "requires_decisions": [
+        "live-github-run-approved"
+      ],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/liveWrongCommit.mjs",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
+      "id": "gateb-v4-timing-pilot",
+      "description": "Gate B v4 timing pilot: CPU seconds per six-test replicate (TIMING ONLY, not a result). Registered from docs/engineering/proposals/gateb-v4-timing-pilot.workload.json (CIB-58): one bounded run of the frozen v3 rule on the fast engine at v4-shaped cells (about 200 CPU s, not resumable); re-run on the v4 rule module when it exists. The pilot prints its report to stdout, which the lane keeps in the job log. One-shot: the proposal's empty done_check is not valid in the registry, so it is registered with done_check true (done after one clean slice); max_failures 1.",
+      "version": "MVP1.1",
+      "argv": [
+        "env",
+        "PYTHONDONTWRITEBYTECODE=1",
+        "PYTHONPATH=.",
+        "python3",
+        "gateb_v4_timing_pilot.py",
+        "--reps",
+        "2",
+        "--v2-reps",
+        "10",
+        "--max-cpu-seconds",
+        "240"
+      ],
+      "cwd": "{REPO}/tools/scorer",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 10,
+      "grace_min": 5,
+      "refused_rcs": [],
+      "max_failures": 1,
+      "done_check": [
+        "true"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/scorer/gateb_v4_timing_pilot.py"
+      ],
+      "requires_env": [],
+      "on_done": []
     }
   ]
 }
