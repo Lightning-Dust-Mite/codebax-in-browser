@@ -1,6 +1,6 @@
 # ADR-0022: Optional native companion and authenticated browser bridge: architecture options and threat model (status: PROPOSED, CIB-46; docs only, no code)
 
-Status: PROPOSED. An independent security review (ticket acceptance 6) precedes ACCEPTED and has NOT been run. Entry criterion 4 (ticket acceptance 4) is NOT_VERIFIED in full and only partly evidenced (section 3). Nothing here is implemented, built or run. Several decisions change a permission, a trust boundary or the distribution model and belong to the founder; they are listed in section 9 and are not decided here.
+Status: PROPOSED. An independent security review (ticket acceptance 6) precedes ACCEPTED. A review of an earlier revision is recorded (`docs/discovery/security-review-CIB-46-native-companion.md`, PASS as PROPOSED, against `5c2528f5`); no review of the current text has been run (see 10.1). Entry criterion 4 (ticket acceptance 4) is NOT_VERIFIED in full and only partly evidenced (section 3). Nothing here is implemented, built or run. Several decisions change a permission, a trust boundary or the distribution model and belong to the founder; they are listed in section 9 and are not decided here.
 
 Base: `origin/mvp-2.0` at `b152d6ee` (merge of PR #473, which synced `mvp-2.0` to `mvp-1.1@03601c15`). Every `file:line` was read at that commit. Paths are repository-relative.
 Evidence classes: SRC (read from this repository), DOC (a repository document), JIRA (read-only read on 2026-12-10), WEB-RECALLED (a browser or OS platform fact stated from general knowledge and NOT re-fetched or exercised in this slice, so NOT_VERIFIED until a primary-source citation with access date is added), NOT_RUN (nothing executed).
@@ -29,6 +29,7 @@ What exists today (SRC):
 - The browser path is bounded by caps that make large repositories `partial`: for example 64,000,000 compressed bytes, 268,435,456 inflated bytes, 134,217,728 kept bytes, 100,000 tar entries, 4 MiB per file, 300,000 ms index build (`docs/engineering/SNAPSHOT-CAPS.md`, table rows `DEFAULT_MAX_COMPRESSED`, `maxOutputBytes`, `maxKeptBytes`, `maxEntries`, `maxFileBytes`, `indexBuildMillis`). That document records every cap as NOT_VERIFIED on real repositories.
 - ADR-0008 section 6 defines the provider seam `type ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote"` (`docs/discovery/adr/0008-*.md:244`) and states that a provider C ("personal remote engine") needs a new host permission and separate authorization. ADR-0008 is PROPOSED. A native companion is not a member of that union; section 7 below states the consequence.
 - The roadmap documents already say a native companion changes the trust and privacy model and is deferred beyond MVP 1.x (`docs/discovery/language-support-policy.md:191`, decision N6, "Deferred").
+- Scope (review finding D3): the ticket says the companion "indexes large repos locally". In this ADR that means large GitHub repositories whose snapshot bytes the extension hands to the companion. Local checkouts and any user-selected filesystem path are **out of scope** for the bridge: section 5.2 already requires that the host accepts no filesystem path, and supporting a local checkout would reverse that and would be a separate decision and threat model. Throughput of 100 MB or more of snapshot bytes over stdio is NOT_VERIFIED.
 
 ## 2. Assets, actors, trust boundaries
 
@@ -64,11 +65,22 @@ Platform facts below are WEB-RECALLED (not re-fetched in this slice) and must be
 
 Proposed leaning (a proposal, not a decision; requires the section 9 decisions D1 and D2): **N1 on-demand**, because it has no listening socket (so DNS rebinding and port squatting do not exist as classes), the browser restricts which extension may launch the host, and an idle machine pays nothing. Its costs are the new permission (D1), per-OS and per-browser registration (D2), and Safari being a different mechanism (CIB-115). N2 is the fallback if D1 is refused, and then the CSP and secret-storage gate edits become their own Level 2 request. N0 remains the default until criterion 4 is evidenced.
 
+### 4.1 Permission route: `optional_permissions` and update behaviour (review finding D1)
+
+The options above did not consider requesting `nativeMessaging` through `optional_permissions` instead of `permissions`. That route is currently closed by the gate: `manifest-lint.ts:361` fails the build on any `optional_permissions` value (empty or not), and `gates.test.ts:165-166` pins that rejection (the CIB-32 hardening addendum, `docs/discovery/adr/0002-addendum-offscreen-permissions.md`). Taking it needs its own gate edit and its own Level 2 request, in addition to the `nativeMessaging` delta of D1; it is not decided here.
+
+A permission added in a new version may disable the extension on update until the user re-accepts the new permission (WEB-RECALLED, NOT_VERIFIED, to be cited under V1). If that holds, adding `nativeMessaging` to `permissions` turns every existing user's update into a warning-and-re-accept event, and the optional route exists to avoid it. The user-facing cost of each route is therefore part of D1.
+
+### 4.2 N2 fallback is under-specified (review finding N2)
+
+The N2 fallback as written does not yet have a workable place for the per-install secret. The `storage` permission is rejected by the gate (`gates.test.ts:109`, extra permission), so the extension has no approved way to persist the secret; "or the options page" does not supply one. Private Network Access and mixed-content behaviour for an extension page calling loopback are also NOT_VERIFIED. Until both are resolved, N2 is a named fallback only, and not a feasible alternative to N1 on current evidence. Resolving secret storage would need another permission or gate decision at Level 2.
+
 ## 5. Bridge design (proposed requirements for N1; CIB-47 implements, CIB-115 ports)
 
 ### 5.1 Authentication
 
 1. Extension origin: the host manifest lists exactly the one released extension id (Chromium `allowed_origins`) or id (Firefox `allowed_extensions`). No wildcard. The host additionally checks the origin argument the browser passes and refuses any other value, as a defence against misregistration, not as a security boundary.
+   Pinning (review finding D2): the extension id that `allowed_origins` and `allowed_extensions` name must be stable across the store build, development builds and unpacked builds, or the host refuses the very builds being tested. The ADR does not yet say how the id is pinned (for example a fixed manifest `key`) or how store, dev and unpacked ids are told apart in the host manifest. That is part of D2 and is not decided here.
 2. User: the host runs as the invoking OS user, with no setuid, no elevation and no system-wide registration; manifest and binary live in per-user directories. "Authenticates the user" means: same OS user as the browser profile. The host rejects a start when its own effective user differs from the owner of its cache directory.
 3. Per-session handshake: a fresh random nonce chosen by the host and echoed by the extension in a version and capability hello; mismatch ends the session. This detects protocol confusion and stale registrations; it is not claimed to stop a same-user attacker (5.2).
 4. Version negotiation: a monotonically increasing protocol version; mismatch returns a typed `refused` and the extension falls back to the browser path (CIB-115 "graceful fallback").
@@ -145,6 +157,13 @@ Status: PROPOSED and unreviewed. "Verification" entries are future tests; all ar
 
 Level 0 and 1 (routine, not for the founder): the wire format details, the message type names, the cache layout, the test design.
 
+### 9.1 Additions to D2 (review finding D2)
+
+The review found that D2 omits the following. Each is listed, none is decided:
+- Update channel: how a new companion binary reaches the user, who signs it, and an explicit ban on silent auto-update (consistent with N-T9, no update check that phones home).
+- Chrome Web Store policy, one clause to be checked against the primary source (WEB-RECALLED, NOT_VERIFIED; V1 must cover): extra review for a native-messaging extension, the user-visible permission warning, disclosure of the native component, and the single-purpose requirement.
+- The pin or distribution story for the host manifest `allowed_origins` extension id across store, development and unpacked builds (section 5.1 item 1).
+
 ## 10. Ticket acceptance status for this slice and follow-ups
 
 | Acceptance | Status | Note |
@@ -154,9 +173,28 @@ Level 0 and 1 (routine, not for the founder): the wire format details, the messa
 | 3 Never executes repository code; safe extraction; bounded resources | WRITTEN as requirements | Not implemented, not tested (NOT_RUN). |
 | 4 Entry criterion | NOT_VERIFIED | Section 3.1; evidence requests E1 and E2; no PASS claimed. |
 | 5 Idle footprint not above MVP1.1 | Stated as a gate for CIB-49 | No measurement here; the only baselines are descriptive n = 2 ranges; threshold is D6. |
-| 6 Independent security review | NOT_RUN | Required before ACCEPTED; the ticket cannot close on this document. |
+| 6 Independent security review | NOT_RUN for this revision (earlier revision reviewed, see 10.1); required before ACCEPTED | The ticket cannot close on this document. |
 
 Follow-ups: V1 replace WEB-RECALLED platform facts with primary-source citations (Chrome native messaging, Firefox native messaging, Safari app-extension messaging, Windows registry and macOS and Linux manifest locations, message-size limits, Private Network Access for loopback) with access dates. F1 amend ADR-0008 `ProviderId` and provider invariants for a native provider. F2 negative tests of section 8 (CIB-47, CIB-115, CIB-123). F3 evidence requests E1 and E2.
+
+## 10.1 Review response (CIB-46 package 6)
+
+Source: the recorded independent review, `docs/discovery/security-review-CIB-46-native-companion.md`, written 2026-12-10 against reviewed commit `5c2528f5` (verdict PASS as a PROPOSED design record, blocking=0, AI-advisory identity). That record is a scribe's durable copy; this section did not re-run the review. The finding ids D1, D2, D3 and N2 below are the review's own and are not the decision ids D1 to D8 of section 9, which they sometimes touch.
+
+| Review finding | Change in this ADR | Where |
+|---|---|---|
+| D1: `optional_permissions` not considered; a permission increase disables the extension on update | Added the lint-rejected route and the update risk, marked WEB-RECALLED | 4.1 |
+| D2: update channel, store-policy clauses and `allowed_origins` id pin missing | Added the three omissions as listed, undecided items | 5.1 item 1, 9.1 |
+| D3: local checkouts should be stated out of scope | Added a scope statement | 1 |
+| N2: fallback secret storage not possible under the `storage` lint rejection | Stated N2 as fallback only, not feasible as written | 4.2 |
+
+The recorded findings match the summary this change was requested from. Two points of wording follow the record: the record says the N2 fallback is "under-specified" and that secret storage "is not possible given the `storage` permission is lint-rejected", and it flags Private Network Access as NOT_VERIFIED; the text above says the same and no more. The other findings of the record (D4, D5, D8, N1, sandboxing, extraction, telemetry, failure modes, F1) are not blocking and are not changed here.
+
+What this does not do:
+- Decisions D1, D2, D6 and D7 of section 9 stay with the owner (decision J). Nothing here decides or recommends a change to them.
+- ADR-0022 stays PROPOSED. Acceptance is NOT_RUN.
+- An independent re-review of this revised text is NOT_RUN. The status line and section 10 row 6 still read that a review has not been run; the recorded review of `5c2528f5` exists but predates these edits and is not a review of them.
+- Every platform fact added here is WEB-RECALLED and NOT_VERIFIED. No test, build or measurement was run.
 
 ## 11. Consequences
 
