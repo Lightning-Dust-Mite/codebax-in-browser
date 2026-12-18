@@ -134,7 +134,7 @@ The compare response carries commit messages and, in `files[]`, patch text, whic
 - D4. Whether whole-file context beyond the hunks is ever navigable.
 - D5. Handling of a pure rename with no hunks. Proposed: its symbols stay unmapped (a coverage loss, not a safety issue).
 - D6. Large-diff limits (files and lines per pair) and the refusal wording. The resolver trusts the caller-supplied `truncated` and `binary` flags, so the CIB-51 DOM parser must set them.
-- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9). Two tarballs plus about four API calls against the 55 per hour unauthenticated cap: NOT_VERIFIED.
+- D7. Which tarball strategy serves two snapshots within the existing per-tab and worker budgets (ADR-0013 section 9). Two tarballs plus up to 5 API calls per cold PR files view (section 6.1) against the 55 per hour unauthenticated cap: arithmetic on fake-API counts, NOT_VERIFIED against real GitHub.
 
 ## 10. Relationship to other records
 
@@ -159,3 +159,7 @@ Status of this response, stated plainly:
 - Acceptance of ADR-0023 and the call-budget approval itself stay with the owner (decision J). Nothing here accepts either; the ADR stays PROPOSED.
 - A second independent re-review of the lines added for F1 to F3 is requested and is NOT_RUN. These changes are not a pass.
 - NOT_VERIFIED, unchanged: compare endpoint caps, criss-cross merge bases, fork behaviour, whether the page exposes a merge-base hint, Firefox CORS behaviour of the compare call, and every call count against real GitHub. NOT_RUN: any real GitHub or browser check, and the Golden User Journey gate for CIB-51.
+
+Follow-up after the PR review (nits, documentation only):
+
+- D7 (section 9) said "about four API calls"; it now points to the up to 5 of section 6.1, so the two no longer disagree.
