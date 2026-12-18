@@ -420,11 +420,35 @@ def cmd_whoami(runner: Runner, out: TextIO) -> int:
     return 0
 
 
+def _load_entries(peers_file: str) -> tuple[list[dict[str, Any]] | None, str]:
+    """Read and validate the peers file. Returns (entries, "") or (None, reason); never raises."""
+    try:
+        with open(peers_file, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:  # ValueError covers JSONDecodeError and UnicodeDecodeError
+        return None, f"cannot read peers file: {exc}"
+    if not isinstance(data, list):
+        return None, "peers file must be a JSON list of objects"
+    seen: set[str] = set()
+    for i, e in enumerate(data):
+        if not isinstance(e, dict):
+            return None, f"entry {i} is not an object"
+        name = e.get("name")
+        if not isinstance(name, str) or not name:
+            return None, f"entry {i}: name must be a non-empty string"
+        if name in seen:
+            return None, f"duplicate peer name {name!r}"
+        seen.add(name)
+        ids = e.get("resource_ids", [])
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+            return None, f"entry {name!r}: resource_ids must be a list of strings"
+    return data, ""
+
+
 def cmd_route(peers_file: str, kind: str, resource_id: str | None, runner: Runner, out: TextIO) -> int:
-    with open(peers_file, encoding="utf-8") as fh:
-        entries = json.load(fh)
-    if not isinstance(entries, list) or not all(isinstance(e, dict) and "name" in e for e in entries):
-        sys.stderr.write("peers file must be a JSON list of objects with a name\n")
+    entries, problem = _load_entries(peers_file)
+    if entries is None:
+        sys.stderr.write(f"route: {problem}\n")
         return 2
     nonces: dict[str, str] = {}
     current: list[str] = []
