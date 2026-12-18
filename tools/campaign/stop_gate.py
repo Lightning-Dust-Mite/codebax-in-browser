@@ -48,7 +48,8 @@ Admission = Callable[[], int | None]  # exit code of `memory-admission.py check 
 @dataclass
 class Decision:
     allow: bool
-    kind: str  # stop_file | eligible | pending_event | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
+    # stop_file | eligible | pending_event | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
+    kind: str
     reason: str
     eligible: list[str] = field(default_factory=list)
     in_flight: list[str] = field(default_factory=list)

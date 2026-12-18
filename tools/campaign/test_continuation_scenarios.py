@@ -6,7 +6,8 @@ tmp registry and a tmp lane home, with an injected `gh`, process table, admissio
 of the continuation chain on today's code. They do not prove live behaviour: a real `claude` session, a real hook timeout, a crash, a
 reboot, real GitHub CI or a real admission grant are all out of reach here (the note lists them as NOT_RUN or NOT_VERIFIED).
 
-Defects D1-D3 of the note are asserted by the last three classes (their fixes); D4 stays NOT_VERIFIED. Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
+Defects D1-D3 of the note are asserted by the last three classes (their fixes); D4 stays NOT_VERIFIED.
+Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
 
 import contextlib
 import io
