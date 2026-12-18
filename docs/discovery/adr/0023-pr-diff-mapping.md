@@ -101,7 +101,7 @@ The unit of account is one `api.github.com` call, as in `sw/callBudget.ts` and A
 
 Memoisation: the compare answer is memoised in worker memory per (owner, repo, PR, head SHA), for no longer than the existing 60 s route-memo window (`DEFAULT_WINDOW_MS`). The merge base can move when the base branch advances, so the memo is bounded in time and never reused for another head (a new head is a new key and a new charge). A refusal (`too-many-requests`, cool-down `rate-limited`) is not memoised, as in ADR-0013 section 9.
 
-Fit against the existing limits, which stay as they are: per tab 12 per 60 s (two cold PR files views per minute from one tab cost at most 10; a third is refused `too-many-requests`, fail closed), worker aggregate 24 per 60 s, and 55 per hour (at most 11 cold PR files views per hour if nothing else spends calls; blob views and other tabs share the same 55, so the real number is lower). The 55 per hour cap is UNCHANGED; raising it is a Level 2 founder decision and is not proposed. Both figures are arithmetic on fake-API unit counts, not measurements of GitHub or of rate-limit behaviour: NOT_VERIFIED against the real endpoint. This also supplies the estimate that D7 left open for the API side (about 5 units per cold view, against the earlier unmeasured "about four").
+Fit against the existing limits, which stay as they are: per tab 12 per 60 s (two cold PR files views per minute from one tab cost at most 10; a third is refused `too-many-requests`, fail closed), worker aggregate 24 per 60 s (4 cold views per minute across all tabs cost 20 of 24; a 5th would reach 25 and is refused), and 55 per hour (at most 11 PR resolutions per hour if nothing else spends calls, because the memo lasts 60 s and a non-memoised branch success re-costs up to 5 on re-navigation; blob views and other tabs share the same 55, so the real number is lower). The 55 per hour cap is UNCHANGED; raising it is a Level 2 founder decision and is not proposed. Both figures are arithmetic on fake-API unit counts, not measurements of GitHub or of rate-limit behaviour: NOT_VERIFIED against the real endpoint. This also supplies the estimate that D7 left open for the API side (about 5 units per cold view, against the earlier unmeasured "about four").
 
 ### 6.2 Handling of the compare response (review finding F2)
 
@@ -165,3 +165,5 @@ Follow-up after the PR review (nits, documentation only):
 - D7 (section 9) said "about four API calls"; it now points to the up to 5 of section 6.1, so the two no longer disagree.
 
 - Sections 3.3 and 6.2 now name the source of the head SHA in the compare response and state that the equality check does not depend on `per_page=1` (still NOT_VERIFIED).
+
+- Section 6.1 states the 24 per 60 s aggregate fit (4 cold views cost 20 of 24, a 5th would reach 25) and says "11 resolutions per hour" instead of views.
