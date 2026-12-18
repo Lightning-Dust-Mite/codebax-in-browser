@@ -48,7 +48,8 @@ Admission = Callable[[], int | None]  # exit code of `memory-admission.py check 
 @dataclass
 class Decision:
     allow: bool
-    kind: str  # stop_file | eligible | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
+    # stop_file | eligible | pending_event | unclassified | in_flight | deferred_heavy | nothing_eligible | stalled | daily_cap | error
+    kind: str
     reason: str
     eligible: list[str] = field(default_factory=list)
     in_flight: list[str] = field(default_factory=list)
@@ -110,6 +111,9 @@ def classify(res: tick.TickResult, admission: Admission | None, pending: Sequenc
     if pending:
         why = "unprocessed completion marker(s): " + ", ".join(pending[:6]) + "; process it, then `campaign_resume.py consume`"
         return Decision(False, "pending_completion", why, eligible=[f"completion:{m}" for m in pending])
+    if res.pending_events:  # `campaign_resume consume` already moved the marker, so only a real tick applies the event to the state
+        why = "completion event(s) not yet applied: " + ", ".join(res.pending_events[:6]) + "; run `python3 tools/campaign/tick.py --claim`"
+        return Decision(False, "pending_event", why, eligible=[f"event:{e}" for e in res.pending_events])
     unclassified = unclassified_rows(res)
     if unclassified:
         return Decision(False, "unclassified", f"{len(unclassified)} open item(s) have no known owner: " + "; ".join(unclassified[:6]),
@@ -150,6 +154,8 @@ def decide(
         return Decision(True, "stop_file", "STOP file present: the founder's stop is honoured")
     res = tick.tick(paths, env, now, slots=slots, dry_run=True, gh=gh, identity=identity)
     ld = dispatch.load_all(paths, env, now, dispatch.FileLane(paths.lane_home))
+    if not res.gh.get("ok", True):  # PRs and CI are unknown: a decision on partial facts would be a false `nothing_eligible`
+        raise RuntimeError(f"gh failed, open PRs and CI unknown ({res.gh.get('error', 'no detail')})")
     pending = pending_completions(paths.campaign)
     d = classify(res, admission, pending)
     d.fingerprint = fingerprint(res, [*sorted(ld.ctx.done), *(f"completion:{m}" for m in pending)])
