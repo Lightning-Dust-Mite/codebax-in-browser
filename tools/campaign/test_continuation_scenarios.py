@@ -6,11 +6,10 @@ tmp registry and a tmp lane home, with an injected `gh`, process table, admissio
 of the continuation chain on today's code. They do not prove live behaviour: a real `claude` session, a real hook timeout, a crash, a
 reboot, real GitHub CI or a real admission grant are all out of reach here (the note lists them as NOT_RUN or NOT_VERIFIED).
 
-Defects D1-D3 of the note are asserted by the last three classes (their fixes); D4 stays NOT_VERIFIED.
+Defects D2 and D3 of the note are asserted by the last two classes (their fixes); D1 is not asserted (its fix is withheld pending an owner
+decision) and D4 stays NOT_VERIFIED.
 Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
 
-import contextlib
-import io
 import json
 import os
 import subprocess
@@ -465,33 +464,6 @@ def run_in_process(sc: "Scenario", gh: Any) -> tuple[int, dict[str, Any]]:
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
         code = stop_gate.run(args, env=sc.env, now=NOW, gh=gh, identity=sc.identity, admission=sc.admission)
     return code, json.loads(buf.getvalue())
-
-
-class DraftPrDoesNotOwnATask(Scenario):
-    """Defect D1: a draft PR (do-not-merge, WIP) is not in flight work. The task it names keeps its own prerequisite."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.queue({"id": "CIB-25", "status": "WAITING_DEPENDENCY", "weight": "light", "deps": ["X"]})
-        self.prs = [pr(227, "mvp1.1/CIB-25/feat/a", GREEN, draft=True)]
-
-    def test_a_task_held_only_by_a_draft_keeps_its_dependency_and_is_not_in_flight(self) -> None:
-        rows = {r.id: (r.owner, r.executable, r.prerequisites) for r in self.tk(dry=True).matrix}
-        self.assertEqual(rows["CIB-25"], ("dependency", False, ["dependency X not done"]))
-        d = self.chk()
-        self.assertEqual((d.allow, d.kind, d.in_flight), (True, "nothing_eligible", []))
-        self.assertEqual(self.tk(claim=True).next_actions, [])
-        self.assertEqual(self.state().claims, {})  # a draft does not claim the task
-
-    def test_a_non_draft_pr_still_owns_its_task(self) -> None:
-        self.prs = [pr(227, "mvp1.1/CIB-25/feat/a", GREEN, draft=False)]
-        rows = {r.id: r.owner for r in self.tk(dry=True).matrix}
-        self.assertEqual(rows["CIB-25"], "in_pr")
-
-    def test_one_draft_and_one_open_pr_on_the_same_ticket_is_still_owned_by_the_open_pr(self) -> None:
-        self.prs = [pr(227, "mvp1.1/CIB-25/feat/a", GREEN, draft=True), pr(228, "mvp1.1/CIB-25/fix/b", WAIT)]
-        rows = {r.id: (r.owner, r.prerequisites) for r in self.tk(dry=True).matrix}
-        self.assertEqual(rows["CIB-25"], ("in_pr", ["open PR #228 (CI pending) owns this ticket"]))
 
 
 class GhFailureIsNotNothingEligible(Scenario):
