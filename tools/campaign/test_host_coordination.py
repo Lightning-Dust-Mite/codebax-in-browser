@@ -1,6 +1,10 @@
 """Tests of host-aware session discovery and resource routing (CIB-57): injected command runners only, synthetic UUIDs and hostnames.
 No real ioreg, docker, subprocess or network."""
 
+import io
+import json
+import os
+import tempfile
 import unittest
 from collections.abc import Sequence
 
@@ -396,6 +400,85 @@ class Acknowledgement(unittest.TestCase):
         self.assertFalse(self.t.ack("nope", "p"))
         self.assertEqual(self.t.state("m1", "p"), hc.SENT)
         self.assertIsNone(self.t.state("m1", "other"))
+
+
+class Cli(unittest.TestCase):
+    def run_cli(self, argv: list[str], table: dict[tuple[str, ...], hc.CommandResult] | None = None) -> tuple[int, str]:
+        out = io.StringIO()
+        code = hc.main(argv, runner=fake(table or {}), out=out)
+        return code, out.getvalue()
+
+    def test_whoami_prints_host_and_docker_context_as_json(self) -> None:
+        table = {**ioreg(INTEL), **docker("desk", "unix:///x.sock", DAEMON_LOCAL), ("docker", "context", "show"): hc.CommandResult(0, "desk\n")}
+        code, text = self.run_cli(["whoami"], table)
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["host"]["key"], INTEL.lower())
+        self.assertEqual((data["docker"]["context"], data["docker"]["local"], data["docker"]["daemon_id"]), ("desk", True, DAEMON_LOCAL))
+        self.assertEqual(data["docker"]["host"]["key"], INTEL.lower())
+
+    def test_whoami_with_nothing_available_is_unverified_and_still_succeeds(self) -> None:
+        code, text = self.run_cli(["whoami"])
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual((data["host"]["verified"], data["host"]["key"], data["docker"]), (False, None, None))
+
+    def peers_file(self, entries: object) -> str:
+        fd, path = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh)
+        self.addCleanup(os.unlink, path)
+        return path
+
+    def answer(self, host: hc.HostId, nonce: str, daemon: str | None = None) -> str:
+        return hc.answer_probe(hc.probe_text(nonce), host, daemon) or ""
+
+    def test_route_uses_only_verified_answers(self) -> None:
+        entries = [
+            {"name": "here", "nonce": "aaaaaaaa11111111", "answer": self.answer(LOCAL, "aaaaaaaa11111111")},
+            {"name": "there", "nonce": "bbbbbbbb22222222", "answer": self.answer(M3_HOST, "bbbbbbbb22222222")},
+            {"name": "liar", "host_uuid": INTEL, "docker_daemon_id": DAEMON_LOCAL},  # undeclared by answer: ignored
+            {"name": "stale", "nonce": "cccccccc33333333", "answer": self.answer(LOCAL, "dddddddd44444444")},
+        ]
+        code, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "disk"], ioreg(INTEL))
+        data = json.loads(text)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["route"]["coordinate"], ["here"])
+        self.assertEqual(data["route"]["skip_remote"], ["there"])
+        self.assertEqual(data["route"]["unverified"], ["liar", "stale"])
+        self.assertEqual(list(data["rejected_answers"]), ["stale"])
+
+    def test_route_rejects_a_nonce_shared_between_peers_and_honours_resource_id(self) -> None:
+        a = self.answer(LOCAL, "aaaaaaaa11111111", DAEMON_LOCAL)
+        entries = [
+            {"name": "a", "nonce": "aaaaaaaa11111111", "answer": a},
+            {"name": "b", "nonce": "aaaaaaaa11111111", "answer": a},
+        ]
+        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL))
+        data = json.loads(text)
+        self.assertEqual((data["route"]["coordinate"], data["route"]["unverified"]), (["a"], ["b"]))
+        self.assertIn("another peer", data["rejected_answers"]["b"])
+        other = self.answer(LOCAL, "aaaaaaaa11111111", "FFFF:3333:CCCC")
+        entries = [{"name": "c", "nonce": "aaaaaaaa11111111", "answer": other}]
+        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "docker", "--resource-id", DAEMON_LOCAL], ioreg(INTEL))
+        self.assertEqual(json.loads(text)["route"]["skip_unrelated"], ["c"])
+
+    def test_route_with_an_unverified_origin_places_nobody(self) -> None:
+        entries = [{"name": "a", "nonce": "aaaaaaaa11111111", "answer": self.answer(LOCAL, "aaaaaaaa11111111")}]
+        _, text = self.run_cli(["route", "--peers-file", self.peers_file(entries), "--kind", "disk"])
+        self.assertEqual(json.loads(text)["route"]["unverified"], ["a"])
+
+    def test_route_rejects_a_malformed_peers_file(self) -> None:
+        code, _ = self.run_cli(["route", "--peers-file", self.peers_file({"name": "a"}), "--kind", "disk"])
+        self.assertEqual(code, 2)
+
+    def test_probe_new_prints_a_fresh_probe_line_each_time(self) -> None:
+        _, one = self.run_cli(["probe-new", "--peer", "p"])
+        _, two = self.run_cli(["probe-new", "--peer", "p"])
+        for line in (one, two):
+            self.assertTrue(line.endswith("\n"))
+            self.assertIsNotNone(hc.answer_probe(line, LOCAL))
+        self.assertNotEqual(one, two)
 
 
 if __name__ == "__main__":
