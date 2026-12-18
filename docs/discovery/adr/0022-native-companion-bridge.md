@@ -64,6 +64,12 @@ Platform facts below are WEB-RECALLED (not re-fetched in this slice) and must be
 
 Proposed leaning (a proposal, not a decision; requires the section 9 decisions D1 and D2): **N1 on-demand**, because it has no listening socket (so DNS rebinding and port squatting do not exist as classes), the browser restricts which extension may launch the host, and an idle machine pays nothing. Its costs are the new permission (D1), per-OS and per-browser registration (D2), and Safari being a different mechanism (CIB-115). N2 is the fallback if D1 is refused, and then the CSP and secret-storage gate edits become their own Level 2 request. N0 remains the default until criterion 4 is evidenced.
 
+### 4.1 Permission route: `optional_permissions` and update behaviour (review finding D1)
+
+The options above did not consider requesting `nativeMessaging` through `optional_permissions` instead of `permissions`. That route is currently closed by the gate: `manifest-lint.ts:361` fails the build on any `optional_permissions` value (empty or not), and `gates.test.ts:165-166` pins that rejection (the CIB-32 hardening addendum, `docs/discovery/adr/0002-addendum-offscreen-permissions.md`). Taking it needs its own protected-gate edit and its own Level 2 request, in addition to the `nativeMessaging` delta of D1; it is not decided here.
+
+A permission added in a new version may disable the extension on update until the user re-accepts the new permission (WEB-RECALLED, NOT_VERIFIED, to be cited under V1). If that holds, adding `nativeMessaging` to `permissions` turns every existing user's update into a warning-and-re-accept event, and the optional route exists to avoid it. The user-facing cost of each route is therefore part of D1.
+
 ## 5. Bridge design (proposed requirements for N1; CIB-47 implements, CIB-115 ports)
 
 ### 5.1 Authentication
