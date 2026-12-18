@@ -10,6 +10,8 @@ Defects D2 and D3 of the note are asserted by the last two classes (their fixes)
 decision) and D4 stays NOT_VERIFIED.
 Nothing reaches the network, the real gh, the real memory-admission checker, ~/.cache or the real campaign directory."""
 
+import contextlib
+import io
 import json
 import os
 import subprocess
