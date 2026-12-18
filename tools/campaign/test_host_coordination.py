@@ -110,6 +110,47 @@ class DockerContexts(unittest.TestCase):
         self.assertFalse(hc.same_docker_daemon(a, a))
 
 
+class Hardening(unittest.TestCase):
+    def test_a_nonce_already_issued_to_another_peer_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111")
+        led.issue("a")
+        with self.assertRaisesRegex(hc.ProbeRejected, "another peer"):
+            led.issue("b")
+        reply = hc.answer_probe(hc.probe_text("aaaaaaaa11111111"), M3_HOST) or ""
+        with self.assertRaises(hc.ProbeRejected):
+            led.verify("b", reply)  # b was never issued a probe
+        self.assertEqual(led.verify("a", reply).nonce, "aaaaaaaa11111111")
+
+    def test_a_nonce_can_be_reused_after_it_was_consumed_and_a_malformed_nonce_is_refused(self) -> None:
+        led = hc.ProbeLedger(nonce_source=lambda: "aaaaaaaa11111111")
+        led.verify("a", hc.answer_probe(led.issue("a"), M3_HOST) or "")
+        led.issue("b")
+        bad = hc.ProbeLedger(nonce_source=lambda: "short")
+        with self.assertRaises(hc.ProbeRejected):
+            bad.issue("a")
+
+    def test_a_raising_runner_is_an_unverified_identity_not_an_exception(self) -> None:
+        for exc in (RuntimeError("boom"), KeyError("k"), TimeoutError(), UnicodeDecodeError("utf-8", b"", 0, 1, "x")):
+
+            def run(argv: Sequence[str], exc: Exception = exc) -> hc.CommandResult:
+                raise exc
+
+            self.assertFalse(hc.host_identity(run).verified)
+            e = hc.docker_endpoint_identity("default", run, LOCAL)
+            self.assertEqual((e.endpoint, e.local, e.daemon_id, e.host_id), (None, False, None, None))
+
+    def test_non_string_stdout_or_a_malformed_result_is_unverified(self) -> None:
+        for result in (hc.CommandResult(0, None), hc.CommandResult(0, b"x"), hc.CommandResult("0", "x"), None, 5, ()):  # type: ignore[arg-type]
+
+            def run(argv: Sequence[str], result: object = result) -> hc.CommandResult:
+                return result  # type: ignore[return-value]
+
+            h = hc.host_identity(run)
+            self.assertFalse(h.verified)
+            self.assertIsNone(h.hostname)
+            self.assertIsNone(hc.docker_endpoint_identity("default", run, LOCAL).endpoint)
+
+
 class Anchoring(unittest.TestCase):
     def test_trailing_newline_is_rejected_by_every_pattern(self) -> None:
         self.assertIsNone(hc.UUID_RE.fullmatch(INTEL + "\n"))
