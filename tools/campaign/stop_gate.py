@@ -110,6 +110,9 @@ def classify(res: tick.TickResult, admission: Admission | None, pending: Sequenc
     if pending:
         why = "unprocessed completion marker(s): " + ", ".join(pending[:6]) + "; process it, then `campaign_resume.py consume`"
         return Decision(False, "pending_completion", why, eligible=[f"completion:{m}" for m in pending])
+    if res.pending_events:  # `campaign_resume consume` already moved the marker, so only a real tick applies the event to the state
+        why = "completion event(s) not yet applied: " + ", ".join(res.pending_events[:6]) + "; run `python3 tools/campaign/tick.py --claim`"
+        return Decision(False, "pending_event", why, eligible=[f"event:{e}" for e in res.pending_events])
     unclassified = unclassified_rows(res)
     if unclassified:
         return Decision(False, "unclassified", f"{len(unclassified)} open item(s) have no known owner: " + "; ".join(unclassified[:6]),
