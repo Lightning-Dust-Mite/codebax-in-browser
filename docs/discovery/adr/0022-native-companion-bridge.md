@@ -79,6 +79,7 @@ The N2 fallback as written does not yet have a workable place for the per-instal
 ### 5.1 Authentication
 
 1. Extension origin: the host manifest lists exactly the one released extension id (Chromium `allowed_origins`) or id (Firefox `allowed_extensions`). No wildcard. The host additionally checks the origin argument the browser passes and refuses any other value, as a defence against misregistration, not as a security boundary.
+   Pinning (review finding D2): the extension id that `allowed_origins` and `allowed_extensions` name must be stable across the store build, development builds and unpacked builds, or the host refuses the very builds being tested. The ADR does not yet say how the id is pinned (for example a fixed manifest `key`) or how store, dev and unpacked ids are told apart in the host manifest. That is part of D2 and is not decided here.
 2. User: the host runs as the invoking OS user, with no setuid, no elevation and no system-wide registration; manifest and binary live in per-user directories. "Authenticates the user" means: same OS user as the browser profile. The host rejects a start when its own effective user differs from the owner of its cache directory.
 3. Per-session handshake: a fresh random nonce chosen by the host and echoed by the extension in a version and capability hello; mismatch ends the session. This detects protocol confusion and stale registrations; it is not claimed to stop a same-user attacker (5.2).
 4. Version negotiation: a monotonically increasing protocol version; mismatch returns a typed `refused` and the extension falls back to the browser path (CIB-115 "graceful fallback").
@@ -154,6 +155,13 @@ Status: PROPOSED and unreviewed. "Verification" entries are future tests; all ar
 | D8 | Rust toolchain and crates for CIB-47 | New-dependency approval (global policy), not a product decision | Approve at CIB-47 start | Ask at CIB-47. |
 
 Level 0 and 1 (routine, not for the founder): the wire format details, the message type names, the cache layout, the test design.
+
+### 9.1 Additions to D2 (review finding D2)
+
+The review found that D2 omits the following. Each is listed, none is decided:
+- Update channel: how a new companion binary reaches the user, who signs it, and an explicit ban on silent auto-update (consistent with N-T9, no update check that phones home).
+- Chrome Web Store policy, one clause to be checked against the primary source (WEB-RECALLED, NOT_VERIFIED; V1 must cover): extra review for a native-messaging extension, the user-visible permission warning, disclosure of the native component, and the single-purpose requirement.
+- The pin or distribution story for the host manifest `allowed_origins` extension id across store, development and unpacked builds (section 5.1 item 1).
 
 ## 10. Ticket acceptance status for this slice and follow-ups
 
