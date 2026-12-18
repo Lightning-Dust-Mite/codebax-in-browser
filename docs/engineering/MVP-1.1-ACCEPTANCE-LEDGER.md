@@ -6,7 +6,7 @@ Status: DRAFT written 2026-12-18 against `origin/mvp-1.1` at `3cab3ffb3131e6a626
 
 - Criteria are derived, not invented. They come from (a) acceptance wording recorded in repository documents for the ticket (cited per row), and (b) the ticket's recorded state in the coordinator's `DISPATCH-QUEUE.json` (read-only, snapshot of 2026-12-11/12-17). The Jira acceptance text of CIB-45 and of most 1.1 tickets is not in the repository. Where a ticket's acceptance text is not available, the ledger says **NOT_VERIFIED against live Jira** and does not guess it. Live Jira was not read for this draft.
 - Allowed states, never collapsed: PASS, FAIL, NOT_RUN, NOT_VERIFIED, DEFERRED, BLOCKED. Where a source document says PARTIAL, this ledger splits the criterion into one row per sub-criterion.
-- PASS means an executed run or test result is cited, at the named layer (static check, unit, harness, fixture real browser, live). A PASS is never a product-level, support or release claim. Rows whose only evidence is "tests merged" are NOT_VERIFIED: those tests were not executed for this ledger.
+- PASS means an executed run or test result is cited, at the named layer (static check, unit, harness, fixture real browser, live). A PASS is never a product-level, support or release claim. Rows whose only evidence is "tests merged" are NOT_VERIFIED: those tests were not executed for this ledger. One labelled exception: **PASS (document layer / by reading)** means a deliverable document exists, or a source was read, and the cited source README uses the same wording; it is not an executed run and is never a product-level claim.
 - "Hosted PR checks" means `gh pr checks N` as reported on 2026-12-18; every cited PR was verified with `gh pr view N --json baseRefName,mergedAt` (base `mvp-1.1`, merged) except where the row says otherwise. Checks are PR-head runs, not required-CI on the `mvp-1.1` head, and the exact head sha of each run was not pinned.
 - Every DEFERRED, NOT_RUN and BLOCKED row has an owner and a trigger. Owner letters (A, B, C, F, I, M) are those that `founder-test/FOUNDER-PACKET-2026-12-12b.md` sections 2f and 2h assign to the ticket. Where the packet assigns none, the row says `owner: PROPOSED <role>`; a proposal is not an assignment. Packet letters used: A Python engine (C4), B Gate B v3/v4, C protected-edit authorisation, F ADR-0021 Option A, I ADR-0018 F1-F5, M CIB-41 held-back partition.
 - Queue snapshot dates are 2026-12-11 and 2026-12-17; ticket status may have moved since.
@@ -18,8 +18,8 @@ Status: DRAFT written 2026-12-18 against `origin/mvp-1.1` at `3cab3ffb3131e6a626
 | CIB-41 compatibility | pinned list PASS (document layer); accuracy, performance, browser part NOT_RUN; Python DEFERRED |
 | CIB-42 recovery and quota | real-browser kill, SW/offscreen runs NOT_RUN; unit-level tests merged, NOT_VERIFIED here |
 | CIB-43 private repositories | decision BLOCKED on owner F; in-product label NOT_RUN |
-| CIB-44 adapter regression and canary | one live canary run PASS (first run); workflow wiring BLOCKED on owner C |
-| CIB-152 / CIB-53 Firefox | scoped Firefox 161.0.1 headless run PASS; full support NOT_VERIFIED; CIB-53 BLOCKED on CIB-152 |
+| CIB-44 adapter regression and canary | first live canary run PASS (n = 1), browser soft-nav NOT_VERIFIED; workflow wiring BLOCKED on owner C |
+| CIB-152 / CIB-53 Firefox | Firefox 161.0.1 headless recovery PASS (n = 3), idle unload NOT_VERIFIED, hold below about 10 s FAIL; full support NOT_VERIFIED; CIB-53 BLOCKED on CIB-152 |
 | CIB-119, 120, 121 language foundations | deliverables PASS by reading; experiments DEFERRED; ADR-0018 acceptance DEFERRED (owner I) |
 | CIB-122, 123, 124 | recorded as MVP2.0 in the queue; version assignment NOT_VERIFIED against live Jira |
 | CIB-125 | BLOCKED (owner B) |
@@ -42,7 +42,7 @@ Acceptance numbers below are the ones the repository documents cite (`CIB-41-COM
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 41-1 | Pinned list of at least 10 real repositories beyond the MVP1 corpus, selected by a written rule before measurement (acc. 1) | PASS (document layer) | `docs/engineering/CIB-41-COMPAT-CORPUS.md`, `cib41-compat-corpus.json` (#381); `CIB-41-COMPAT-RULE.md`, `cib41-compat-metadata.json` (#446): 12 pinned SHAs resolve 12 of 12 at 2026-12-09 | Nothing for acc. 1; the list is development-exposed and is no Gate B evidence | none |
+| 41-1 | Pinned list of at least 10 real repositories beyond the MVP1 corpus, selected by a written rule before measurement (acc. 1) | PASS (document layer / by reading) | `docs/engineering/CIB-41-COMPAT-CORPUS.md`, `cib41-compat-corpus.json` (#381); `CIB-41-COMPAT-RULE.md`, `cib41-compat-metadata.json` (#446): 12 pinned SHAs resolve 12 of 12 at 2026-12-09 | Nothing for acc. 1; the list is development-exposed and is no Gate B evidence | none |
 | 41-2 | Accuracy gates on the compat corpus: definition precision at least 99%, reference precision at least 99%, reference recall at least 95% (acc. 2) | NOT_RUN | `CIB-41-COMPAT-CORPUS.md` section 5 ("NOT_RUN (needs the engine run and labels)"); `CIB-41-COMPAT-RULE.md` section 2 item 4 (held-back partition draw NOT_RUN) | Held-back partition rule, frozen labels and protocol, a run | owner: M (packet 2h, blocks only acc. 2 work). Trigger: owner decides whether a partition is wanted, then population, size, seed and tie-break. Frozen protocol and labels: queue says founder-level, no letter in the packet, so owner: PROPOSED statistician |
 | 41-3 | Performance on the compat corpus (acc. 4) | NOT_RUN | `CIB-41-COMPAT-CORPUS.md` line 4 | A runner and a run | owner: PROPOSED engineering lead. Trigger: 41-2 runner exists |
 | 41-4 | Browser part of acc. 6 | NOT_RUN | `CIB-41-COMPAT-CORPUS.md` line 4 | A real-browser run | owner: PROPOSED engineering lead. Trigger: 41-2 runner exists and heavy admission |
@@ -60,16 +60,16 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 | 42-2 | Kill and cancel of the SW analysis path at every boundary (unit) | NOT_VERIFIED | #498, hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
 | 42-3 | Quota-retry LRU order and in-use protection (unit) | NOT_VERIFIED | #521, hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
 | 42-4 | User-configurable cache limit | NOT_VERIFIED | #346 (title only; its acceptance clause is not in the repository) | Acceptance text; executed run | none |
-| 42-5 | Real-browser SW terminate, offscreen close, browser kill at every boundary (acc. 1, 5) | NOT_RUN | Proposal only: `CIB-42-real-browser-kill-harness.md` (status PROPOSED, "Nothing here was run") | Harness `recoveryKillRun.mjs`, built extension, Chrome for Testing, heavy lane | owner: PROPOSED engineering lead. Trigger: harness merged and `memory-admission.py check --weight heavy` ADMIT (queue and packet 2m list it heavy-gated); queue records the test-only put-phase hook approval as a stale owner label covered by the 2026-12-12 routine-engineering authorisation |
+| 42-5 | Real-browser service-worker terminate and offscreen close at every boundary (acc. 1, 5) | NOT_RUN | Store-level harness `tools/chrome-e2e/recoveryKillRun.mjs`, `recoveryKillLib.mjs`, `recoveryKill.test.mjs` is on origin/mvp-1.1 (commit `ffb1100c`; the harness header reports SW terminate, offscreen close and analyzer boundaries NOT_RUN); no run of it is cited here; design in `CIB-42-real-browser-kill-harness.md` | SW terminate and offscreen close need a built extension; the store-level browser-kill harness has no recorded run | owner: PROPOSED engineering lead. Trigger: heavy admission (`memory-admission.py check --weight heavy`) plus a built extension for the SW and offscreen kills, and a heavy-lane run of the store-level harness. The queue's stale test-only-hook approval label is covered by the 2026-12-12 routine-engineering authorisation |
 | 42-6 | Real-Chromium quota exceeded and eviction | NOT_VERIFIED | Harness merged #487 (ticket CIB-30); its run is recorded against the 1.0 ledger (CIB-30 row), not re-run on a 1.1 head here | A re-run on a 1.1 head (section 3) | none |
-| 42-7 | Cancel acknowledgement within 250 ms at each boundary in a real browser (acc. 4) | NOT_RUN | Unit level only (#498); the proposal requires a real-browser check | Run with 42-5 | owner and trigger as 42-5 |
+| 42-7 | Cancel acknowledgement within 250 ms at each boundary in a real browser (acc. 4) | NOT_RUN | Unit level only (#498); the proposal requires a real-browser check | Run with 42-5 | owner: PROPOSED engineering lead. Trigger: as 42-5 (built extension and heavy admission; the 250 ms check needs the analyzer boundaries) |
 | 42-8 | Acceptance text not in the repository beyond the numbers above | NOT_VERIFIED against live Jira | | Live Jira read | none |
 
 ### 2.3 CIB-43 private repository access (queue: BLOCKED_BY_DECISION)
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 43-1 | Threat model and ADR with options and a recommendation (acc. 1, 2) | PASS (document layer) | `docs/discovery/adr/0021-private-repository-access.md` (status PROPOSED) | Nothing for acc. 1, 2; the ADR is not accepted | none |
+| 43-1 | Threat model and ADR with options and a recommendation (acc. 1, 2) | PASS (document layer / by reading) | `docs/discovery/adr/0021-private-repository-access.md` (status PROPOSED) | Nothing for acc. 1, 2; the ADR is not accepted | none |
 | 43-2 | Independent security review before ACCEPTED (acc. 5) | NOT_VERIFIED | #522, `docs/discovery/security-review-CIB-43-private-repository-access.md`: reviewer is an AI agent (AI-advisory); Option A recorded PASS, Options B, C blocked (P11, offscreen isolation); the review text itself is not in the repository | Human or equivalent review of the record | none |
 | 43-3 | Decision accepted: private repositories unsupported (Option A) | BLOCKED | ADR-0021 PROPOSED; queue: owner must accept Option A, add the SW/offscreen exposure row and refresh the base SHA | The decision | owner: F (packet 2f). Trigger: owner accepts ADR-0021 Option A |
 | 43-4 | Private repositories explicitly labelled unsupported in the UI and docs (outcome clause) | NOT_RUN | Queue: small code ticket not yet created; review: whether a private-specific message exists today is NOT_VERIFIED | Code ticket and implementation (packet 2m lists "'not found or private' state" as the next package) | owner: F for the decision; implementation owner: PROPOSED engineering lead. Trigger: 43-3 decided |
@@ -81,9 +81,10 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 |---|---|---|---|---|---|
 | 44-1 | Regression matrix against saved fixtures: URL shapes, soft navigation, wrong-commit pages, fail-closed on drift (acc. 1, 2) | NOT_VERIFIED | #333, hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
 | 44-2 | Visible refusal on unknown GitHub DOM (unit layer) | NOT_VERIFIED | #368, `definitionControllerDrift.test.ts`; hosted PR checks pass. Click goes through a faked preventDefault | Run on a 1.1 head; real content-script wiring | none |
-| 44-3 | Live DOM canary, first run (acc. 3) | PASS (one run, one host, first run) | `docs/engineering/evidence/CIB-44/README.md` ("First live run"): commit `08f7bf89` plus the change, 5 requests, exit 0, three blob pages MATCH, PR files page dormant; soft-nav stale-payload rejection server-side only. One run says nothing about GitHub change frequency | Repeat runs on a 1.1 head | none |
+| 44-3a | Live canary first run: the three blob pages MATCH and the PR files page is dormant (acc. 3) | PASS (one run, n = 1, one host) | `docs/engineering/evidence/CIB-44/README.md` ("First live run (PARTIAL, first-run)"): `first-run.json`, 5 requests, exit 0, verdict OK. The run was made on base `08f7bf89` with the change uncommitted, so its provenance commit is the base, not the PR head. One run says nothing about GitHub change frequency | Repeat runs on a 1.1 head | none |
+| 44-3b | Soft-navigation stale-payload rejection on live data (browser part) | NOT_VERIFIED | Same README: PARTIAL, server-side only; no browser run | A browser run (see 44-6) | none |
 | 44-4 | Canary wired into a workflow | BLOCKED | `docs/engineering/proposals/adapter-canary.workflow.yml` (not active); evidence README "owner action O-W" | A protected-path edit | owner: C (packet 2f). Trigger: owner authorises the `ci.yml` / workflow addition |
-| 44-5 | Saved real pages of PR, raw and branch views labelled with capture date and GitHub build (acc. 1) | DEFERRED | Evidence README: two captured fixtures carry a date; build is in canary reports only | New captures | owner: next canary owner (named in the evidence README). Trigger: first canary MISMATCH or a GitHub markup change |
+| 44-5 | Saved real pages of PR, raw and branch views labelled with capture date and GitHub build (acc. 1) | DEFERRED | Evidence README: two captured fixtures carry a date; build is in canary reports only | New captures | owner: PROPOSED next canary owner (the evidence README names this role). Trigger: first canary MISMATCH or a GitHub markup change |
 | 44-6 | Hydrated DOM and real soft navigation in a real browser on github.com | NOT_RUN | Evidence README "NOT_RUN / limits"; soft navigation is owned by CIB-79 | Browser run | owner: PROPOSED engineering lead. Trigger: CIB-79 evidence or a browser lane |
 | 44-7 | Logged-in React DOM may differ from the logged-out captures | NOT_VERIFIED | Evidence README | A logged-in capture | none |
 
@@ -91,7 +92,9 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 152-1 | Product background on real Firefox: download, idle unload, recovery, fixture and larger synthetic index | PASS (Firefox 161.0.1 headless, n = 3 per scenario, one version) | #370, #454; `docs/engineering/evidence/CIB-152/product-background-run-2026-12-09/`, `product-background-real-index-2026-12-10/` (README: "not an acceptance of CIB-152 and not a Firefox supported claim") | Re-run on a 1.1 head | none |
+| 152-1a | Recovery after an idle unload: a fresh `index` completes the 300-file index again (scenario A, default 30 s timeout) | PASS (Firefox 161.0.1 headless, n = 3, one version, loopback synthetic fixture) | #454, `docs/engineering/evidence/CIB-152/product-background-real-index-2026-12-10/README.md` ("not an acceptance of CIB-152 and not a Firefox supported claim"). Caveats: this 12-10 build differs from the 12-09 build (#370, `product-background-run-2026-12-09/`) and the two are not pooled; one earlier run set needed a harness fix (`792dc02f`) and was re-judged, those runs are not counted | Re-run on a 1.1 head | none |
+| 152-1b | Idle unload itself (event page unloads after the hold is released) | NOT_VERIFIED | Same README: unload is inferred from `indexStatus === "unknown"`; direct observation NOT_VERIFIED | Direct observation of the unload | none |
+| 152-1c | The hold covers an idle timeout below about 10 s (scenario C, 5 s timeout) | FAIL (n = 3) | Same README: the download is cut at the timeout, first job lost (`unknown`), recovery by a fresh `index` PASS; no automatic resume. The README calls it a stress control, not a defect claim (whether a user can set such a timeout is not established) | Not applicable to the shipped 30 s default; failure stays recorded as written | none |
 | 152-2 | Firefox event-page keep-alive, Worker analyzer host, lint profile (unit) | NOT_VERIFIED | #337, #338, #350, #503, hosted PR checks pass; not executed for this ledger | Executed run on a 1.1 head | none |
 | 152-3 | Real index on real Firefox, and ESR 121 | NOT_RUN | Queue next_slice; evidence on 161.0.1 only (`docs/architecture/browser-support.md`) | A Firefox install and run | owner: PROPOSED host owner (queue: "owner action"; no packet letter). Trigger: Firefox install available |
 | 152-4 | Real-browser Golden Journey on Firefox (CIB-109) | NOT_RUN | `CIB-152` README: Jira acceptance (feature parity plus Golden Journey CIB-109) NOT_VERIFIED | The run | owner: PROPOSED host owner. Trigger: Firefox lane exists |
@@ -110,14 +113,14 @@ Clauses follow `docs/engineering/evidence/CIB-119/README.md` ("Results against t
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 119-1 | Inventory of routing, extensions, analyzer APIs | PASS (by reading) | #335 (`language-support-policy.md`, `analyzer-survey-2026-12.md`) | none | none |
+| 119-1 | Inventory of routing, extensions, analyzer APIs | PASS (document layer / by reading) | #335 (`language-support-policy.md`, `analyzer-survey-2026-12.md`) | none | none |
 | 119-2 | Inventory of the existing routing and refusal tests | NOT_VERIFIED | Evidence README: test files named, contents not audited, none run | Test audit | none |
 | 119-3 | Audit CIB-4, 12, 13, 28, 29 | NOT_VERIFIED | Evidence README reads PARTIAL: statuses recorded from Jira and `RESULTS.md`; CIB-4 summary only | Full audit | none |
-| 119-4 | Audit of named upstream candidates, licences, maintenance | PASS (by reading) | Survey sections 2.1 to 2.3, dated sources | none | none |
+| 119-4 | Audit of named upstream candidates, licences, maintenance | PASS (document layer / by reading) | Survey sections 2.1 to 2.3, dated sources | none | none |
 | 119-5 | Version compatibility, precision, portability, ownership cost | NOT_VERIFIED | Evidence README | Measurements | none |
 | 119-6 | User demand | NOT_VERIFIED | Evidence README reads PARTIAL (Octoverse only) | Product research | none |
-| 119-7 | Capability matrix, ranked roadmap, syntax versus semantic, no duplication | PASS (by reading) | Survey sections 2 and 4; policy section 2 | none | none |
-| 119-8 | Pinned experiments | DEFERRED | Evidence README, queue | The experiments | owner: coordinator named on the ticket; letters A (Python engine) and B (Gate B) per packet 2f. Trigger (queue): Gate B v3 frozen and run, and the CIB-29 Python engine decision recorded (N5) |
+| 119-7 | Capability matrix, ranked roadmap, syntax versus semantic, no duplication | PASS (document layer / by reading) | Survey sections 2 and 4; policy section 2 | none | none |
+| 119-8 | Pinned experiments | DEFERRED | `docs/engineering/evidence/CIB-119/README.md` ("Pinned sources and experiments") | The experiments | owner: coordinator (named in that README). Trigger per that README: decisions N3 and F4. The later queue note (2026-12-11) gives a different trigger, Gate B v3 frozen and run plus the CIB-29 Python engine decision; packet 2f does not list CIB-119 under B and lists 119 to 121 only as later work under A |
 | 119-9 | Independent review | NOT_RUN | Evidence README | A review | owner: PROPOSED independent reviewer. Trigger: reviewer assigned |
 | 119-10 | Jira traceability comment | NOT_VERIFIED against live Jira | Queue cites Jira comment 32498 (2026-12-11) | Live Jira read | none |
 
@@ -128,7 +131,7 @@ Clauses follow `docs/engineering/evidence/CIB-119/README.md` ("Results against t
 | 120-1 | ADR-0018 accepted | DEFERRED | ADR-0018 PROPOSED (`docs/engineering/evidence/CIB-120/README.md`); queue: F1 to F5 | Decisions | owner: I (packet 2f). Trigger: owner decides F1 to F5 |
 | 120-2 | Independent review of the contract design | NOT_RUN | Evidence README | A review | owner: PROPOSED independent reviewer. Trigger: reviewer assigned |
 | 120-3 | Executable contract tests and conformance rules (11 rules, 12 negative controls) | NOT_VERIFIED | #374, #453, #497, #582 (`LANGUAGE-PROVIDER-CONTRACT-TESTS.md`), hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
-| 120-4 | Migration plan | PASS (document layer) | `LANGUAGE-PROVIDER-MIGRATION-PLAN.md` (#497, #582; #582 blocker table is PROPOSED) | none | none |
+| 120-4 | Migration plan | PASS (document layer / by reading) | `LANGUAGE-PROVIDER-MIGRATION-PLAN.md` (#497, #582; #582 blocker table is PROPOSED) | none | none |
 | 120-5 | Unknown language: no analyzer initialization | NOT_VERIFIED | Evidence README: SW side holds by reading, offscreen side reaches `getLibFiles()` (G6), no test | A test | none |
 | 120-6 | Honest unsupported UX (M3) | DEFERRED | Evidence README: FAIL by reading (generic "unavailable"); queue: M3 DEFERRED, no owner or trigger on the ticket | A byte measurement and the fix | owner: PROPOSED product engineering. Trigger: ADR-0018 accepted (120-1) and a byte measurement |
 | 120-7 | Real-Pyright column of the contract suite | NOT_RUN | Queue | A heavy-lane run | owner: A (Python engine, packet 2f) and PROPOSED heavy-lane owner. Trigger: heavy admission and founder-owned gate criteria |
@@ -179,7 +182,7 @@ Rule in `MVP1.0-ACCEPTANCE-LEDGER.md` (CIB-158): evidence measured on a 1.1 head
 
 Which rows must be re-run on a 1.1 head: every 1.0 gate that executes product code, built output or a browser, taken from the 1.0 ledger on `mvp-1.0` (`git show origin/mvp-1.0:docs/engineering/MVP1.0-ACCEPTANCE-LEDGER.md`, refreshed 2026-12-18 at `43199f73`). Rows that only record a document, a simulation independent of repository code (CIB-58 validation, identified by manifest sha256) or a decision need no re-run, but a changed input reopens them. Until a re-run is recorded below, every state in this table is NOT_RUN. Section 2 of this ledger is separate: 1.1-ticket evidence is cited above at the head it was measured on.
 
-| Gate group (1.0 ledger rows) | Tickets | 1.0 state per the 1.0 ledger | Re-run on 1.1 head | State on 1.1 | Owner and trigger |
+| Gate group (1.0 ledger rows) | Tickets | 1.0 state (quoted from the 1.0 ledger) | Re-run on 1.1 head | State on 1.1 | Owner and trigger |
 |---|---|---|---|---|---|
 | Cold click P95 and max at most 100 ms; founder protocol run | CIB-19, 143 | NOT_VERIFIED; NOT_RUN | required | NOT_RUN | owner: PROPOSED engineering lead (the 1.0 ledger uses C1 cold-click run definition). Trigger: 1.0 run defined and executed |
 | V2 resource reclamation: 30 s release, matched control, 10 MB reading, 100-navigation product path, growth, second tab, network isolation, 30 MiB idle | CIB-20 | PARTIAL, FAIL, NOT_RUN rows | required | NOT_RUN | owner: G (packet 2f: the 10 MB bound) and PROPOSED host owner. Trigger: bound ratified and heavy admission |
@@ -204,7 +207,7 @@ The letter G above is the packet 2f line "G. Measured-not-ratified" (CIB-26 evid
 | V-1 | CIB-45 acceptance text (the 1.1 acceptance task) | NOT_VERIFIED against live Jira | Only `VERSION-DAG.md` lines 54, 144 and 225 are in the repository: "re-runs every MVP1.0 gate on the 1.1 candidate" and "passes every gate with evidence" | Live Jira read | none |
 | V-2 | Every section 3 gate re-run on a 1.1 head | NOT_RUN | Section 3 | Runs | per row in section 3 |
 | V-3 | Technical acceptance for MVP 1.1 | NOT_VERIFIED | This ledger | V-1, V-2, every NOT_RUN, BLOCKED and DEFERRED row above | none |
-| V-4 | READY_FOR_RELEASE | false | `VERSIONING-AND-RELEASE.md`; this ledger authorizes nothing | A founder release decision | none |
+| V-4 | Release readiness | NOT_RUN | `VERSIONING-AND-RELEASE.md`; this ledger authorizes nothing. READY_FOR_RELEASE: false | A founder release decision | owner: PROPOSED founder (release approval is a separate decision). Trigger: V-3 resolved |
 
 ## 5. NOT_RUN in producing this draft
 
