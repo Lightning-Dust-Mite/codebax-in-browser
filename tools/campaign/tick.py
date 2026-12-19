@@ -316,7 +316,8 @@ def tick(
                 }  # fmt: skip
             )
     if claim and not dry_run and sel.selected:
-        dispatch.claim(paths.campaign, sel.selected, now)
+        won = set(dispatch.claim(paths.campaign, sel.selected, now))
+        res.next_actions = [a for a in res.next_actions if a.get("action") != "start_worker" or a["task"] in won]
 
     # (e) the blocker matrix ----------------------------------------------------------------------------------------------------------
     for t in ld.tasks:

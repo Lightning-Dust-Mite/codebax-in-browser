@@ -100,6 +100,7 @@ campaign.
   `dispatch.claim` overwrites claims unconditionally and `tick` selects tasks before it claims them, so two concurrent `tick --claim`
   runs could hand out the same task. Found by reading only; not reproduced. A deterministic probe would interleave a second tick from
   inside the first one's `claim` call. Low severity with a single coordinator.
+  Update 2026-12-19: reproduced and fixed, see `continuation-hardening-2026-12-19.md` (D4: LOCAL_EQUIVALENT_PASS).
 
 ## Design gaps (not code bugs)
 
@@ -137,6 +138,8 @@ the refusal made the model continue, and it is not reproducible from this reposi
    evidence only.
 
 ## Isolated real-session protocol (S1 to S4): all NOT_RUN
+
+Update 2026-12-19: local sandbox simulations of S1 to S4 now exist (`tools/campaign/test_isolated_recovery.py`, LOCAL_EQUIVALENT_PASS). They are not these real-session runs, which stay NOT_RUN; see `continuation-hardening-2026-12-19.md`.
 
 Every S-test runs in one sandbox directory SIM outside `~/lightning-dust-mite`. If the session's working directory is inside the real
 campaign directory, the real launcher's `session_alive_in` and `--continue` selection would be affected.
