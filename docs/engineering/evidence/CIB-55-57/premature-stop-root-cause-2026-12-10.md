@@ -4,7 +4,7 @@ Question from the founder: why does the coordinator repeatedly return control wh
 re-issued? Method: read the live Stop-hook log, counter and code, the live campaign files, the lane log, the dispatcher code and its
 audit, the Jira tickets and the coordinator session transcript. Status words: PASS, FAIL, NOT_RUN, NOT_VERIFIED. Paths are under the
 campaign directory `~/lightning-dust-mite/codebax-in-browser` (C) unless stated; the transcript is the main session jsonl under
-`~/.claude/projects/-Users-bryantliu-lightning-dust-mite-codebax-in-browser/`. No secrets are quoted; nothing under `~/.claude` or the
+`~/.claude/projects/-Users-<name>-<repo>/`. No secrets are quoted; nothing under `~/.claude` or the
 campaign directory was edited.
 
 ## 1. The stop mechanism that exists
