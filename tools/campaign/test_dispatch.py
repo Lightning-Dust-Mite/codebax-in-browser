@@ -1233,5 +1233,39 @@ class EnvDefaults(Base):
         self.assertTrue(discover(registry_of(w), Context(env=env, now=NOW, current_version="MVP1.0"))[0].eligible)
 
 
+class ClaimRace(unittest.TestCase):
+    """D4: two claimers that both selected the same task before either wrote must not both own it."""
+
+    CHILD = (
+        "import sys, time, json; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import dispatch\n"
+        "go = Path(sys.argv[3]); camp = Path(sys.argv[2])\n"
+        "while not go.exists(): time.sleep(0.001)\n"
+        "print(json.dumps(dispatch.claim(camp, ['T1'], float(sys.argv[4]))))\n"
+    )
+
+    def test_exactly_one_of_two_concurrent_claimers_owns_the_task(self) -> None:
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as d:
+            camp, go = Path(d) / "camp", Path(d) / "go"
+            camp.mkdir()
+            here = str(Path(__file__).resolve().parent)
+            kids = [
+                subprocess.Popen([sys.executable, "-c", self.CHILD, here, str(camp), str(go), str(NOW + i)], stdout=subprocess.PIPE, text=True)
+                for i in range(2)
+            ]  # fmt: skip
+            go.write_text("")
+            owned = [json.loads(k.communicate(timeout=60)[0]) for k in kids]
+            self.assertEqual(sorted(owned), [[], ["T1"]])
+
+    def test_a_live_claim_is_not_taken_over_but_a_stale_one_is(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            camp = Path(d)
+            self.assertEqual(dispatch.claim(camp, ["T1"], NOW), ["T1"])
+            self.assertEqual(dispatch.claim(camp, ["T1", "T2"], NOW + 10), ["T2"])
+            self.assertEqual(dispatch.claim(camp, ["T1"], NOW + dispatch.CLAIM_TTL_S + 1), ["T1"])
+
+
 if __name__ == "__main__":
     unittest.main()
