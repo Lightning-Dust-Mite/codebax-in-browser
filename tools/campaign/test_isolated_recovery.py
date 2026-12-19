@@ -85,10 +85,14 @@ class Sandbox(unittest.TestCase):
         (self.camp / "DISPATCH-QUEUE.json").write_text(json.dumps(list(tasks)), encoding="utf-8")
 
     def args(self) -> list[str]:
-        return ["--campaign", str(self.camp), "--registry", str(self.reg), "--lane-home", str(self.lane), "--repo", str(self.root / "repo")]
+        return [
+            "--campaign", str(self.camp), "--registry", str(self.reg), "--lane-home", str(self.lane), "--repo", str(self.root / "repo"),
+        ]  # fmt: skip
 
     def cli(self, script: str, *argv: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run([sys.executable, str(HERE / script), *argv], env=self.env, capture_output=True, text=True, timeout=120, check=False)
+        return subprocess.run(
+            [sys.executable, str(HERE / script), *argv], env=self.env, capture_output=True, text=True, timeout=120, check=False
+        )
 
     def stop_check(self) -> tuple[int, dict[str, Any]]:
         p = self.cli("tick.py", *self.args(), "--stop-check", "--no-counter")
@@ -138,7 +142,9 @@ class S2CrashRecovery(Sandbox):
         child.wait(timeout=30)
         self.assertEqual(child.returncode, -signal.SIGKILL)
         self.assertEqual(campaign_resume.job_status(self.camp, "J1"), "ORPHANED_PRODUCER")  # no marker, producer gone
-        again = subprocess.run([sys.executable, "-c", CLAIM_CHILD, str(HERE), str(self.camp)], env=self.env, capture_output=True, text=True, timeout=60)
+        again = subprocess.run(
+            [sys.executable, "-c", CLAIM_CHILD, str(HERE), str(self.camp)], env=self.env, capture_output=True, text=True, timeout=60
+        )
         self.assertEqual(json.loads(again.stdout), ["T9"])  # the dead holder's flock was released by the kernel: no wedge, no corruption
         self.assertIn("T1", self.state().claims)
         rc, out = self.tick("--claim")  # recovery: the stale claim no longer hides the task

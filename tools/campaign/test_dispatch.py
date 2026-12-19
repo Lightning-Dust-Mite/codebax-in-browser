@@ -1252,7 +1252,9 @@ class ClaimRace(unittest.TestCase):
             camp.mkdir()
             here = str(Path(__file__).resolve().parent)
             kids = [
-                subprocess.Popen([sys.executable, "-c", self.CHILD, here, str(camp), str(go), str(NOW + i)], stdout=subprocess.PIPE, text=True)
+                subprocess.Popen(
+                    [sys.executable, "-c", self.CHILD, here, str(camp), str(go), str(NOW + i)], stdout=subprocess.PIPE, text=True
+                )
                 for i in range(2)
             ]  # fmt: skip
             go.write_text("")
