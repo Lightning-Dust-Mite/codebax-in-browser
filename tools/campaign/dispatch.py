@@ -860,10 +860,17 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
     return result
 
 
-def claim(campaign: Path, ids: Sequence[str], now: float) -> None:
+def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
+    """Take the claims under the state lock and return only the ids newly acquired. A live claim (younger than CLAIM_TTL_S) is never
+    overwritten, so of two claimers that selected the same task before either wrote, exactly one owns it (D4)."""
+    acquired: list[str] = []
     with locked_state(state_path(campaign)) as st:
         for i in ids:
-            st.claims[i] = now
+            held = st.claims.get(i)
+            if held is None or now - held >= CLAIM_TTL_S:
+                st.claims[i] = now
+                acquired.append(i)
+    return acquired
 
 
 # ---------------------------------------------------------------------------------------------------------------- watchdog
@@ -1205,7 +1212,9 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
                 return 2
             sel = select_tasks(ld.tasks, ld.ctx, args.slots)
             if args.claim and sel.selected:
-                claim(paths.campaign, sel.selected, t)
+                won = set(claim(paths.campaign, sel.selected, t))
+                sel.selected = [i for i in sel.selected if i in won]
+                sel.heavy = [i for i in sel.heavy if i in won]
             _dump(asdict(sel))
         elif args.cmd == "consume":
             res = consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs)
