@@ -84,6 +84,11 @@ campaign.
   dependency-cycle task the result changes from `BLOCK in_flight` to `ALLOW nothing_eligible`. An empty eligible queue is never completion,
   so changing the live Stop hook this way is an owner decision, pending. The current behaviour is bounded: `MAX_INFLIGHT` (2) blocks, then a
   `stalled` allow.
+  Update 2026-12-20: the reviewed fix is re-applied in a separate change (`tick.py`: only a non-draft PR owns its ticket; regression tests
+  `DraftPrDoesNotOwnATask`), on the coordinator's relayed instruction that retained never-merge drafts (#270, #227, #218) must not count as
+  in-flight work. LOCAL_EQUIVALENT_PASS. The behaviour change above is real: the merge of that change is the owner decision. Side effect to
+  watch: a task in a dispatchable status (for example READY) that is held only by a draft PR is no longer claimed by it, so it can be offered
+  to a worker again.
 - **D2. A `gh` failure allows the stop as `nothing_eligible`. Before: FAIL (premature termination). Now: PASS (LOCAL_EQUIVALENT_PASS).**
   `tick.py` turns the `OSError` into a warning (lines 238-240); `stop_gate.classify` never reads `res.gh["ok"]`, so the `MAX_ERRORS`
   counter never sees it. Probe input: `gh` callable raising `OSError("no network")`, empty queue. Result:
