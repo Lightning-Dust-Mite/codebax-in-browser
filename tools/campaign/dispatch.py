@@ -859,14 +859,15 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
             late = claimed_at is not None and ev.at is not None and ev.at < claimed_at
             if not late:
                 st.claims.pop(ev.subject, None)
-            flag = st.flagged.get(f"claim:{ev.subject}", {})
-            # recover_claims already counted the loss of the flagged attempt: ITS late marker is not a second failure. A marker that
-            # finished after the re-offer (`next_claim_at`) is a different attempt and counts normally.
-            already_counted = (
-                flag.get("verdict") == "LOST_MARKER"
-                and ev.at is not None
-                and float(flag.get("claimed_at", 0.0)) <= ev.at < float(flag.get("next_claim_at", float("inf")))
-            )
+            # recover_claims already counted each LOST_MARKER loss: that attempt's own late failure marker is not another failure. Every
+            # recovered claim keeps a window (claimed_at .. next_claim_at, the re-offer) in the task's flag; a failed marker is discounted
+            # against the window it finished in, and a window discounts ONE marker. A marker with no usable `at` takes the most recent open
+            # window (err toward under-counting: it is bounded by the number of lost workers, a premature quarantine is not recoverable
+            # without a human). A genuine failure of a rerun outside claim() that finishes inside an open window is discounted too.
+            window = None if ev.ok else open_loss_window(st.flagged.get(f"claim:{ev.subject}", {}), ev.at)
+            already_counted = window is not None
+            if window is not None:
+                window["used"] = True
             if not ev.ok:
                 if not already_counted:
                     st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
@@ -883,6 +884,17 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
     return result
 
 
+def open_loss_window(flag: Mapping[str, Any], at: float | None) -> dict[str, Any] | None:
+    """The unused LOST_MARKER window of a task's flag that a failure marker finishing at `at` belongs to (None `at`: the most recent)."""
+    windows = [w for w in flag.get("windows", []) if w.get("verdict") == "LOST_MARKER" and not w.get("used")]
+    if at is None:
+        return windows[-1] if windows else None
+    for w in windows:
+        if float(w.get("claimed_at", 0.0)) <= at < float(w.get("next_claim_at") or float("inf")):
+            return w
+    return None
+
+
 def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
     """Take the claims under the state lock and return only the ids newly acquired. A live claim (younger than CLAIM_TTL_S) is never
     overwritten, so of two claimers that selected the same task before either wrote, exactly one owns it (D4)."""
@@ -894,8 +906,10 @@ def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
                 st.claims[i] = now
                 acquired.append(i)
                 flag = st.flagged.get(f"claim:{i}")
-                if flag is not None and "next_claim_at" not in flag:
-                    flag["next_claim_at"] = now  # the flagged attempt ends here: later markers belong to the new attempt
+                if flag is not None:  # the last recovered attempt ends here: later markers belong to the new attempt
+                    flag.setdefault("next_claim_at", now)
+                    if flag.get("windows") and flag["windows"][-1].get("next_claim_at") is None:
+                        flag["windows"][-1]["next_claim_at"] = now
     return acquired
 
 
@@ -921,6 +935,8 @@ def recover_claims(
     still runs. A job record that is older than the claim, or has no numeric `started`, does not belong to this claim and never counts, so
     a re-offered task is not condemned by the corpse of its previous attempt. A younger claim whose job is alive or unknown is never
     touched. Judging a pid is meaningful on one machine only: callers must have a host_guard acknowledgement (tick and the CLI do).
+    Each recovery appends a window (claimed_at .. re-offer, last 8) to the flag; `consume` discounts a late failed marker against one
+    open LOST_MARKER window.
     `apply=False` only reports what would be freed. Idempotent: a freed claim is not recorded again. `statuses`/`started` inject the
     job facts for tests."""
     out: list[dict[str, Any]] = []
@@ -943,7 +959,13 @@ def recover_claims(
             else:
                 continue
             del st.claims[tid]
-            st.flagged[f"claim:{tid}"] = {"first_seen": now, "verdict": verdict, "codes": [verdict.lower()], "claimed_at": at}
+            windows = [
+                *st.flagged.get(f"claim:{tid}", {}).get("windows", [])[-7:],
+                {"claimed_at": at, "next_claim_at": None, "verdict": verdict},
+            ]
+            st.flagged[f"claim:{tid}"] = {
+                "first_seen": now, "verdict": verdict, "codes": [verdict.lower()], "claimed_at": at, "windows": windows,
+            }  # fmt: skip
             out.append({"task": tid, "verdict": verdict, "claimed_at": at, "applied": apply})
     return out
 
