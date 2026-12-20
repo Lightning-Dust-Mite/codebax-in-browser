@@ -98,11 +98,13 @@ def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_R
     runs = raw.get("runs")
     if not isinstance(runs, int) or isinstance(runs, bool) or not 1 <= runs <= 99:
         raise ValueError("spec.runs must be an integer 1..99")
-    fields = {
-        k: float(raw[k])
-        for k in ("deadline_h", "pair_gap_s", "refuse_retry_s", "midrun_poll_s", "stall_min", "relaunch_grace_s")
-        if k in raw
-    }
+
+    def num(key: str, default: float) -> float:
+        try:
+            return float(raw.get(key, default))
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"spec.{key} must be a number") from e
+
     return Spec(
         workload=wid,
         out_dir=Path(out_text).expanduser(),
@@ -111,11 +113,16 @@ def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_R
         run_argv=tuple(argv),
         required_arm_keys=tuple(arms),
         schema_prefix=str(raw.get("schema_prefix", Spec.schema_prefix)),
+        deadline_h=num("deadline_h", Spec.deadline_h),
+        pair_gap_s=num("pair_gap_s", Spec.pair_gap_s),
+        refuse_retry_s=num("refuse_retry_s", Spec.refuse_retry_s),
+        midrun_poll_s=num("midrun_poll_s", Spec.midrun_poll_s),
         max_failures=int(raw.get("max_failures", 2)),
+        stall_min=num("stall_min", Spec.stall_min),
+        relaunch_grace_s=num("relaunch_grace_s", Spec.relaunch_grace_s),
         legacy_launcher=raw.get("legacy_launcher"),
         lane_job=raw.get("lane_job", wid),
         env_pass=tuple(str(x) for x in raw.get("env_pass", entry.get("requires_env", []))),
-        **fields,
     )
 
 
