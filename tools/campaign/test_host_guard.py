@@ -78,7 +78,12 @@ class HostIdentity(Base):
         self.assertIn("architecture mismatch", v.reason)
 
     def test_an_unreadable_uuid_never_acknowledges_even_with_a_hostname(self) -> None:
-        for answers in ({}, {hc.IOREG_ARGV: OK(0, "garbage"), hc.HOSTNAME_ARGV: OK(0, "mac\n")}, {hc.IOREG_ARGV: OK(1, "")}):
+        cases: list[dict[tuple[str, ...], hc.CommandResult]] = [
+            {},
+            {hc.IOREG_ARGV: OK(0, "garbage"), hc.HOSTNAME_ARGV: OK(0, "mac\n")},
+            {hc.IOREG_ARGV: OK(1, "")},
+        ]
+        for answers in cases:
             with self.subTest(answers=answers):
                 v = self.guard(answers)("disk")
                 self.assertEqual((v.ok, v.host_key), (False, None))

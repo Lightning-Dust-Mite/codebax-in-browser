@@ -1950,7 +1950,7 @@ class HostGate(HostCaches):
             return self.DENY(kind) if kind == "docker" else host_guard.allow_all(kind)
 
         out = self.run_caches(execute=True, host_check=only_docker_denied)
-        cats = out["categories"]  # type: ignore[index]
+        cats = cast(dict[str, dict[str, Any]], out["categories"])
         self.assertEqual(cats["docker-dangling-images"]["status"], "NOT_ACKNOWLEDGED")
         self.assertEqual(cats["docker-build-cache"]["status"], "NOT_ACKNOWLEDGED")
         self.assertEqual(cats["uv-cache"]["status"], "ok")
