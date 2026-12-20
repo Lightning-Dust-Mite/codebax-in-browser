@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 import dispatch
+import host_guard
 import lane
 import reclaim as reclaim_mod
 
@@ -175,6 +176,7 @@ class TickResult:
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    host: dict[str, Any] = field(default_factory=dict)  # kind -> host_guard verdict, for every host-local action the tick considered
 
     @property
     def executable(self) -> bool:
@@ -219,9 +221,20 @@ def tick(
     admit: Callable[[str], tuple[str, str]] | None = None,
     reclaim: Callable[..., dict[str, Any]] | None = None,
     free_bytes: Callable[[], int] | None = None,
+    host_check: host_guard.HostCheck | None = None,
 ) -> TickResult:
     res = TickResult(mode="dry-run" if dry_run else "apply", now=now)
     store = dispatch.FileLane(paths.lane_home)
+
+    def host_ok(kind: str, what: str) -> bool:
+        """A host-local action runs only when the guard acknowledges this machine for `kind`; no guard = caller opted out."""
+        if host_check is None:
+            return True
+        v = host_check(kind, None)
+        res.host[kind] = v.as_json()
+        if not v.ok:
+            res.warnings.append(f"{host_guard.NOT_ACKNOWLEDGED}: {what} skipped ({v.reason})")
+        return v.ok
 
     # (a) reconcile from facts -----------------------------------------------------------------------------------------------
     ld = dispatch.load_all(paths, env, now, store)
@@ -244,28 +257,34 @@ def tick(
             pr_owned.setdefault(pr.ticket, []).append(pr)
 
     # (b) register eligible, absent workloads ---------------------------------------------------------------------------------
-    report = dispatch.sync(ld.registry, ld.ctx, store, apply=not dry_run)
+    report = dispatch.sync(ld.registry, ld.ctx, store, apply=not dry_run and host_ok("launcher_registry", "lane job registration"))
     res.to_register, res.registered = report.to_register, report.registered
     jobs = dict(store.snapshot()["jobs"])
 
     # (b2) disk housekeeping, bounded and rate limited. Reactive: free space for a refused heavy job, then the existing runner resumes
     # it. Preventive: free space is below reclaim_mod.PREVENTIVE_TRIGGER_BYTES, whether or not a heavy job is pending. -----------------
-    if admit and reclaim and not dry_run:
+    guard_kw: dict[str, Any] = {"host_check": host_check} if host_check is not None else {}  # lets reclaim gate its Docker caches
+    disk_ok = reclaim is not None and not dry_run and host_ok("disk", "admission check and disk reclaim")
+    if admit and reclaim and disk_ok:
         heavy = [n for n in pending_jobs(jobs) if str(jobs.get(n, {}).get("weight", "heavy")) == "heavy"]
         if heavy:
             verdict, detail = admit("heavy")
             if verdict == "REFUSE" and reclaim_mod.disk_gate_is_only_blocker(detail):
-                res.reclaim = reclaim()
+                res.reclaim = reclaim(**guard_kw)
                 if res.reclaim.get("ran"):
                     res.reclaim["admission_after"] = admit("heavy")[0]
-    if reclaim and free_bytes and not dry_run and not res.reclaim:
+    if reclaim and free_bytes and disk_ok and not res.reclaim:
         try:
             free = free_bytes()
         except OSError as e:
             res.warnings.append(f"preventive reclaim skipped: free space unreadable ({type(e).__name__}: {e})")
         else:
             if free < reclaim_mod.PREVENTIVE_TRIGGER_BYTES:
-                res.reclaim = {**reclaim(target_bytes=reclaim_mod.PREVENTIVE_TRIGGER_BYTES), "trigger": "preventive", "free_before": free}
+                res.reclaim = {
+                    **reclaim(target_bytes=reclaim_mod.PREVENTIVE_TRIGGER_BYTES, **guard_kw),
+                    "trigger": "preventive",
+                    "free_before": free,
+                }
 
     # (c) lane runner -----------------------------------------------------------------------------------------------------------
     alive = lock_alive(paths.lane_home, identity)
@@ -275,6 +294,8 @@ def tick(
     res.runner["busy"] = bool(alive and ready)
     if alive is None:
         res.warnings.append("lane.lock is unreadable: no runner is started (a held lock would make a second runner exit 75 anyway)")
+    elif ready and not alive and not dry_run and not host_ok("process", "lane runner start"):
+        res.runner["action"] = f"{host_guard.NOT_ACKNOWLEDGED}: runner not started"
     elif ready and not alive:
         script = lane_script or Path(__file__).resolve().parent / "lane.py"
         argv = [sys.executable, str(script), "--home", str(paths.lane_home), "run"]
@@ -406,6 +427,8 @@ def main(
     admit: Callable[[str], tuple[str, str]] | None = None,
     reclaim: Callable[..., dict[str, Any]] | None = None,
     free_bytes: Callable[[], int] | None = None,
+    host_guard_enabled: bool = False,
+    host_check: host_guard.HostCheck | None = None,
 ) -> int:
     p = argparse.ArgumentParser(
         prog="tick.py", description="Idempotent campaign step: reconcile, register, run the lane, list next actions."
@@ -455,6 +478,7 @@ def main(
             admit=admit,
             reclaim=reclaim,
             free_bytes=free_bytes,
+            host_check=host_check or (host_guard.HostGuard(paths.lane_home, bind=not args.dry_run) if host_guard_enabled else None),
         )
         matrix_path = None if args.dry_run else write_matrix(paths.campaign, res)
     except (OSError, ValueError) as ex:
@@ -463,7 +487,7 @@ def main(
     out: dict[str, Any] = {
         "mode": res.mode, "consumed_events": res.consumed, "unconsumed_events": res.pending_events, "registered": res.registered,
         "would_register": res.to_register if args.dry_run else [], "runner": res.runner,
-        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings,
+        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
     if args.print_matrix:
@@ -488,5 +512,6 @@ if __name__ == "__main__":
             admit=lane.system_admission,
             reclaim=host_cache_reclaim,
             free_bytes=reclaim_mod.free_on_data_volume,
+            host_guard_enabled=True,
         )
     )

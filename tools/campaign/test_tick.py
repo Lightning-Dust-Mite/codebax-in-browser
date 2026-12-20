@@ -1,12 +1,15 @@
 """Tests of the campaign tick (CIB-57): injected `gh`, process table, runner spawn and filesystem; a tmp campaign and a tmp lane home.
 Nothing here reaches the network, starts a process or touches ~/.cache or ~/lightning-dust-mite."""
 
+import contextlib
+import io
 import json
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import host_guard
 import lane
 import reclaim as reclaim_mod
 import tick
@@ -49,6 +52,8 @@ class TickBase(Base):
         slots: int = 3,
         admit: Any = None,
         reclaim: Any = None,
+        free_bytes: Any = None,
+        host_check: Any = None,
     ) -> tuple[tick.TickResult, Paths]:
         paths = self.paths(registry)
 
@@ -73,6 +78,8 @@ class TickBase(Base):
             spawn=spawn,
             admit=admit,
             reclaim=reclaim,
+            free_bytes=free_bytes,
+            host_check=host_check,
         )
         return res, paths
 
@@ -371,6 +378,71 @@ class NothingExecutable(TickBase):
         )  # fmt: skip
         self.assertEqual(rc, 0)
         self.assertEqual(LDM, "/srv/ldm")  # the injected host, not the real one
+
+
+DENY = lambda kind, resource=None: host_guard.Verdict(  # noqa: E731
+    False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "unit test refusal"
+)
+
+
+class HostGate(TickBase):
+    """CIB-57: an unacknowledged host reads and reconciles but never registers jobs, reclaims disk, asks admission or starts the runner."""
+
+    def reclaim_spy(self) -> tuple[list[Any], Any]:
+        calls: list[Any] = []
+
+        def rec(**kw: Any) -> dict[str, Any]:
+            calls.append(kw)
+            return {"ran": True}
+
+        return calls, rec
+
+    def test_registration_runner_reclaim_and_admission_are_all_refused_and_reported(self) -> None:
+        reg = registry_of(workload("sim"), workload("later"))
+        calls, rec = self.reclaim_spy()
+        asked: list[str] = []
+
+        def admit(weight: str) -> tuple[str, str]:
+            asked.append(weight)
+            return "REFUSE", DISK_ONLY
+
+        self.go(registry_of(workload("sim")), host_check=host_guard.allow_all)  # an earlier, acknowledged tick left a job behind
+        self.spawned.clear()
+        res, _ = self.go(
+            reg, host_check=DENY, admit=admit, reclaim=rec, free_bytes=lambda: 10 * reclaim_mod.GIB
+        )  # a second tick on the wrong machine
+        self.assertEqual((res.registered, self.spawned, calls, asked, res.reclaim), ([], [], [], [], {}))
+        self.assertEqual(list(self.jobs()), ["sim"])  # "later" was not registered
+        self.assertEqual(set(res.host), {"launcher_registry", "disk", "process"})
+        self.assertEqual(sum("NOT_ACKNOWLEDGED" in w for w in res.warnings), 3)
+        self.assertIn("NOT_ACKNOWLEDGED", res.runner["action"])
+
+    def test_the_read_only_reconcile_still_runs(self) -> None:
+        self.write("DISPATCH-QUEUE.json", [{"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"}])
+        res, _ = self.go(registry_of(workload("sim")), host_check=DENY)
+        self.assertEqual([a["task"] for a in res.next_actions], ["T1"])  # the coordinator still learns what is open
+
+    def test_an_acknowledged_host_changes_nothing_and_forwards_the_check_to_reclaim(self) -> None:
+        calls, rec = self.reclaim_spy()
+        res, _ = self.go(
+            registry_of(workload("sim")), host_check=host_guard.allow_all, reclaim=rec, free_bytes=lambda: 10 * reclaim_mod.GIB,
+            admit=lambda w: ("ADMIT", ""),
+        )  # fmt: skip
+        self.assertEqual((res.registered, len(self.spawned), len(calls)), (["sim"], 1, 1))
+        self.assertIs(calls[0]["host_check"], host_guard.allow_all)
+
+    def test_a_dry_run_never_asks_the_guard(self) -> None:
+        self.go(registry_of(workload("sim")), dry=True, host_check=lambda k, r=None: self.fail("dry run needs no acknowledgement"))
+
+    def test_main_builds_the_real_guard_only_when_enabled_and_prints_the_verdicts(self) -> None:
+        paths = self.paths(registry_of(workload("sim")))
+        argv = ["--campaign", str(self.camp), "--registry", str(paths.registry), "--lane-home", str(self.lane_home)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            tick.main(argv, env=self.env, now=NOW, gh=lambda: [], identity=self.identity, spawn=lambda *_: 1, host_check=DENY)
+        shown = json.loads(out.getvalue())
+        self.assertEqual(shown["registered"], [])
+        self.assertEqual(shown["host"]["launcher_registry"]["status"], "NOT_ACKNOWLEDGED")
 
 
 if __name__ == "__main__":

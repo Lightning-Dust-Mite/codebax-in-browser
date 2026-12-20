@@ -14,6 +14,7 @@ from typing import Any
 from unittest import mock
 
 import dispatch
+import host_guard
 import lane
 from campaign_resume import resume_prompt, run, write_marker
 from dispatch import (
@@ -1267,6 +1268,35 @@ class ClaimRace(unittest.TestCase):
             self.assertEqual(dispatch.claim(camp, ["T1"], NOW), ["T1"])
             self.assertEqual(dispatch.claim(camp, ["T1", "T2"], NOW + 10), ["T2"])
             self.assertEqual(dispatch.claim(camp, ["T1"], NOW + dispatch.CLAIM_TTL_S + 1), ["T1"])
+
+
+class HostGate(Base):
+    """CIB-57: `sync --apply` and `watchdog --mark` are host-local acts, refused (exit 3) on an unacknowledged host; reads are not."""
+
+    deny = staticmethod(lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine"))
+
+    def run_cli(self, *words: str, check: Any) -> tuple[int, str]:
+        base = ["--campaign", str(self.camp), "--registry", str(self.paths(registry_of(workload("w"))).registry)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = dispatch.main([*base, *words], env=self.env, now=NOW, store=self.store, host_check=check)
+        return rc, out.getvalue()
+
+    def test_sync_apply_is_refused_and_registers_nothing(self) -> None:
+        rc, out = self.run_cli("sync", "--apply", check=self.deny)
+        self.assertEqual((rc, json.loads(out)["status"], self.lane_jobs()), (3, "NOT_ACKNOWLEDGED", {}))
+
+    def test_sync_apply_registers_on_an_acknowledged_host_and_a_dry_run_needs_no_guard(self) -> None:
+        rc, _ = self.run_cli("sync", check=lambda k, r=None: self.fail("a dry run must not need an acknowledgement"))
+        self.assertEqual((rc, self.lane_jobs()), (0, {}))
+        rc, _ = self.run_cli("sync", "--apply", check=host_guard.allow_all)
+        self.assertEqual((rc, list(self.lane_jobs())), (0, ["w"]))
+
+    def test_watchdog_mark_is_refused_but_a_plain_watchdog_reads(self) -> None:
+        rc, out = self.run_cli("watchdog", "--mark", check=self.deny)
+        self.assertEqual((rc, json.loads(out)["kind"]), (3, "process"))
+        rc, _ = self.run_cli("watchdog", check=self.deny)
+        self.assertEqual(rc, 0)
 
 
 if __name__ == "__main__":
