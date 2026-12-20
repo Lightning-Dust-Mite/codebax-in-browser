@@ -1346,23 +1346,68 @@ class RecoverClaims(Base):
             dispatch.recover_claims(self.camp, NOW + i + 1, {"T1": "ORPHANED_PRODUCER"})
         self.assertEqual(self.state().failures["T1"], dispatch.MAX_TASK_FAILURES)
 
-    def test_the_cli_reads_the_job_registry_and_prints_what_it_freed(self) -> None:
+    def make_dead_job(self, tid: str = "J1") -> None:
         import campaign_resume
 
-        dispatch.claim(self.camp, ["J1"], NOW)
-        dead = os.getpid() + 7_000_000  # a pid no process has
-        campaign_resume.register_job(self.camp, "J1", pid=os.getpid(), command="worker")
-        job = self.camp / ".claude" / "jobs" / "J1.json"
+        dispatch.claim(self.camp, [tid], NOW)
+        campaign_resume.register_job(self.camp, tid, pid=os.getpid(), command="worker")
+        job = self.camp / ".claude" / "jobs" / f"{tid}.json"
         rec = json.loads(job.read_text(encoding="utf-8"))
-        rec["pid"] = dead
+        rec["pid"], rec["started"] = os.getpid() + 7_000_000, NOW + 1  # a pid no process has, started after the claim
         job.write_text(json.dumps(rec), encoding="utf-8")
+
+    def cli(self, *words: str, check: Any = None) -> tuple[int, Any]:
         out = io.StringIO()
+        reg = str(self.paths(registry_of(workload("w"))).registry)
         with contextlib.redirect_stdout(out):
             rc = dispatch.main(
-                ["--campaign", str(self.camp), "--registry", str(self.paths(registry_of(workload("w"))).registry), "recover-claims"],
-                env=self.env, now=NOW + 5, store=self.store,
+                ["--campaign", str(self.camp), "--registry", reg, "recover-claims", *words],
+                env=self.env, now=NOW + 5, store=self.store, host_check=check,
             )  # fmt: skip
-        self.assertEqual((rc, [r["verdict"] for r in json.loads(out.getvalue())]), (0, ["LOST_MARKER"]))
+        return rc, json.loads(out.getvalue())
+
+    def test_the_cli_reports_only_by_default_and_writes_nothing(self) -> None:
+        self.make_dead_job()
+        rc, body = self.cli(check=host_guard.allow_all)
+        self.assertEqual((rc, [(r["verdict"], r["applied"]) for r in body]), (0, [("LOST_MARKER", False)]))
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures, st.flagged), (["J1"], {}, {}))
+
+    def test_the_cli_apply_is_refused_on_an_unacknowledged_host_and_leaves_everything_alone(self) -> None:
+        self.make_dead_job()
+        deny = lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine")  # noqa: E731
+        rc, body = self.cli("--apply", check=deny)
+        self.assertEqual((rc, body["status"]), (3, "NOT_ACKNOWLEDGED"))
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures), (["J1"], {}))
+        rc, body = self.cli("--apply", check=host_guard.allow_all)
+        self.assertEqual((rc, [r["verdict"] for r in body], self.state().failures), (0, ["LOST_MARKER"], {"J1": 1}))
+
+    def test_a_marker_that_arrived_before_the_judgement_is_never_mistaken_for_a_loss(self) -> None:
+        self.make_dead_job()
+        (self.camp / ".claude" / "completions").mkdir(parents=True)
+        (self.camp / ".claude" / "completions" / "J1.json").write_text(json.dumps({"id": "J1", "rc": 0}), encoding="utf-8")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5), [])  # judged from the files at that moment, inside the lock
+        self.assertEqual(self.state().failures, {})
+
+    def test_a_job_record_without_a_numeric_started_does_not_belong_to_the_claim(self) -> None:
+        self.make_dead_job()
+        job = self.camp / ".claude" / "jobs" / "J1.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        del rec["started"]
+        job.write_text(json.dumps(rec), encoding="utf-8")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5), [])
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5, {"J1": "ORPHANED_PRODUCER"}, {}), [])  # injected form agrees
+
+    def test_a_late_marker_of_an_already_recovered_loss_is_not_a_second_failure(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        self.assertEqual(self.state().failures, {"w": 1})
+        write_marker(self.camp, "w", 1, now=NOW + 50)  # the worker's failure report finally arrives
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 60, self.store)
+        res = consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        self.assertEqual((res.failed, self.state().failures), (["w"], {"w": 1}))
+        self.assertNotIn("claim:w", self.state().flagged)
 
 
 if __name__ == "__main__":

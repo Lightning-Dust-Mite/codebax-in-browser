@@ -4,6 +4,7 @@ Nothing here reaches the network, starts a process or touches ~/.cache or ~/ligh
 import contextlib
 import io
 import json
+import os
 import unittest
 from pathlib import Path
 from typing import Any
@@ -414,8 +415,28 @@ class HostGate(TickBase):
         self.assertEqual((res.registered, self.spawned, calls, asked, res.reclaim), ([], [], [], [], {}))
         self.assertEqual(list(self.jobs()), ["sim"])  # "later" was not registered
         self.assertEqual(set(res.host), {"launcher_registry", "disk", "process"})
-        self.assertEqual(sum("NOT_ACKNOWLEDGED" in w for w in res.warnings), 3)
+        self.assertEqual(sum("NOT_ACKNOWLEDGED" in w for w in res.warnings), 4)  # registration, disk, process (runner, claim recovery)
         self.assertIn("NOT_ACKNOWLEDGED", res.runner["action"])
+
+    def test_claim_recovery_judges_local_pids_so_an_unacknowledged_host_leaves_claims_and_failures_untouched(self) -> None:
+        import campaign_resume
+        import dispatch
+
+        dispatch.claim(self.camp, ["T1"], NOW)
+        campaign_resume.register_job(self.camp, "T1", pid=os.getpid(), command="worker")
+        job = self.camp / ".claude" / "jobs" / "T1.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        rec["pid"], rec["started"] = os.getpid() + 7_000_000, NOW + 1  # a pid no process on THIS host has, started after the claim
+        job.write_text(json.dumps(rec), encoding="utf-8")
+        reg = registry_of(workload("sim", weight="light"))
+        res, _ = self.go(reg, host_check=DENY)
+        st = dispatch.read_state(dispatch.state_path(self.camp))
+        self.assertEqual((res.recovered_claims, sorted(st.claims), st.failures, st.flagged), ([], ["T1"], {}, {}))
+        self.assertTrue(any("claim recovery skipped" in w for w in res.warnings))
+        res, _ = self.go(reg, dry=True, host_check=lambda k, r=None: self.fail("a dry run recovers nothing and needs no acknowledgement"))
+        self.assertEqual(res.recovered_claims, [])
+        res, _ = self.go(reg, host_check=host_guard.allow_all)  # the acknowledged machine does recover it
+        self.assertEqual([r["verdict"] for r in res.recovered_claims], ["LOST_MARKER"])
 
     def test_the_read_only_reconcile_still_runs(self) -> None:
         self.write("DISPATCH-QUEUE.json", [{"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"}])
