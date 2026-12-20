@@ -14,7 +14,8 @@ Sub-commands (JSON on stdout; `--campaign DIR` is the campaign directory):
 * `consume`     process completion events (a finished lane job, a worker marker) exactly once: release successors, free claims,
                 emit the next plan. Idempotent; never moves a marker (the launcher's ledger depends on unconsumed markers).
 * `recover-claims`  free a claim whose worker died without a marker (LOST_MARKER, one failure counted) or that outlived CLAIM_TTL_S
-                (CLAIM_EXPIRED, recorded only); each is recorded once under `flagged` as `claim:<id>`. `tick` does this every real run.
+                (CLAIM_EXPIRED, recorded only). REPORT-ONLY unless `--apply`, which is host-checked (it judges local pids); each freed
+                claim is recorded once under `flagged` as `claim:<id>`. `tick` does this on every real run, host-checked.
 * `watchdog`    report watchers that are obsolete, expired, self-matching or unverifiable. It only REPORTS (or `--mark`s its own
                 state); it never signals anything.
 * `status`      one summary: derived campaign status, lane, eligible workloads, tasks, watchers.
@@ -850,8 +851,10 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
                 result.ignored.append(ev.id)
                 continue
             st.claims.pop(ev.subject, None)
+            already_counted = st.flagged.pop(f"claim:{ev.subject}", {}).get("verdict") == "LOST_MARKER"
             if not ev.ok:
-                st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
+                if not already_counted:  # recover_claims counted this worker's loss already: a late marker is not a second failure
+                    st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
                 result.failed.append(ev.subject)
                 continue
             if ev.subject not in st.done:
@@ -879,31 +882,42 @@ def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
 
 
 def recover_claims(
-    campaign: Path, now: float, statuses: Mapping[str, str] | None = None, started: Mapping[str, float] | None = None
+    campaign: Path,
+    now: float,
+    statuses: Mapping[str, str] | None = None,
+    started: Mapping[str, float] | None = None,
+    apply: bool = True,
 ) -> list[dict[str, Any]]:
-    """Release claims that can no longer be honoured and record why, once, in `flagged` under `claim:<id>`.
+    """Release claims that can no longer be honoured and record why, in `flagged` under `claim:<id>` (one entry per freed claim).
 
     * LOST_MARKER: the claim's registered job (`campaign_resume` job id == task id) has no live producer and no marker, so the worker died
       or its marker was lost. The claim is freed now instead of after CLAIM_TTL_S and one failure is counted (the existing quarantine after
-      MAX_TASK_FAILURES then bounds repeated loss).
+      MAX_TASK_FAILURES then bounds repeated loss). The judgement is made INSIDE the state lock from the current marker and job files, so a
+      marker that arrived meanwhile is never mistaken for a loss. If the worker's marker still turns up later, `consume` does not count a
+      second failure for it.
     * CLAIM_EXPIRED: older than CLAIM_TTL_S with no completion event. Selection already treats it as free; this records the fact and
-      frees the entry, and counts no failure (an unreported long task must not be quarantined by the clock alone).
+      frees the entry, and counts no failure (an unreported long task must not be quarantined by the clock alone). A worker that never
+      registers a job is bounded ONLY by this: it is re-offered every CLAIM_TTL_S (6 h) without a failure count.
 
-    A job record older than the claim belongs to an EARLIER worker (it is what the previous recovery already judged) and never counts, so a
-    re-offered task is not condemned by the corpse of its previous attempt. A younger claim whose job is alive or unknown is never touched.
-    Idempotent: a freed claim is not recorded again."""
-    if statuses is None:
-        statuses = {r["id"]: r["status"] for r in campaign_resume.list_jobs(campaign, now)}
-        started = {}
-        for jid in statuses:
-            job = campaign_resume.read_job(campaign, jid) or {}
-            if isinstance(job.get("started"), (int, float)):
-                started[jid] = float(job["started"])
+    The registered pid must be the worker itself: a wrapper pid that exits early makes the claim look lost and frees it while the worker
+    still runs. A job record that is older than the claim, or has no numeric `started`, does not belong to this claim and never counts, so
+    a re-offered task is not condemned by the corpse of its previous attempt. A younger claim whose job is alive or unknown is never
+    touched. Judging a pid is meaningful on one machine only: callers must have a host_guard acknowledgement (tick and the CLI do).
+    `apply=False` only reports what would be freed. Idempotent: a freed claim is not recorded again. `statuses`/`started` inject the
+    job facts for tests."""
     out: list[dict[str, Any]] = []
-    with locked_state(state_path(campaign)) as st:
+    ctx = locked_state(state_path(campaign)) if apply else contextlib.nullcontext(read_state(state_path(campaign)))
+    with ctx as st:
         for tid, at in sorted(st.claims.items()):
-            of_this_claim = started is None or started.get(tid, at) >= at
-            if statuses.get(tid) == "ORPHANED_PRODUCER" and of_this_claim:
+            if statuses is not None:
+                status = statuses.get(tid, "")
+                begun = None if started is None else started.get(tid)
+                of_this_claim = started is None or (begun is not None and begun >= at)
+            else:
+                status = campaign_resume.job_status(campaign, tid, now) if campaign_resume.read_job(campaign, tid) else ""
+                raw = (campaign_resume.read_job(campaign, tid) or {}).get("started")
+                of_this_claim = isinstance(raw, (int, float)) and not isinstance(raw, bool) and float(raw) >= at
+            if status == "ORPHANED_PRODUCER" and of_this_claim:
                 verdict = "LOST_MARKER"
                 st.failures[tid] = st.failures.get(tid, 0) + 1
             elif now - at >= CLAIM_TTL_S:
@@ -912,7 +926,7 @@ def recover_claims(
                 continue
             del st.claims[tid]
             st.flagged[f"claim:{tid}"] = {"first_seen": now, "verdict": verdict, "codes": [verdict.lower()], "claimed_at": at}
-            out.append({"task": tid, "verdict": verdict, "claimed_at": at})
+            out.append({"task": tid, "verdict": verdict, "claimed_at": at, "applied": apply})
     return out
 
 
@@ -1227,7 +1241,10 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
     sub.add_parser("consume").add_argument("--slots", type=int, default=3)
     w = sub.add_parser("watchdog")
     w.add_argument("--mark", action="store_true", help="record findings in the dispatch state (never signals anything)")
-    sub.add_parser("recover-claims", help="free expired claims and claims whose worker died without a marker; records each in the state")
+    rc = sub.add_parser(
+        "recover-claims", help="free expired claims and claims whose worker died without a marker; report-only unless --apply"
+    )
+    rc.add_argument("--apply", action="store_true", help="write: free the claims, count the failures, record them (host-checked)")
     sub.add_parser("status")
     sub.add_parser("validate")
     args = p.parse_args(argv)
@@ -1272,7 +1289,10 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
             res = consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs)
             _dump({"consumed": asdict(res), "plan": build_plan(paths, e, t, args.slots, store)})
         elif args.cmd == "recover-claims":
-            _dump(recover_claims(paths.campaign, t))
+            if args.apply and check is not None and not (verdict := check("process", None)).ok:
+                _dump(host_guard.refusal(verdict))  # judging local pids on a machine that is not acknowledged would free live claims
+                return EXIT_NOT_ACKNOWLEDGED
+            _dump(recover_claims(paths.campaign, t, apply=args.apply))
         elif args.cmd == "watchdog":
             reports = run_watchdog(paths, e, t, identity, args.mark)
             _dump([asdict(r) for r in reports])

@@ -244,7 +244,8 @@ def tick(
         res.pending_events = [e.id for e in dispatch.collect_events(paths.campaign, ld.lane_jobs) if e.id not in seen]
     else:
         res.consumed = dispatch.consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs).new_events
-        res.recovered_claims = dispatch.recover_claims(paths.campaign, now)
+        if host_ok("process", "claim recovery"):  # it judges local pids: only on the machine the guard acknowledges
+            res.recovered_claims = dispatch.recover_claims(paths.campaign, now)
         ld = dispatch.load_all(paths, env, now, store)
     prs: list[PullRequest] = []
     try:
