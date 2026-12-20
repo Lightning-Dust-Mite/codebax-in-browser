@@ -18,6 +18,7 @@ from typing import Any, cast
 from unittest import mock
 from xml.etree import ElementTree as ET
 
+import host_guard
 import reclaim
 
 GIT_ENV = {
@@ -947,7 +948,7 @@ class HostCaches(Fixture):
         with mock.patch.object(reclaim, "clean_host_caches", return_value={}) as spy, redirect_stdout(StringIO()):
             self.assertEqual(reclaim.main(["host-cache", "--audit-log", str(self.audit)]), 0)
             self.assertIs(spy.call_args.kwargs["execute"], False)
-            reclaim.main(["host-cache", "--execute", "--audit-log", str(self.audit)])
+            reclaim.main(["host-cache", "--execute", "--audit-log", str(self.audit)], host_check=host_guard.allow_all)
             self.assertIs(spy.call_args.kwargs["execute"], True)
 
 
@@ -1015,7 +1016,7 @@ class Retention(Fixture):
             self.assertEqual(reclaim.main(["retention", "--audit-log", str(self.audit)]), 0)
             self.assertIs(spy.call_args.kwargs["execute"], False)
             self.assertEqual(spy.call_args.kwargs["min_idle_s"], 7 * self.DAY)
-            reclaim.main(["retention", "--execute", "--audit-log", str(self.audit)])
+            reclaim.main(["retention", "--execute", "--audit-log", str(self.audit)], host_check=host_guard.allow_all)
             self.assertIs(spy.call_args.kwargs["execute"], True)
 
     def test_a_non_positive_or_non_finite_idle_time_is_rejected_by_the_cli_and_by_apply(self) -> None:
@@ -1917,10 +1918,10 @@ class Housekeeping(PreviewBase):
         self.assertEqual(kw["preview_kw"]["root"], self.pv)
         self.assertEqual(kw["lock_path"], self.lock)
         with mock.patch.object(reclaim, "housekeeping", side_effect=RuntimeError("x")), redirect_stdout(StringIO()) as buf:
-            self.assertEqual(reclaim.main(["housekeeping", "--execute"]), 0)
+            self.assertEqual(reclaim.main(["housekeeping", "--execute"], host_check=host_guard.allow_all), 0)
         self.assertIn("RuntimeError", buf.getvalue())
         with mock.patch.object(reclaim, "housekeeping", return_value={}) as spy2, redirect_stdout(StringIO()):
-            reclaim.main(["housekeeping", "--execute"])
+            reclaim.main(["housekeeping", "--execute"], host_check=host_guard.allow_all)
         self.assertTrue(spy2.call_args.kwargs["execute"])
 
     def test_cli_preview_retention_wiring(self) -> None:
