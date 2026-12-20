@@ -154,11 +154,24 @@ class OneNotificationPerEvent(WatchRig):
         )
         self.assertIn("deadline_expired", out.getvalue())
         self.assertEqual(self.clock.now(), 1_000_000.0)  # it did not even sleep: the first poll had news
-        self.set_state(state=wx.ST_FAILED, detail="boom")
+        self.set_state(state=wx.ST_IDLE, deadline=self.clock.now() + 10_000, updated=self.clock.now())
+        (self.out / "run1.json").write_text(valid_result(), encoding="utf-8")
         out2 = io.StringIO()
         ww.watch(self.spec, self.paths, self.camp, rt, self.p.build(), interval_s=10, keep_running=True, max_polls=3, out=out2)
-        self.assertIn("executor_failed", out2.getvalue())
+        self.assertEqual(out2.getvalue().count("run_valid"), 1)
         self.assertEqual(self.clock.now(), 1_000_030.0)  # three polls, each followed by its sleep
+
+    def test_a_terminal_state_ends_a_keep_running_watcher_once_its_events_are_flushed(self) -> None:
+        self.set_state(state=wx.ST_FAILED, detail="boom")
+        out = io.StringIO()
+        ww.watch(self.spec, self.paths, self.camp, self.rt(), self.p.build(), interval_s=10, keep_running=True, max_polls=50, out=out)
+        self.assertIn("executor_failed", out.getvalue())
+        self.assertEqual(self.clock.now(), 1_000_000.0)  # it exited at once instead of polling a finished workload forever
+
+    def test_the_file_of_a_recorded_child_is_not_validated_while_a_survivor_may_still_write_it(self) -> None:
+        self.set_state(state=wx.ST_ADMITTING, child={"pid": 777, "start": "C", "run": 2})  # executor died, survivor still running
+        (self.out / "run2.json").write_text("{ half", encoding="utf-8")
+        self.assertEqual([e for e in self.poll() if e.kind == "artifact_invalid"], [])
 
 
 class Rearm(WatchRig):

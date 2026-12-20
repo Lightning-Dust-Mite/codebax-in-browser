@@ -304,14 +304,11 @@ class SingleOwner(Rig):
         self.assertFalse(ok)
         self.assertIn("4242", why)
 
-    def test_a_dead_holder_a_reused_pid_and_a_pre_reboot_lock_are_stale(self) -> None:
+    def test_a_dead_holder_and_a_reused_pid_are_stale(self) -> None:
         self.lock(4242, "T1", "BOOT1")  # the holder is gone
         self.assertTrue(self.second()[0])
         self.alive[4242] = "OTHER"  # its pid now belongs to a different process
         self.lock(4242, "T1", "BOOT1")
-        self.assertTrue(self.second()[0])
-        self.alive[4242] = "T1"  # same pid, same start token, but recorded under the previous boot: a reboot happened
-        self.lock(4242, "T1", "BOOT0")
         self.assertTrue(self.second()[0])
 
     def test_an_unreadable_lock_is_replaced_and_an_unreadable_boot_falls_back_to_pid_and_start(self) -> None:
@@ -323,11 +320,19 @@ class SingleOwner(Rig):
         self.lock(4242, "T1", "BOOT0")
         self.assertFalse(self.second()[0])
 
-    def test_lock_alive_reports_dead_after_a_boot_change(self) -> None:
+    def test_a_live_pid_and_start_is_respected_whatever_the_boot_token_says(self) -> None:
+        """kern.boottime moves with the wall clock: it must never make a live executor look dead (a second run would overlap)."""
         self.alive[4242] = "T1"
-        self.lock(4242, "T1", "BOOT1")
+        self.lock(4242, "T1", "BOOT0")
+        self.boot_value = "BOOT-AFTER-A-CLOCK-STEP"
+        ok, why = self.second()
+        self.assertFalse(ok)
+        self.assertIn("4242", why)
+        self.assertTrue(wx.lock_alive(self.paths, lambda p: self.alive.get(p), "BOOT-AFTER-A-CLOCK-STEP"))
         self.assertTrue(wx.lock_alive(self.paths, lambda p: self.alive.get(p), "BOOT1"))
-        self.assertFalse(wx.lock_alive(self.paths, lambda p: self.alive.get(p), "BOOT2"))
+        del self.alive[4242]  # only a dead pid (or another start time) makes it stale, boot token or not
+        self.assertFalse(wx.lock_alive(self.paths, lambda p: self.alive.get(p), "BOOT0"))
+        self.assertTrue(self.second()[0])
 
     def test_the_legacy_launcher_or_an_unpaused_lane_job_blocks_with_one_marker_and_clears_itself(self) -> None:
         spec = self.make_spec(legacy_launcher="ab_launcher.sh", lane_job="ab")
@@ -342,6 +347,76 @@ class SingleOwner(Rig):
         self.lane_job(paused=True)
         self.assertEqual(self.go(spec), 0)
         self.assertIsNone(self.state().attention)
+
+    def test_a_surviving_child_is_waited_for_even_if_the_boot_token_changed(self) -> None:
+        self.alive[777] = "CHILD"
+        self.out.mkdir()
+        self.paths.home.mkdir(parents=True)
+        with wx.locked_state(self.paths) as st:
+            st.deadline = self.clock.now() + 10_000
+            st.child = {"pid": 777, "start": "CHILD", "boot": "OLD", "run": 1}
+        sleeps: list[float] = []
+
+        def sleep(s: float) -> None:
+            sleeps.append(s)
+            self.clock.sleep(s)
+            if len(sleeps) == 2:
+                self.alive.pop(777)
+
+        ex = wx.Executor(self.make_spec(runs=1), self.paths, self.camp, self.rt(sleep=sleep), {})
+        self.assertEqual(ex.wait_survivor(), "ended")
+        self.assertGreaterEqual(len(sleeps), 2)
+
+    def test_a_process_of_the_workload_that_is_not_our_child_blocks_every_run_not_only_the_first(self) -> None:
+        spec = self.make_spec(runs=2, foreign_markers=("storeQuotaRun.mjs",), env_pass=("CHROME_BIN",))
+        chrome = "/apps/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        self.processes = [(555, "node tools/chrome-e2e/storeQuotaRun.mjs --arm all --out /x/run3.json")]  # a killed launcher's orphan
+        self.assertEqual(self.go(spec), wx.EXIT_BLOCKED)
+        self.assertEqual(self.spawned, [])
+        self.assertIn("pid 555", self.state().detail)
+        self.processes = [(556, f"{chrome} --remote-debugging-port=0")]  # its Chrome, via CHROME_BIN
+        self.assertEqual(self.go(spec, environ={"CHROME_BIN": chrome}), wx.EXIT_BLOCKED)
+        self.assertEqual(len(self.markers()), 2)  # a different process is a different event
+        self.processes = []
+        appears: list[int] = []
+
+        def late_orphan_after_run_one() -> list[tuple[int, str]]:
+            return [(557, "node storeQuotaRun.mjs")] if appears else []
+
+        orig = self.finish
+
+        def finish(pid: int, out: Path, content: str | None) -> None:
+            orig(pid, out, content)
+            appears.append(pid)
+
+        self.finish = finish  # type: ignore[method-assign]
+        self.assertEqual(self.go(spec, processes=late_orphan_after_run_one), wx.EXIT_BLOCKED)
+        self.assertEqual(len(self.spawned), 1)  # run 1 started, the orphan appeared meanwhile, run 2 was refused: re-checked per run
+
+    def test_the_executors_own_child_tree_is_not_foreign(self) -> None:
+        spec = self.make_spec(runs=1, foreign_markers=("storeQuotaRun.mjs",))
+        self.out.mkdir()
+        self.paths.home.mkdir(parents=True)
+        with wx.locked_state(self.paths) as st:
+            st.child = {"pid": 800, "start": "C", "run": 1}
+        self.processes = [(800, "node storeQuotaRun.mjs"), (801, "chrome storeQuotaRun.mjs-profile")]
+        rt = self.rt(parents=lambda: {801: 800, 5: 1})
+        self.assertIsNone(wx.Executor(spec, self.paths, self.camp, rt, {}).foreign())
+        rt2 = self.rt(parents=lambda: {5: 1})
+        self.assertIn("pid 801", wx.Executor(spec, self.paths, self.camp, rt2, {}).foreign() or "")
+
+    def test_a_valid_run_with_a_mid_run_pressure_note_gets_a_notes_sidecar(self) -> None:
+        self.plans = [{"duration": 500.0}]
+        self.verdicts = [("ADMIT", "a"), ("ADMIT", "b"), ("REFUSE", "REFUSE heavy | reason: memory pressure high")]
+        self.assertEqual(self.go(self.make_spec(runs=2)), 0)
+        notes = (self.out / "run1.notes").read_text(encoding="utf-8")
+        self.assertIn("memory pressure", notes)
+        self.assertFalse((self.out / "run2.notes").exists())  # the clean run has none
+
+    def test_a_valid_run_with_failing_assertions_still_counts(self) -> None:
+        self.plans = [{"write": valid_result().replace('"complete"', '"complete", "verdict": "FAIL", "failed": 2')}]
+        self.assertEqual(self.go(self.make_spec(runs=1)), 0)
+        self.assertEqual(self.state().valid_runs, [1])
 
     def test_a_surviving_child_of_a_killed_executor_is_waited_for_never_overlapped(self) -> None:
         self.alive[777] = "CHILD"
@@ -391,6 +466,24 @@ class Validation(unittest.TestCase):
         ):  # fmt: skip
             with self.subTest(word=word):
                 self.assertIn(word, self.check(text) or "")
+
+
+class HostMarker(Rig):
+    def test_a_host_guard_refusal_under_launchd_writes_one_marker_per_distinct_reason(self) -> None:
+        here = Path(__file__).resolve().parent
+        spec = self.root / "spec.json"
+        shipped = json.loads((here / "executors" / "cib30-touch-ab.json").read_text(encoding="utf-8"))
+        spec.write_text(json.dumps({**shipped, "out_dir": str(self.out)}), encoding="utf-8")
+
+        def deny(kind: str, resource: str | None = None) -> host_guard.Verdict:
+            return host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine")
+
+        env = dispatch.Env(ldm=self.root, repo=self.root, home=self.root, environ={})
+        argv = ["--lane-home", str(self.lane), "--campaign", str(self.camp), "--registry", str(here / "workloads.json")]
+        for _ in range(3):
+            self.assertEqual(wx.main([*argv, "run", "--spec", str(spec)], rt=self.rt(host_check=deny), env=env), wx.EXIT_NOT_ACKNOWLEDGED)
+        self.assertEqual(len(self.markers()), 1)
+        self.assertTrue(self.markers()[0].startswith("executor-cib30-touch-ab-host-"))
 
 
 class HostGate(Rig):

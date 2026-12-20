@@ -489,6 +489,14 @@ class ExecutorWiring(TickBase):
         d = stop_gate.classify(res, None)
         self.assertEqual((d.allow, d.kind, d.in_flight), (False, "in_flight", ["executor ab (RUNNING)"]))
 
+    def test_an_unreadable_state_file_is_an_attention_action_not_a_silent_skip(self) -> None:
+        paths = self.executor("ab", wx.ST_RUNNING)
+        paths.state.write_text("{ not json", encoding="utf-8")
+        res, _ = self.go(registry_of(), dry=True)
+        [act] = [a for a in res.next_actions if a["action"] == "executor_attention"]
+        self.assertEqual((act["workload"], act["kind"]), ("ab", "unreadable_state"))
+        self.assertEqual(stop_gate.classify(res, None).kind, "eligible")
+
     def test_a_finished_executor_adds_no_row_and_no_action(self) -> None:
         self.executor("ab", wx.ST_DONE)
         res, _ = self.go(registry_of(), dry=True)

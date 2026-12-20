@@ -203,21 +203,35 @@ class LauncherKilledMidRun(ExecutorSandbox):
 
 
 class RebootSimulation(ExecutorSandbox):
-    def test_a_lock_and_a_child_from_before_the_reboot_are_stale_even_though_their_pids_exist(self) -> None:
-        if wx.boot_token() is None:
-            self.skipTest("kern.boottime is not readable on this platform: the boot token falls back to pid + start")
-        old_world = self.spawn(["sleep", "60"])  # a process that happens to hold the old pid: same pid, same start time
-        start = lane.process_start(old_world.pid)
+    def test_a_lock_and_a_child_left_by_the_previous_boot_are_stale_because_their_processes_are_gone(self) -> None:
+        gone = self.spawn(["true"])
+        gone.wait(timeout=30)
         self.paths.home.mkdir(parents=True)
-        self.paths.lock.write_text(json.dumps({"pid": old_world.pid, "start": start, "boot": "1"}), encoding="utf-8")
+        self.paths.lock.write_text(json.dumps({"pid": gone.pid, "start": "Sat Dec 19 08:00:00 2026", "boot": "1"}), encoding="utf-8")
         with wx.locked_state(self.paths) as st:
             st.state, st.deadline = wx.ST_RUNNING, time.time() + 3600
-            st.child = {"pid": old_world.pid, "start": start, "boot": "1", "run": 1}
-        before = time.time()
-        p = self.executor("run")  # must neither refuse (live-looking lock) nor wait 60 s for the "surviving child"
+            st.child = {"pid": gone.pid, "start": "Sat Dec 19 08:00:00 2026", "boot": "1", "run": 1}
+        p = self.executor("run")
         self.assertEqual((p.returncode, p.stderr), (0, ""))
-        self.assertLess(time.time() - before, 30)
         self.assertEqual(len(self.valid_runs()), 3)
+
+    def test_a_pid_reused_after_the_reboot_by_a_process_with_another_start_time_is_stale(self) -> None:
+        other = self.spawn(["sleep", "60"])
+        self.paths.home.mkdir(parents=True)
+        self.paths.lock.write_text(json.dumps({"pid": other.pid, "start": "Sat Dec 19 08:00:00 2026", "boot": "1"}), encoding="utf-8")
+        p = self.executor("run")
+        self.assertEqual((p.returncode, p.stderr), (0, ""))
+
+    def test_a_live_pid_with_the_right_start_is_respected_even_when_the_boot_token_differs(self) -> None:
+        """A wall-clock step moves kern.boottime: the live executor must not be declared dead and overlapped."""
+        holder = self.spawn(["sleep", "60"])
+        self.paths.home.mkdir(parents=True)
+        self.paths.lock.write_text(
+            json.dumps({"pid": holder.pid, "start": lane.process_start(holder.pid), "boot": "a-different-boot-token"}), encoding="utf-8"
+        )
+        p = self.executor("run")
+        self.assertEqual(p.returncode, wx.EXIT_LOCKED)
+        self.assertEqual(self.valid_runs(), [])
 
     def test_the_same_lock_under_the_current_boot_is_respected(self) -> None:
         holder = self.spawn(["sleep", "60"])
