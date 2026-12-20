@@ -205,6 +205,7 @@ class TickResult:
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    recovered_claims: list[dict[str, Any]] = field(default_factory=list)
     host: dict[str, Any] = field(default_factory=dict)  # kind -> host_guard verdict, for every host-local action the tick considered
 
     @property
@@ -272,6 +273,8 @@ def tick(
         res.pending_events = [e.id for e in dispatch.collect_events(paths.campaign, ld.lane_jobs) if e.id not in seen]
     else:
         res.consumed = dispatch.consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs).new_events
+        if host_ok("process", "claim recovery"):  # it judges local pids: only on the machine the guard acknowledges
+            res.recovered_claims = dispatch.recover_claims(paths.campaign, now)
         ld = dispatch.load_all(paths, env, now, store)
     prs: list[PullRequest] = []
     try:
@@ -541,7 +544,7 @@ def main(
     out: dict[str, Any] = {
         "mode": res.mode, "consumed_events": res.consumed, "unconsumed_events": res.pending_events, "registered": res.registered,
         "would_register": res.to_register if args.dry_run else [], "runner": res.runner,
-        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host,
+        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host, "recovered_claims": res.recovered_claims,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
     out["watchers_rearmed"] = res.watchers_rearmed

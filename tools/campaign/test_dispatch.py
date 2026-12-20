@@ -1299,5 +1299,193 @@ class HostGate(Base):
         self.assertEqual(rc, 0)
 
 
+class RecoverClaims(Base):
+    """CIB-57 (g): a claim is freed, and the fact recorded once, when its worker died without a marker or it outlived CLAIM_TTL_S."""
+
+    def state(self) -> dispatch.DispatchState:
+        return dispatch.read_state(dispatch.state_path(self.camp))
+
+    def test_a_dead_producer_without_a_marker_frees_the_claim_now_counts_one_failure_and_records_it_once(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        out = dispatch.recover_claims(self.camp, NOW + 60, {"T1": "ORPHANED_PRODUCER"})
+        self.assertEqual([(r["task"], r["verdict"]) for r in out], [("T1", "LOST_MARKER")])
+        st = self.state()
+        self.assertEqual((st.claims, st.failures), ({}, {"T1": 1}))
+        self.assertEqual(st.flagged["claim:T1"]["verdict"], "LOST_MARKER")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 120, {"T1": "ORPHANED_PRODUCER"}), [])  # recorded once, not again
+        self.assertEqual(self.state().failures, {"T1": 1})
+
+    def test_an_expired_claim_is_recorded_and_freed_without_counting_a_failure(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + dispatch.CLAIM_TTL_S - 1, {}), [])
+        out = dispatch.recover_claims(self.camp, NOW + dispatch.CLAIM_TTL_S, {})
+        self.assertEqual([(r["task"], r["verdict"]) for r in out], [("T1", "CLAIM_EXPIRED")])
+        st = self.state()
+        self.assertEqual((st.claims, st.failures, st.flagged["claim:T1"]["verdict"]), ({}, {}, "CLAIM_EXPIRED"))
+
+    def test_a_live_unknown_or_finished_job_keeps_a_young_claim(self) -> None:
+        dispatch.claim(self.camp, ["T1", "T2", "T3", "T4"], NOW)
+        statuses = {"T1": "RUNNING", "T3": "DONE", "T4": "OVERDUE"}  # T2 has no registered job at all
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 60, statuses), [])
+        self.assertEqual(sorted(self.state().claims), ["T1", "T2", "T3", "T4"])
+
+    def test_the_corpse_of_an_earlier_attempt_does_not_condemn_a_re_offered_task(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"T1": "ORPHANED_PRODUCER"}, {"T1": NOW + 0.5})
+        dispatch.claim(self.camp, ["T1"], NOW + 100)  # offered again; the old job record still says ORPHANED_PRODUCER
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 200, {"T1": "ORPHANED_PRODUCER"}, {"T1": NOW + 0.5}), [])
+        self.assertEqual(self.state().failures, {"T1": 1})
+        dead_again = {"T1": NOW + 150}  # a NEW worker registered after the re-offer and died too
+        out = dispatch.recover_claims(self.camp, NOW + 300, {"T1": "ORPHANED_PRODUCER"}, dead_again)
+        self.assertEqual([r["verdict"] for r in out], ["LOST_MARKER"])
+        self.assertEqual(self.state().failures, {"T1": 2})
+
+    def test_repeated_loss_quarantines_the_task_through_the_existing_failure_limit(self) -> None:
+        for i in range(dispatch.MAX_TASK_FAILURES):
+            dispatch.claim(self.camp, ["T1"], NOW + i)
+            dispatch.recover_claims(self.camp, NOW + i + 1, {"T1": "ORPHANED_PRODUCER"})
+        self.assertEqual(self.state().failures["T1"], dispatch.MAX_TASK_FAILURES)
+
+    def make_dead_job(self, tid: str = "J1") -> None:
+        import campaign_resume
+
+        dispatch.claim(self.camp, [tid], NOW)
+        campaign_resume.register_job(self.camp, tid, pid=os.getpid(), command="worker")
+        job = self.camp / ".claude" / "jobs" / f"{tid}.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        rec["pid"], rec["started"] = os.getpid() + 7_000_000, NOW + 1  # a pid no process has, started after the claim
+        job.write_text(json.dumps(rec), encoding="utf-8")
+
+    def cli(self, *words: str, check: Any = None) -> tuple[int, Any]:
+        out = io.StringIO()
+        reg = str(self.paths(registry_of(workload("w"))).registry)
+        with contextlib.redirect_stdout(out):
+            rc = dispatch.main(
+                ["--campaign", str(self.camp), "--registry", reg, "recover-claims", *words],
+                env=self.env, now=NOW + 5, store=self.store, host_check=check,
+            )  # fmt: skip
+        return rc, json.loads(out.getvalue())
+
+    def test_the_cli_reports_only_by_default_and_writes_nothing(self) -> None:
+        self.make_dead_job()
+        rc, body = self.cli(check=host_guard.allow_all)
+        self.assertEqual((rc, [(r["verdict"], r["applied"]) for r in body]), (0, [("LOST_MARKER", False)]))
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures, st.flagged), (["J1"], {}, {}))
+
+    def test_the_cli_apply_is_refused_on_an_unacknowledged_host_and_leaves_everything_alone(self) -> None:
+        self.make_dead_job()
+        deny = lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine")  # noqa: E731
+        rc, body = self.cli("--apply", check=deny)
+        self.assertEqual((rc, body["status"]), (3, "NOT_ACKNOWLEDGED"))
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures), (["J1"], {}))
+        rc, body = self.cli("--apply", check=host_guard.allow_all)
+        self.assertEqual((rc, [r["verdict"] for r in body], self.state().failures), (0, ["LOST_MARKER"], {"J1": 1}))
+
+    def test_a_marker_that_arrived_before_the_judgement_is_never_mistaken_for_a_loss(self) -> None:
+        self.make_dead_job()
+        (self.camp / ".claude" / "completions").mkdir(parents=True)
+        (self.camp / ".claude" / "completions" / "J1.json").write_text(json.dumps({"id": "J1", "rc": 0}), encoding="utf-8")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5), [])  # judged from the files at that moment, inside the lock
+        self.assertEqual(self.state().failures, {})
+
+    def test_a_job_record_without_a_numeric_started_does_not_belong_to_the_claim(self) -> None:
+        self.make_dead_job()
+        job = self.camp / ".claude" / "jobs" / "J1.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        del rec["started"]
+        job.write_text(json.dumps(rec), encoding="utf-8")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5), [])
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 5, {"J1": "ORPHANED_PRODUCER"}, {}), [])  # injected form agrees
+
+    def test_lose_reclaim_then_a_genuine_failure_counts_a_second_failure(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        dispatch.claim(self.camp, ["w"], NOW + 100)  # re-offered; the new worker really fails
+        self.assertEqual(self.state().flagged["claim:w"]["next_claim_at"], NOW + 100)
+        write_marker(self.camp, "w", 1, now=NOW + 150)
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 160, self.store)
+        res = consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        self.assertEqual((res.failed, self.state().failures, self.state().claims), (["w"], {"w": 2}, {}))
+
+    def test_a_late_marker_of_attempt_one_neither_frees_attempt_twos_claim_nor_double_counts(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        dispatch.claim(self.camp, ["w"], NOW + 100)  # attempt 2 holds a live claim
+        write_marker(self.camp, "w", 1, now=NOW + 50)  # attempt 1's failure report, finished before attempt 2 was claimed
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 160, self.store)
+        consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures), (["w"], {"w": 1}))  # attempt 2 still owns it; attempt 1 is counted once
+
+    def test_a_late_failure_of_an_unflagged_older_attempt_counts_once_but_keeps_the_new_claim(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW + 100)
+        write_marker(self.camp, "w", 1, now=NOW + 50)
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 160, self.store)
+        consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        st = self.state()
+        self.assertEqual((sorted(st.claims), st.failures), (["w"], {"w": 1}))
+
+    def test_the_report_only_cli_marks_its_verdicts_unreliable_on_an_unacknowledged_host(self) -> None:
+        self.make_dead_job()
+        deny = lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine")  # noqa: E731
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            rc, body = self.cli(check=deny)
+        self.assertEqual((rc, body[0]["host_unacknowledged"]), (0, "wrong machine"))
+        self.assertIn("unreliable", err.getvalue())
+
+    def consume_marker(self, finished_at: Any, rc: int = 1) -> None:
+        marker = self.camp / ".claude" / "completions" / f"w-{abs(hash(str(finished_at)))}.json"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"id": marker.stem, "workload": "w", "rc": rc, "finished_at": finished_at}), encoding="utf-8")
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 900, self.store)
+        consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+
+    def double_loss(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        dispatch.claim(self.camp, ["w"], NOW + 100)
+        dispatch.recover_claims(self.camp, NOW + 101, {"w": "ORPHANED_PRODUCER"})  # attempt 2 lost as well: the flag is rewritten
+
+    def test_double_loss_then_attempt_ones_late_marker_still_totals_two_failures(self) -> None:
+        self.double_loss()
+        self.assertEqual(self.state().failures, {"w": 2})
+        self.consume_marker(NOW + 50)  # attempt 1's own report, inside its window [NOW, NOW+100)
+        self.assertEqual(self.state().failures, {"w": 2})
+
+    def test_one_late_marker_discounts_one_loss_only(self) -> None:
+        self.double_loss()
+        self.consume_marker(NOW + 50)
+        self.consume_marker(NOW + 60)  # a second failure report inside the same, already used window is a real, separate failure
+        self.assertEqual(self.state().failures, {"w": 3})
+        self.consume_marker(NOW + 150)  # attempt 2's own late report: its window is still open
+        self.assertEqual(self.state().failures, {"w": 3})
+
+    def test_a_marker_with_a_missing_or_string_finished_at_takes_the_most_recent_open_window_once(self) -> None:
+        self.double_loss()
+        self.consume_marker(None)
+        self.assertEqual(self.state().failures, {"w": 2})  # discounted against attempt 2's window
+        self.consume_marker("yesterday")
+        self.assertEqual(self.state().failures, {"w": 2})  # and attempt 1's
+        self.consume_marker("garbage")
+        self.assertEqual(self.state().failures, {"w": 3})  # no open window left: a genuine failure
+
+    def test_the_window_list_is_bounded(self) -> None:
+        for i in range(12):
+            dispatch.claim(self.camp, ["w"], NOW + i * 10)
+            dispatch.recover_claims(self.camp, NOW + i * 10 + 1, {"w": "ORPHANED_PRODUCER"})
+        self.assertEqual(len(self.state().flagged["claim:w"]["windows"]), 8)
+
+    def test_a_late_marker_of_an_already_recovered_loss_is_not_a_second_failure(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        self.assertEqual(self.state().failures, {"w": 1})
+        write_marker(self.camp, "w", 1, now=NOW + 50)  # the worker's failure report finally arrives
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 60, self.store)
+        res = consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        self.assertEqual((res.failed, self.state().failures), (["w"], {"w": 1}))
+
+
 if __name__ == "__main__":
     unittest.main()
