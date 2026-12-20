@@ -6,13 +6,20 @@
 
 What it guarantees (each pinned by a test, local simulation only):
 
-* ONE owner. A lock records pid + the kernel start time of the process + the boot token. A second `run` exits 75 while the holder lives; a
-  holder that is dead, whose pid now belongs to another process, or that belongs to an earlier boot (reboot) is stale and taken over.
+* ONE owner. A lock records pid + the kernel start time of the process (+ the boot token, informational). Liveness is decided on pid and
+  start time ONLY: a second `run` exits 75 while the holder lives, whatever the boot token says (kern.boottime moves when the wall clock
+  steps, which must never make a live executor look dead). A holder that is dead, or whose pid now belongs to a process with another start
+  time (pid reuse, which is also what a reboot looks like), is stale and taken over.
   It also refuses (state BLOCKED, exit 78) while the legacy launcher process or an active lane job for the same workload exists, because
-  two concurrent runs would mix their timings.
+  two concurrent runs would mix their timings. The same refusal applies, before EVERY run, while any process of the workload's own
+  command (`foreign_markers`, for example storeQuotaRun.mjs, and the CHROME_BIN binary) exists that is not this executor's recorded child
+  tree: a killed legacy launcher leaves its node and Chrome children running.
 * Never a silent end. At the deadline it writes `state=DEADLINE_EXPIRED` durably, sets `attention`, and writes ONE completion marker
   (`executor-<id>-deadline-<epoch>`) that `campaign_resume` turns into a session wake and that `stop_gate` counts as pending work; `tick`
   prints an `executor_attention` next action until a session runs `renew`. A FAILED or BLOCKED executor does the same.
+* A run whose artifact is complete counts as one of the runs even when its verdict is FAIL (failing assertions): the artifact is valid
+  measurement data, and conclusions drawn from it must flag the failing assertions. A run whose mid-run admission check refused for a
+  non-disk reason (possible self-inflicted pressure) is kept and gets a `run<N>.notes` sidecar so a possibly contaminated run is visible.
 * Valid artifacts only. A `run<N>.json` counts only if it parses, has `outcome == complete` and carries every required arm; anything else
   is MOVED to `quarantine/` (never deleted) and the run is repeated. Resume starts at the lowest missing valid run.
 * No contaminated timing. A run starts only after two consecutive ADMITs `pair_gap_s` apart. During a run, a refusal caused ONLY by the
@@ -73,6 +80,7 @@ class Spec:
     legacy_launcher: str | None = None
     lane_job: str | None = None
     env_pass: tuple[str, ...] = ()
+    foreign_markers: tuple[str, ...] = ()  # substrings of a command line that mean "a run of this workload is going on"
 
 
 def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_REGISTRY) -> Spec:
@@ -123,6 +131,7 @@ def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_R
         legacy_launcher=raw.get("legacy_launcher"),
         lane_job=raw.get("lane_job", wid),
         env_pass=tuple(str(x) for x in raw.get("env_pass", entry.get("requires_env", []))),
+        foreign_markers=tuple(str(x) for x in raw.get("foreign_markers", [])),
     )
 
 
@@ -318,6 +327,19 @@ def list_processes() -> list[tuple[int, str]]:
     return rows
 
 
+def list_parents() -> dict[int, int]:
+    try:
+        out = subprocess.run([lane.PS, "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=15, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    pairs: dict[int, int] = {}
+    for line in out.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            pairs[int(parts[0])] = int(parts[1])
+    return pairs
+
+
 @dataclass
 class Runtime:
     clock: Callable[[], float] = time.time
@@ -327,6 +349,7 @@ class Runtime:
     identity: Callable[[int], str | None] = lane.process_start
     boot: Callable[[], str | None] = boot_token
     processes: Callable[[], list[tuple[int, str]]] = list_processes
+    parents: Callable[[], dict[int, int]] = field(default=lambda: list_parents())
     host_check: host_guard.HostCheck | None = None
     stop: lane.StopFlag = field(default_factory=lane.StopFlag)
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
@@ -350,11 +373,10 @@ def acquire(paths: Paths, rt: Runtime, me: int | None = None, lock: Path | None 
             if path.exists():
                 try:
                     rec = json.loads(path.read_text(encoding="utf-8"))
-                    holder, start, held_boot = int(rec["pid"]), str(rec["start"]), str(rec.get("boot", ""))
+                    holder, start = int(rec["pid"]), str(rec["start"])
                 except (OSError, ValueError, KeyError, TypeError):
-                    holder, start, held_boot = 0, "", ""
-                same_boot = not boot or not held_boot or boot == held_boot
-                if holder and holder != pid and same_boot and lane.same_process(rt.identity, holder, start):
+                    holder, start = 0, ""
+                if holder and holder != pid and lane.same_process(rt.identity, holder, start):
                     return False, f"another executor holds the lock (pid {holder}, started {start})"
             dispatch.atomic_write(path, json.dumps({"pid": pid, "start": mine, "boot": boot}) + "\n")
         finally:
@@ -370,13 +392,11 @@ def release(paths: Paths, me: int | None = None, lock: Path | None = None) -> No
             path.unlink()
 
 
-def lock_alive(paths: Paths, identity: Callable[[int], str | None], boot: str | None, lock: Path | None = None) -> bool | None:
-    """Is a live owner recorded? False when there is no lock, None when it is unreadable."""
+def lock_alive(paths: Paths, identity: Callable[[int], str | None], boot: str | None = None, lock: Path | None = None) -> bool | None:
+    """Is a live owner recorded? Decided on pid + start time only (`boot` is accepted for callers' convenience and ignored: the boot token
+    can move with the wall clock). False when there is no lock, None when it is unreadable."""
     try:
         rec = json.loads((lock or paths.lock).read_text(encoding="utf-8"))
-        held_boot = str(rec.get("boot", ""))
-        if boot and held_boot and boot != held_boot:
-            return False
         return lane.same_process(identity, int(rec["pid"]), str(rec["start"]))
     except FileNotFoundError:
         return False
@@ -462,13 +482,35 @@ class Executor:
         return st.deadline if st else 0.0
 
     # -- guards --
+    def own_tree(self) -> set[int]:
+        """This process and the recorded child (a survivor of an earlier executor, or the current run) with all its descendants."""
+        st = read_state(self.paths)
+        root = (st.child or {}).get("pid") if st else None
+        tree = {os.getpid()}
+        if isinstance(root, int):
+            tree.add(root)
+            parents = self.rt.parents()
+            grew = True
+            while grew:
+                grew = False
+                for pid, ppid in parents.items():
+                    if ppid in tree and pid not in tree:
+                        tree.add(pid)
+                        grew = True
+        return tree
+
     def foreign(self) -> str | None:
         s = self.spec
-        if s.legacy_launcher:
-            me = os.getpid()
+        markers = [*s.foreign_markers, *(self.rt.environ[k] for k in s.env_pass if self.rt.environ.get(k))]
+        if s.legacy_launcher or markers:
+            mine = self.own_tree()
             for pid, cmd in self.rt.processes():
-                if pid != me and any(os.path.basename(tok) == s.legacy_launcher for tok in cmd.split()):
+                if pid in mine:
+                    continue
+                if s.legacy_launcher and any(os.path.basename(tok) == s.legacy_launcher for tok in cmd.split()):
                     return f"legacy launcher {s.legacy_launcher} is running (pid {pid}): two concurrent runs would mix timings"
+                if any(m in cmd for m in markers):
+                    return f"a process of this workload that is not this executor's child is running (pid {pid}): a run would overlap it"
         if s.lane_job:
             try:
                 job = lane.load(self.paths.home.parents[1]).get("jobs", {}).get(s.lane_job)
@@ -483,8 +525,7 @@ class Executor:
         st = read_state(self.paths)
         child = (st.child if st else {}) or {}
         pid, start = child.get("pid"), child.get("start")
-        boot = self.rt.boot()
-        if not isinstance(pid, int) or not isinstance(start, str) or (boot and child.get("boot") and child["boot"] != boot):
+        if not isinstance(pid, int) or not isinstance(start, str):
             return "none"
         if not lane.same_process(self.rt.identity, pid, start):
             return "none"
@@ -532,6 +573,9 @@ class Executor:
         why = validate_run(out, s) if out.exists() else "no result file written"
         if rc == 0 and why is None:
             self.log(f"run {n} rc=0 valid")
+            notes = [x for x in (read_state(self.paths) or State()).midrun_notes if x.startswith(f"run {n}:")]
+            if notes:  # a possibly contaminated run stays visible next to its data
+                (s.out_dir / f"run{n}.notes").write_text("\n".join(notes) + "\n", encoding="utf-8")
             return "valid"
         if out.exists():
             quarantine(s, out, rt.clock())
@@ -595,6 +639,11 @@ class Executor:
                 return self.expire()
             if admitted == "stop":
                 return EXIT_STOPPED
+            why = self.foreign()  # re-checked before EVERY run, not only at startup
+            if why:
+                self.update(state=ST_BLOCKED, detail=why)
+                self.attention("blocked", EXIT_BLOCKED, why, hashlib.sha256(why.encode()).hexdigest()[:8])
+                return EXIT_BLOCKED
             result = self.run_one(n)
             if result == "stop":
                 return EXIT_STOPPED
@@ -676,6 +725,18 @@ def main(argv: Sequence[str] | None = None, *, rt: Runtime | None = None, env: d
     verdict = check("process", None)
     if not verdict.ok:
         print(f"executor: {host_guard.NOT_ACKNOWLEDGED}: {verdict.reason}", file=sys.stderr)
+        digest = hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]  # unattended under launchd: say so once per reason, not silently
+        emit_marker(
+            Path(args.campaign).expanduser(),
+            f"executor-{spec.workload}-host-{digest}",
+            {
+                "finished_at": runtime.clock(),
+                "rc": EXIT_NOT_ACKNOWLEDGED,
+                "results": [],
+                "note": f"NOT_ACKNOWLEDGED: {verdict.reason}",
+                "kind": "host",
+            },
+        )
         return EXIT_NOT_ACKNOWLEDGED
     ok, why = acquire(paths, runtime)
     if not ok:

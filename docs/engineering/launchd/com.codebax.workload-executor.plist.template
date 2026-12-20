@@ -8,6 +8,10 @@
   Semantics, no KeepAlive loop: RunAtLoad starts it after a login or reboot; StartInterval runs it again every 5 minutes. A second copy
   exits 75 at once (single owner lock with pid, process start and boot token); a finished workload exits 0 at once; an expired deadline
   exits 76 at once and has already written its one completion marker, so a session is woken and renews (`workload_executor.py renew`).
+  Prerequisites: create __HOME__/.cache/codebax-lane/logs first (launchd does not create the log directory, and the job then fails
+  silently); put a WORKING node first in the PATH below (the run is `node tools/chrome-e2e/storeQuotaRun.mjs`; the agent PATH is not your
+  shell PATH). A host-guard refusal (wrong machine, unreadable identity) writes one `executor-<id>-host-*` completion marker per distinct
+  reason instead of failing silently every 5 minutes.
   Retire the legacy `ab_launcher.sh` first: the executor refuses (exit 78, marker) while it runs. Uninstall with
   `launchctl bootout gui/$(id -u)/com.codebax.workload-executor` and remove the plist.
 -->
