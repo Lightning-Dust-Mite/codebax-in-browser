@@ -1,0 +1,19 @@
+{
+  "workload": "cib30-touch-ab",
+  "_comment": "Per-run execution contract of the registry workload cib30-touch-ab for tools/campaign/workload_executor.py. cwd and CHROME_BIN come from the registry entry. Choose out_dir explicitly at cutover: the legacy launcher wrote to <worktree>/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data; the executor resumes whatever valid run<N>.json files it finds in out_dir.",
+  "out_dir": "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out",
+  "runs": 6,
+  "run_argv": ["node", "tools/chrome-e2e/storeQuotaRun.mjs", "--arm", "all", "--out", "{out}"],
+  "schema_prefix": "cbx-store-quota-run/",
+  "required_arm_keys": ["awaited", "deferred", "deferredContended"],
+  "deadline_h": 72,
+  "pair_gap_s": 32,
+  "refuse_retry_s": 120,
+  "midrun_poll_s": 60,
+  "max_failures": 2,
+  "stall_min": 30,
+  "relaunch_grace_s": 900,
+  "legacy_launcher": "ab_launcher.sh",
+  "lane_job": "cib30-touch-ab",
+  "env_pass": ["CHROME_BIN"]
+}
