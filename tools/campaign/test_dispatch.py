@@ -1435,6 +1435,48 @@ class RecoverClaims(Base):
         self.assertEqual((rc, body[0]["host_unacknowledged"]), (0, "wrong machine"))
         self.assertIn("unreliable", err.getvalue())
 
+    def consume_marker(self, finished_at: Any, rc: int = 1) -> None:
+        marker = self.camp / ".claude" / "completions" / f"w-{abs(hash(str(finished_at)))}.json"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"id": marker.stem, "workload": "w", "rc": rc, "finished_at": finished_at}), encoding="utf-8")
+        ld = load_all(self.paths(registry_of(workload("w"))), self.env, NOW + 900, self.store)
+        consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+
+    def double_loss(self) -> None:
+        dispatch.claim(self.camp, ["w"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
+        dispatch.claim(self.camp, ["w"], NOW + 100)
+        dispatch.recover_claims(self.camp, NOW + 101, {"w": "ORPHANED_PRODUCER"})  # attempt 2 lost as well: the flag is rewritten
+
+    def test_double_loss_then_attempt_ones_late_marker_still_totals_two_failures(self) -> None:
+        self.double_loss()
+        self.assertEqual(self.state().failures, {"w": 2})
+        self.consume_marker(NOW + 50)  # attempt 1's own report, inside its window [NOW, NOW+100)
+        self.assertEqual(self.state().failures, {"w": 2})
+
+    def test_one_late_marker_discounts_one_loss_only(self) -> None:
+        self.double_loss()
+        self.consume_marker(NOW + 50)
+        self.consume_marker(NOW + 60)  # a second failure report inside the same, already used window is a real, separate failure
+        self.assertEqual(self.state().failures, {"w": 3})
+        self.consume_marker(NOW + 150)  # attempt 2's own late report: its window is still open
+        self.assertEqual(self.state().failures, {"w": 3})
+
+    def test_a_marker_with_a_missing_or_string_finished_at_takes_the_most_recent_open_window_once(self) -> None:
+        self.double_loss()
+        self.consume_marker(None)
+        self.assertEqual(self.state().failures, {"w": 2})  # discounted against attempt 2's window
+        self.consume_marker("yesterday")
+        self.assertEqual(self.state().failures, {"w": 2})  # and attempt 1's
+        self.consume_marker("garbage")
+        self.assertEqual(self.state().failures, {"w": 3})  # no open window left: a genuine failure
+
+    def test_the_window_list_is_bounded(self) -> None:
+        for i in range(12):
+            dispatch.claim(self.camp, ["w"], NOW + i * 10)
+            dispatch.recover_claims(self.camp, NOW + i * 10 + 1, {"w": "ORPHANED_PRODUCER"})
+        self.assertEqual(len(self.state().flagged["claim:w"]["windows"]), 8)
+
     def test_a_late_marker_of_an_already_recovered_loss_is_not_a_second_failure(self) -> None:
         dispatch.claim(self.camp, ["w"], NOW)
         dispatch.recover_claims(self.camp, NOW + 1, {"w": "ORPHANED_PRODUCER"})
