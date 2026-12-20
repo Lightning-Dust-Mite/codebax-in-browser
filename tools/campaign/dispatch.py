@@ -35,6 +35,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+import host_guard
 import lane
 
 SCHEMA_VERSION = 1
@@ -68,6 +69,7 @@ def route_of(status: str) -> tuple[str, str]:
 
 
 CLAIM_TTL_S = 6 * 3600  # a claimed task whose worker never reported is handed out again after this
+EXIT_NOT_ACKNOWLEDGED = 3  # a host-local act (registering lane jobs, judging local pids) was refused by host_guard
 MAX_TASK_FAILURES = 3
 ACTIVE, WAITING, COMPLETE, BLOCKED_EXTERNAL = "active", "waiting", "complete", "blocked_external"
 SHELL_TOKENS = frozenset({"|", "||", "&&", ";", ">", ">>", "<", "&"})
@@ -1164,7 +1166,8 @@ def _dump(obj: Any) -> None:
 
 
 def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: float | None = None, store: LaneStore | None = None,
-         identity: Callable[[int], str | None] = lane.process_start) -> int:  # fmt: skip
+         identity: Callable[[int], str | None] = lane.process_start, host_guard_enabled: bool = False,
+         host_check: host_guard.HostCheck | None = None) -> int:  # fmt: skip
     p = argparse.ArgumentParser(prog="dispatch.py", description="Automatic work dispatch for the campaign (CIB-57).")
     p.add_argument("--campaign", default=os.environ.get("CODEBAX_CAMPAIGN_DIR", str(DEFAULT_CAMPAIGN)))
     p.add_argument("--registry", default=str(DEFAULT_REGISTRY))
@@ -1196,6 +1199,13 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
         queue=Path(args.queue) if args.queue else None,
         version_sync=Path(args.version_sync) if args.version_sync else None,
     )
+    check = host_check or (host_guard.HostGuard(paths.lane_home) if host_guard_enabled else None)
+    if check is not None and ((args.cmd == "sync" and args.apply) or (args.cmd == "watchdog" and args.mark)):
+        # Registering lane jobs and judging local pids are host-local acts: refuse them on a machine that is not acknowledged.
+        verdict = check("launcher_registry" if args.cmd == "sync" else "process", None)
+        if not verdict.ok:
+            _dump(host_guard.refusal(verdict))
+            return EXIT_NOT_ACKNOWLEDGED
     try:
         if args.cmd == "validate":
             v = validate_registry(json.loads(paths.registry.read_text(encoding="utf-8")))
@@ -1239,4 +1249,4 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(host_guard_enabled=True))

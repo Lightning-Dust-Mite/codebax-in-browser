@@ -23,9 +23,23 @@ import campaign_resume
 import dispatch
 
 HERE = Path(__file__).resolve().parent
+UUID_HERE = "11111111-1111-4111-8111-111111111111"
+UUID_ELSEWHERE = "22222222-2222-4222-8222-222222222222"
 GH_SHIM = """#!/bin/sh
 echo "$@" >> "$FAKE_GH_LOG"
 cat "$FAKE_GH_PRS"
+"""
+IOREG_SHIM = """#!/bin/sh
+[ -n "$FAKE_IOREG_FAIL" ] && exit 1
+echo "    \\"IOPlatformUUID\\" = \\"${FAKE_IOREG_UUID:-11111111-1111-4111-8111-111111111111}\\""
+"""
+DOCKER_SHIM = """#!/bin/sh
+echo "$@" >> "$HOME/docker.log"  # HOME survives the cache runner's scrubbed environment
+case "$1 $2" in
+  "context show") echo sandbox;;
+  "context inspect") echo unix:///var/run/docker.sock;;
+  "--context sandbox") echo SANDBOX-DAEMON;;
+esac
 """
 CRASH_CHILD = """
 import os, sys, time
@@ -58,11 +72,14 @@ class Sandbox(unittest.TestCase):
         self.prs_file = self.root / "prs.json"
         self.gh_log = self.root / "gh.log"
         self.set_prs([])
-        shim = self.bin / "gh"
-        shim.write_text(GH_SHIM, encoding="utf-8")
-        shim.chmod(0o755)
+        for name, text in (("gh", GH_SHIM), ("ioreg", IOREG_SHIM), ("docker", DOCKER_SHIM)):
+            shim = self.bin / name
+            shim.write_text(text, encoding="utf-8")
+            shim.chmod(0o755)
+        self.docker_log = self.home / "docker.log"
         self.env = {
-            **os.environ, "HOME": str(self.home), "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            **os.environ, "HOME": str(self.home), "PATH": f"{self.bin}{os.pathsep}/usr/bin{os.pathsep}/bin",  # no real docker, brew or npm
+            "FAKE_IOREG_UUID": UUID_HERE,
             "CODEBAX_CAMPAIGN_DIR": str(self.camp), "CODEBAX_REPO": str(self.root / "repo"), "FAKE_GH_PRS": str(self.prs_file),
             "FAKE_GH_LOG": str(self.gh_log), "PYTHONDONTWRITEBYTECODE": "1",
         }  # fmt: skip
@@ -204,6 +221,84 @@ class S4LostWatcher(Sandbox):
         rc, out = self.stop_check()  # the lost wake does not make the pending PR disappear: the stop stays refused
         self.assertEqual((rc, out["kind"], out["in_flight"]), (2, "in_flight", ["PR #5 (ci pending)"]))
         self.assert_only_read_only_gh()
+
+
+class S5HostGuard(Sandbox):
+    """CIB-57: the real entry points, run as child processes with a fake `ioreg` and `docker` on PATH, act only on the pinned machine."""
+
+    def lane_log(self) -> list[dict[str, Any]]:
+        path = self.lane / "host-guard.jsonl"
+        return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+    def set_registry(self, *ids: str) -> None:
+        wl = [
+            {"id": i, "description": "d", "version": "MVP1.1", "argv": ["true"], "cwd": "{REPO}", "weight": "light", "priority": "batch",
+             "window_min": 5, "grace_min": 1, "refused_rcs": [], "max_failures": 2, "paused": True, "done_check": ["true"],
+             "requires_decisions": [], "requires_files": [], "requires_env": [], "on_done": []}
+            for i in ids
+        ]  # fmt: skip
+        self.reg.write_text(json.dumps({"schema_version": 1, "workloads": wl}), encoding="utf-8")
+
+    def test_tick_pins_this_machine_then_refuses_host_local_acts_on_another_and_records_it_once(self) -> None:
+        self.set_registry("w1")
+        rc, out = self.tick()
+        self.assertEqual((out["registered"], out["host"]["launcher_registry"]["status"]), (["w1"], "ACKNOWLEDGED"))
+        self.assertEqual(json.loads((self.lane / "host-binding.json").read_text())["uuid"], UUID_HERE)
+        self.set_registry("w1", "w2")
+        self.env["FAKE_IOREG_UUID"] = UUID_ELSEWHERE  # the same state directory is now seen from a different physical machine
+        for _ in range(2):
+            rc, out = self.tick()
+            self.assertEqual(out["registered"], [])
+            self.assertTrue(any("NOT_ACKNOWLEDGED" in w for w in out["warnings"]), out["warnings"])
+        self.assertNotIn("w2", json.loads((self.lane / "jobs.json").read_text())["jobs"])
+        refused = [r for r in self.lane_log() if r["status"] == "NOT_ACKNOWLEDGED" and r["kind"] == "launcher_registry"]
+        self.assertEqual(len(refused), 1)  # one record per distinct reason, not one per tick
+        self.assertIn("host mismatch", refused[0]["reason"])
+
+    def test_an_unreadable_host_identity_refuses_instead_of_assuming_and_recovers_when_readable(self) -> None:
+        self.set_registry("w1")
+        self.env["FAKE_IOREG_FAIL"] = "1"
+        rc, out = self.tick()
+        self.assertEqual(out["registered"], [])
+        self.assertIn("unverified", out["host"]["launcher_registry"]["reason"])
+        self.assertFalse((self.lane / "host-binding.json").exists())
+        del self.env["FAKE_IOREG_FAIL"]
+        self.assertEqual(self.tick()[1]["registered"], ["w1"])
+
+    def test_reclaim_and_lane_run_and_dispatch_sync_refuse_with_distinct_exit_codes_on_another_machine(self) -> None:
+        self.set_registry("w1")
+        self.tick()  # pins UUID_HERE in the lane home
+        self.env["FAKE_IOREG_UUID"] = UUID_ELSEWHERE
+        self.env["CODEBAX_LANE_HOME"] = str(self.lane)
+        p = self.cli("reclaim.py", "host-cache", "--execute", "--audit-log", str(self.root / "audit.jsonl"))
+        self.assertEqual((p.returncode, json.loads(p.stdout)["status"]), (3, "NOT_ACKNOWLEDGED"))
+        p = self.cli("lane.py", "--home", str(self.lane), "run", "--max-slices", "0")
+        self.assertEqual((p.returncode, "NOT_ACKNOWLEDGED" in p.stderr), (74, True))
+        p = self.cli("dispatch.py", *self.args(), "sync", "--apply")
+        self.assertEqual((p.returncode, json.loads(p.stdout)["status"]), (3, "NOT_ACKNOWLEDGED"))
+        self.assertFalse(self.docker_log.exists())  # nothing reached docker
+
+    def test_host_caches_run_on_the_pinned_machine_but_docker_needs_a_pinned_local_daemon(self) -> None:
+        self.set_registry("w1")
+        self.tick()
+        (self.home / "lightning-dust-mite").mkdir()  # the default root whose free space the cache pass reads
+        self.env["CODEBAX_LANE_HOME"] = str(self.lane)
+        p = self.cli(
+            "reclaim.py",
+            "--root",
+            str(self.root),
+            "host-cache",
+            "--execute",
+            "--only",
+            "docker-dangling-images",
+            "--audit-log",
+            str(self.root / "a.jsonl"),
+        )
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(json.loads(p.stdout)["categories"]["docker-dangling-images"]["status"], "ok")
+        self.assertIn("image prune -f", self.docker_log.read_text())
+        pin = json.loads((self.lane / "host-binding.json").read_text())
+        self.assertEqual(pin["resources"], {"docker": "SANDBOX-DAEMON"})
 
 
 if __name__ == "__main__":

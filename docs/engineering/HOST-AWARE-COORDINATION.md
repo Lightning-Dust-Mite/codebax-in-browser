@@ -1,7 +1,8 @@
 # Host-aware session discovery and resource routing (CIB-57)
 
-Status: module, CLI and tests PASS locally; wiring into live campaign scripts NOT_RUN (follow-up). Code: `tools/campaign/host_coordination.py`.
-Tests: `tools/campaign/test_host_coordination.py`.
+Status: module, CLI and tests PASS locally. Live wiring (CIB-57, 2026-12-20): `tools/campaign/host_guard.py`, see "Live wiring" below;
+LOCAL_EQUIVALENT_PASS only (CI runs only `test_campaign_resume`). Code: `tools/campaign/host_coordination.py`.
+Tests: `tools/campaign/test_host_coordination.py`, `test_host_guard.py`.
 
 ## Rule
 
@@ -112,3 +113,27 @@ resource is unused; a late reply may still arrive. ACKED and OBJECTED are final.
 - Wiring into tick, stop_gate, lane and the CI campaign test list: NOT_RUN (follow-up).
 - Behaviour on a real machine (`ioreg`, `docker`, `docker context show`), including other hosts: NOT_VERIFIED; tests use fake runners only
   and the CLI's real runner has not been exercised by tests.
+
+## Live wiring (`host_guard.py`)
+
+`HostGuard(state_dir)(kind, resource) -> Verdict` is asked before a host-local ACTION. It never assumes: the IOPlatformUUID must be
+readable (a hostname never acknowledges); the first verified host and its CPU architecture are pinned in
+`<lane home>/host-binding.json` and every later run must match (architecture is a consistency check, never an identity); Docker needs a
+local endpoint with a readable daemon id, pinned the same way. Otherwise the verdict is `NOT_ACKNOWLEDGED`, the action is refused and
+the refusal is recorded once per distinct reason in `<lane home>/host-guard.jsonl`. Reading and reconciling are never gated.
+
+| Entry point | Gated act | Kind | Refusal |
+|---|---|---|---|
+| `tick.py` (real run) | lane job registration | `launcher_registry` | not registered, warning, `host` in the JSON |
+| `tick.py` | admission check and reclaim (reactive and preventive) | `disk` | skipped, warning |
+| `tick.py` | lane runner start | `process` | not started |
+| `reclaim.py ... --execute` (every command) | the destructive step | `disk` | exit 3, JSON `NOT_ACKNOWLEDGED` |
+| `reclaim.reclaim_once`, `clean_host_caches` | `docker image/builder prune` | `docker` | category `NOT_ACKNOWLEDGED`, never run |
+| `reclaim.orphans --execute` | signalling a process id | `process` | results `NOT_ACKNOWLEDGED`, nothing signalled |
+| `lane.py run` | starting any job | `process`, then `resource_admission` on every check | exit 74; admission answers REFUSE |
+| `dispatch.py sync --apply`, `watchdog --mark` | register jobs, judge local pids | `launcher_registry`, `process` | exit 3 |
+
+Not gated: `lane.py add/pause/resume` (operator commands), `stop_gate`'s read-only admission query, task claims (campaign-directory
+state, not a host resource). Ports: the only port-keyed act is the orphan reaper's debug-port exclusion list (9333, 9339, 9340, 3333,
+9350), which is unchanged; port-keyed acts are covered by the `process` gate. Library functions take a `host_check` parameter (None =
+the caller opted out, as in unit tests); the real entry points pass a real `HostGuard`.
