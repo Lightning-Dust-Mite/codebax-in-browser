@@ -22,7 +22,7 @@ the host-local act is skipped, and the reason is recorded once in `host-guard.js
 `docs/engineering/HOST-AWARE-COORDINATION.md`. Child-process tests (`S5HostGuard`) show the pin, a second "machine", an unreadable identity
 that recovers, the refusals of `reclaim.py`, `lane.py run` and `dispatch.py sync --apply`, and a `docker` shim that is not called when the
 host is not acknowledged. NOT_VERIFIED live: nothing was run on the real campaign directory; the first live run pins whichever machine runs
-it. Not gated on purpose: `lane.py add/pause/resume` (operator commands), `stop_gate`'s read-only admission query, task claims.
+it. Not gated on purpose: `lane.py add/pause/resume` (operator commands), `stop_gate`'s read-only admission query, taking a task claim (only claim RECOVERY, which judges local pids, is gated, see (g)).
 
 ## 2. Durable single-owner executor and watcher: LOCAL_EQUIVALENT_PASS
 
@@ -60,6 +60,12 @@ here, not verified against a real heavy run's effect on free disk.
   recorded. Now tick frees it at once (LOST_MARKER, one failure counted toward the existing quarantine) or records and frees an expired one
   (CLAIM_EXPIRED, no failure), each once under `flagged` as `claim:<id>`. A job record older than the claim never condemns a re-offered task
   (found by `S6ClaimRecovery` before the fix: the corpse of the previous attempt re-triggered recovery on every tick).
+  Recovery judges local pids, so it is host-gated: tick skips it (warning) on a host `host_guard` does not acknowledge, and
+  `dispatch.py recover-claims` is report-only unless `--apply`, which is refused (exit 3) on such a host; on an unacknowledged machine every
+  live claim would otherwise read as dead. The judgement is made inside the state lock from the current marker and job files; a job record
+  without a numeric `started` never counts; a late marker for an already-recovered loss is not a second failure. Limits: the registered
+  pid must be the worker itself (a wrapper that exits early frees the claim while the worker runs), and a worker that never registers a
+  job is bounded only by CLAIM_TTL_S (re-offered every 6 h, no failure count).
 
 ## Commands and results
 

@@ -132,8 +132,9 @@ the refusal is recorded once per distinct reason in `<lane home>/host-guard.json
 | `reclaim.orphans --execute` | signalling a process id | `process` | results `NOT_ACKNOWLEDGED`, nothing signalled |
 | `lane.py run` | starting any job | `process`, then `resource_admission` on every check | exit 74; admission answers REFUSE |
 | `dispatch.py sync --apply`, `watchdog --mark` | register jobs, judge local pids | `launcher_registry`, `process` | exit 3 |
+| `tick.py` claim recovery, `dispatch.py recover-claims --apply` | judge worker pids, free claims, count failures | `process` | skipped with a warning / exit 3; `recover-claims` without `--apply` only reports |
 
-Not gated: `lane.py add/pause/resume` (operator commands), `stop_gate`'s read-only admission query, task claims (campaign-directory
-state, not a host resource). Ports: the only port-keyed act is the orphan reaper's debug-port exclusion list (9333, 9339, 9340, 3333,
+Not gated: `lane.py add/pause/resume` (operator commands), `stop_gate`'s read-only admission query, taking a task claim (campaign-directory
+state, not a host resource; only the RECOVERY of a claim, which judges local pids, is gated). Ports: the only port-keyed act is the orphan reaper's debug-port exclusion list (9333, 9339, 9340, 3333,
 9350), which is unchanged; port-keyed acts are covered by the `process` gate. Library functions take a `host_check` parameter (None =
 the caller opted out, as in unit tests); the real entry points pass a real `HostGuard`.
