@@ -200,11 +200,11 @@ class TickResult:
     to_register: list[str] = field(default_factory=list)
     runner: dict[str, Any] = field(default_factory=dict)
     reclaim: dict[str, Any] = field(default_factory=dict)
+    watchers_rearmed: list[str] = field(default_factory=list)
     next_actions: list[dict[str, Any]] = field(default_factory=list)
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
-    watchers_rearmed: list[str] = field(default_factory=list)
     host: dict[str, Any] = field(default_factory=dict)  # kind -> host_guard verdict, for every host-local action the tick considered
 
     @property
@@ -541,9 +541,10 @@ def main(
     out: dict[str, Any] = {
         "mode": res.mode, "consumed_events": res.consumed, "unconsumed_events": res.pending_events, "registered": res.registered,
         "would_register": res.to_register if args.dry_run else [], "runner": res.runner,
-        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host, "watchers_rearmed": res.watchers_rearmed,
+        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
+    out["watchers_rearmed"] = res.watchers_rearmed
     if args.print_matrix:
         out["matrix"] = [dataclasses.asdict(r) for r in res.matrix]
     if not res.executable:
