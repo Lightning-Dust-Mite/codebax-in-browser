@@ -159,12 +159,19 @@ def executor_states(lane_home: Path) -> list[tuple[str, wx.State, dict[str, str]
     for state_file in sorted(root.glob("*/state.json")) if root.is_dir() else []:
         paths = wx.Paths(state_file.parent)
         try:
-            st = wx.read_state(paths)
             meta = json.loads(paths.meta.read_text(encoding="utf-8")) if paths.meta.exists() else {}
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError):
+            meta = {}
+        meta = {str(k): str(v) for k, v in meta.items()} if isinstance(meta, dict) else {}
+        try:
+            st = wx.read_state(paths)
+        except (OSError, ValueError, TypeError) as e:  # a state nobody can read must not hide the executor: a session has to look
+            note = f"state.json is unreadable ({type(e).__name__}); inspect {paths.state.name} and the run files before renewing"
+            bad = wx.State(state="UNREADABLE", attention={"kind": "unreadable_state", "note": note})
+            out.append((state_file.parent.name, bad, meta))
             continue
-        if st is not None and isinstance(meta, dict):
-            out.append((state_file.parent.name, st, {str(k): str(v) for k, v in meta.items()}))
+        if st is not None:
+            out.append((state_file.parent.name, st, meta))
     return out
 
 

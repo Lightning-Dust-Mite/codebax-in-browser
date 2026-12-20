@@ -112,7 +112,10 @@ def observe(spec: wx.Spec, paths: wx.Paths, rt: wx.Runtime, probes: Probes, last
     """The events this poll sees, and the new baseline (`last`). Pure with respect to the executor's files: nothing is moved or deleted."""
     now = rt.clock()
     events: list[Event] = []
-    st = wx.read_state(paths)
+    try:
+        st = wx.read_state(paths)
+    except (OSError, ValueError, TypeError):
+        st = None  # tick reports an unreadable state as executor_attention; this poll just has nothing to compare
     alive = wx.lock_alive(paths, rt.identity, rt.boot())
     new_last = dict(last)
 
@@ -142,14 +145,15 @@ def observe(spec: wx.Spec, paths: wx.Paths, rt: wx.Runtime, probes: Probes, last
             )
 
     running_n = st.run if st is not None and st.state == wx.ST_RUNNING else None
+    child_n = (st.child or {}).get("run") if st is not None else None  # a recorded child (current or a survivor) may still be writing
     for n in range(1, spec.runs + 1):
         f = spec.out_dir / f"run{n}.json"
         if not f.exists():
             if st is not None and st.state == wx.ST_DONE:
                 events.append(Event(f"artifact_missing:{n}", "artifact_missing", f"run{n}.json is gone although the executor finished"))
             continue
-        if n == running_n:
-            continue  # being written right now
+        if n == running_n or n == child_n:
+            continue  # being written right now, or a survivor child may still be writing it
         why = wx.validate_run(f, spec)
         stamp = int(f.stat().st_mtime)
         if why is None:
@@ -218,6 +222,9 @@ def watch(
         stream.flush()
         if fresh and not keep_running:
             return 0
+        st = wx.read_state(paths)
+        if st is not None and st.state in wx.TERMINAL:
+            return 0  # nothing more will happen without a session (renew); its events were flushed above, tick re-arms after a renewal
         rt.sleep(interval_s)
     return 0
 
@@ -243,7 +250,10 @@ def rearm_all(lane_home: Path, rt: wx.Runtime, spawn: Callable[[Sequence[str], P
     root = lane_home / "executors"
     for meta_file in sorted(root.glob("*/meta.json")) if root.is_dir() else []:
         paths = wx.Paths(meta_file.parent)
-        st = wx.read_state(paths)
+        try:
+            st = wx.read_state(paths)
+        except (OSError, ValueError, TypeError):
+            continue
         if st is None or st.state in (wx.ST_DONE, wx.ST_DEADLINE, wx.ST_FAILED) or watcher_alive(paths, rt):
             continue
         try:
@@ -299,6 +309,18 @@ def main(
     verdict = check("process", None)
     if not verdict.ok:
         print(f"watch: {host_guard.NOT_ACKNOWLEDGED}: {verdict.reason}", file=sys.stderr)
+        digest = hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]
+        wx.emit_marker(
+            Path(args.campaign).expanduser(),
+            f"watch-{spec.workload}-host-{digest}",
+            {
+                "finished_at": runtime.clock(),
+                "rc": wx.EXIT_NOT_ACKNOWLEDGED,
+                "results": [],
+                "note": verdict.reason,
+                "kind": "host",
+            },
+        )
         return wx.EXIT_NOT_ACKNOWLEDGED
     if args.cmd == "ensure":
         if watcher_alive(paths, runtime):
