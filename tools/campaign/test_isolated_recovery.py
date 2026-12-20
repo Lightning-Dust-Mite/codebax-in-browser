@@ -301,5 +301,50 @@ class S5HostGuard(Sandbox):
         self.assertEqual(pin["resources"], {"docker": "SANDBOX-DAEMON"})
 
 
+class S6ClaimRecovery(Sandbox):
+    """CIB-57 (g): the real tick frees a claim whose worker died without a marker, and one that outlived its TTL, and says so."""
+
+    def test_a_worker_killed_without_a_marker_is_recovered_by_the_next_tick_and_a_live_worker_is_not_touched(self) -> None:
+        self.queue({"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"}, {"id": "T2", "status": "EXECUTABLE_NOW", "weight": "light"})
+        rc, out = self.tick("--claim")
+        self.assertEqual(sorted(a["task"] for a in out["next_actions"]), ["T1", "T2"])
+        doomed, healthy = self.spawn(["sleep", "120"]), self.spawn(["sleep", "120"])
+        campaign_resume.register_job(self.camp, "T1", pid=doomed.pid, command="simulated worker")
+        campaign_resume.register_job(self.camp, "T2", pid=healthy.pid, command="simulated worker")
+        os.kill(doomed.pid, signal.SIGKILL)
+        doomed.wait(timeout=30)
+        self.assertEqual(campaign_resume.job_status(self.camp, "T1"), "ORPHANED_PRODUCER")
+        self.assertEqual(self.stop_check()[1]["kind"], "in_flight")  # before recovery the stale claim hides the dead worker
+        rc, out = self.tick("--claim")
+        self.assertEqual([(r["task"], r["verdict"]) for r in out["recovered_claims"]], [("T1", "LOST_MARKER")])
+        self.assertEqual([a["task"] for a in out["next_actions"]], ["T1"])  # handed out again at once, T2 stays claimed
+        st = self.state()
+        self.assertEqual((st.failures, sorted(st.claims), st.flagged["claim:T1"]["verdict"]), ({"T1": 1}, ["T1", "T2"], "LOST_MARKER"))
+        self.assertEqual(self.tick("--claim")[1]["recovered_claims"], [])  # recorded once
+
+    def test_a_worker_that_finished_and_wrote_its_marker_is_consumed_not_recovered(self) -> None:
+        self.queue({"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"})
+        self.tick("--claim")
+        worker = self.spawn(["sleep", "120"])
+        campaign_resume.register_job(self.camp, "T1", pid=worker.pid, command="simulated worker")
+        self.assertEqual(self.cli("campaign_resume.py", "mark-done", str(self.camp), "T1", "0").returncode, 0)
+        os.kill(worker.pid, signal.SIGKILL)
+        worker.wait(timeout=30)
+        rc, out = self.tick("--claim")
+        self.assertEqual(out["recovered_claims"], [])
+        self.assertEqual(self.state().done, ["T1"])
+        self.assertEqual(self.state().failures, {})
+
+    def test_an_expired_claim_is_recorded_freed_and_offered_exactly_once(self) -> None:
+        self.queue({"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"})
+        dispatch.claim(self.camp, ["T1"], time.time() - dispatch.CLAIM_TTL_S - 60)
+        rc, out = self.tick("--claim")
+        self.assertEqual([(r["task"], r["verdict"]) for r in out["recovered_claims"]], [("T1", "CLAIM_EXPIRED")])
+        self.assertEqual([a["task"] for a in out["next_actions"]], ["T1"])
+        self.assertEqual(self.state().failures, {})
+        rc, out = self.tick("--claim")
+        self.assertEqual((out["recovered_claims"], out["next_actions"]), ([], []))  # the fresh claim now holds it
+
+
 if __name__ == "__main__":
     unittest.main()
