@@ -13,7 +13,9 @@ from unittest import mock
 import host_guard
 import lane
 import reclaim as reclaim_mod
+import stop_gate
 import tick
+import workload_executor as wx
 from dispatch import Paths
 from test_dispatch import LDM, NOW, Base, registry_of, workload
 
@@ -464,6 +466,74 @@ class HostGate(TickBase):
         shown = json.loads(out.getvalue())
         self.assertEqual(shown["registered"], [])
         self.assertEqual(shown["host"]["launcher_registry"]["status"], "NOT_ACKNOWLEDGED")
+
+
+class ExecutorWiring(TickBase):
+    """CIB-57: a workload executor's attention state, in-flight state and watcher re-arm are visible to (and acted on by) the tick."""
+
+    def executor(self, name: str, state: str, attention: dict[str, Any] | None = None) -> wx.Paths:
+        paths = wx.Paths.of(self.lane_home, name)
+        paths.home.mkdir(parents=True, exist_ok=True)
+        paths.meta.write_text(
+            json.dumps(
+                {"spec": f"/specs/{name}.json", "registry": "r", "campaign": str(self.camp), "repo": "r", "lane_home": str(self.lane_home)}
+            ),
+            encoding="utf-8",
+        )
+        with wx.locked_state(paths) as st:
+            st.state, st.attention = state, attention
+        return paths
+
+    def test_an_expired_deadline_is_a_next_action_naming_the_renew_command_until_it_is_renewed(self) -> None:
+        paths = self.executor("ab", wx.ST_DEADLINE, {"kind": "deadline", "note": "3/6 runs", "marker": "m"})
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        [act] = [a for a in res.next_actions if a["action"] == "executor_attention"]
+        self.assertEqual((act["workload"], act["kind"]), ("ab", "deadline"))
+        self.assertIn("workload_executor.py renew --spec /specs/ab.json", act["steps"])
+        self.assertTrue(res.executable)
+        with wx.locked_state(paths) as st:
+            st.attention, st.state = None, wx.ST_IDLE
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        self.assertEqual([a for a in res.next_actions if a["action"] == "executor_attention"], [])
+
+    def test_the_stop_gate_refuses_with_a_readable_label_for_the_attention_action(self) -> None:
+        self.executor("ab", wx.ST_DEADLINE, {"kind": "deadline", "note": "n", "marker": "m"})
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        d = stop_gate.classify(res, None)
+        self.assertEqual((d.allow, d.kind, d.eligible), (False, "eligible", ["executor_attention ab (deadline)"]))
+
+    def test_a_running_executor_is_in_flight_with_a_classified_row(self) -> None:
+        self.executor("ab", wx.ST_RUNNING)
+        res, _ = self.go(registry_of(), dry=True)
+        row = next(r for r in res.matrix if r.kind == "executor")
+        self.assertEqual((row.owner, row.executable, bool(row.prerequisites)), ("in_flight", False, True))
+        d = stop_gate.classify(res, None)
+        self.assertEqual((d.allow, d.kind, d.in_flight), (False, "in_flight", ["executor ab (RUNNING)"]))
+
+    def test_an_unreadable_state_file_is_an_attention_action_not_a_silent_skip(self) -> None:
+        paths = self.executor("ab", wx.ST_RUNNING)
+        paths.state.write_text("{ not json", encoding="utf-8")
+        res, _ = self.go(registry_of(), dry=True)
+        [act] = [a for a in res.next_actions if a["action"] == "executor_attention"]
+        self.assertEqual((act["workload"], act["kind"]), ("ab", "unreadable_state"))
+        self.assertEqual(stop_gate.classify(res, None).kind, "eligible")
+
+    def test_a_finished_executor_adds_no_row_and_no_action(self) -> None:
+        self.executor("ab", wx.ST_DONE)
+        res, _ = self.go(registry_of(), dry=True)
+        self.assertEqual([r for r in res.matrix if r.kind == "executor"], [])
+        self.assertEqual(stop_gate.classify(res, None).kind, "nothing_eligible")
+
+    def test_a_lost_watcher_is_started_again_by_a_real_tick_but_not_by_a_dry_run_or_on_the_wrong_host(self) -> None:
+        self.executor("ab", wx.ST_RUNNING)
+        reg = registry_of(workload("sim", weight="light"))
+        self.go(reg, dry=True)
+        self.assertEqual(self.spawned, [])
+        res, _ = self.go(reg, host_check=DENY)
+        self.assertEqual((res.watchers_rearmed, self.spawned), ([], []))
+        res, _ = self.go(reg)
+        self.assertEqual(res.watchers_rearmed, ["ab"])
+        self.assertEqual(self.spawned[-1][-3:], ["--spec", "/specs/ab.json", "--keep-running"])
 
 
 if __name__ == "__main__":
