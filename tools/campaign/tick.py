@@ -428,6 +428,7 @@ def main(
     reclaim: Callable[..., dict[str, Any]] | None = None,
     free_bytes: Callable[[], int] | None = None,
     host_guard_enabled: bool = False,
+    host_check: host_guard.HostCheck | None = None,
 ) -> int:
     p = argparse.ArgumentParser(
         prog="tick.py", description="Idempotent campaign step: reconcile, register, run the lane, list next actions."
@@ -477,7 +478,7 @@ def main(
             admit=admit,
             reclaim=reclaim,
             free_bytes=free_bytes,
-            host_check=host_guard.HostGuard(paths.lane_home, bind=not args.dry_run) if host_guard_enabled else None,
+            host_check=host_check or (host_guard.HostGuard(paths.lane_home, bind=not args.dry_run) if host_guard_enabled else None),
         )
         matrix_path = None if args.dry_run else write_matrix(paths.campaign, res)
     except (OSError, ValueError) as ex:

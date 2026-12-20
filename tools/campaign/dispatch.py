@@ -1166,7 +1166,8 @@ def _dump(obj: Any) -> None:
 
 
 def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: float | None = None, store: LaneStore | None = None,
-         identity: Callable[[int], str | None] = lane.process_start, host_guard_enabled: bool = False) -> int:  # fmt: skip
+         identity: Callable[[int], str | None] = lane.process_start, host_guard_enabled: bool = False,
+         host_check: host_guard.HostCheck | None = None) -> int:  # fmt: skip
     p = argparse.ArgumentParser(prog="dispatch.py", description="Automatic work dispatch for the campaign (CIB-57).")
     p.add_argument("--campaign", default=os.environ.get("CODEBAX_CAMPAIGN_DIR", str(DEFAULT_CAMPAIGN)))
     p.add_argument("--registry", default=str(DEFAULT_REGISTRY))
@@ -1198,7 +1199,7 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
         queue=Path(args.queue) if args.queue else None,
         version_sync=Path(args.version_sync) if args.version_sync else None,
     )
-    check = host_guard.HostGuard(paths.lane_home) if host_guard_enabled else None
+    check = host_check or (host_guard.HostGuard(paths.lane_home) if host_guard_enabled else None)
     if check is not None and ((args.cmd == "sync" and args.apply) or (args.cmd == "watchdog" and args.mark)):
         # Registering lane jobs and judging local pids are host-local acts: refuse them on a machine that is not acknowledged.
         verdict = check("launcher_registry" if args.cmd == "sync" else "process", None)
