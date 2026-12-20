@@ -1935,5 +1935,72 @@ class Housekeeping(PreviewBase):
                 reclaim.main(["preview-retention", "--min-idle-hours", bad])
 
 
+class HostGate(HostCaches):
+    """CIB-57: host-local actions refuse on a machine that host_guard does not acknowledge (NOT_ACKNOWLEDGED)."""
+
+    DENY = staticmethod(
+        lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "unit test refusal")
+    )
+
+    def test_docker_categories_are_refused_and_never_run_while_other_caches_still_run(self) -> None:
+        asked: list[str] = []
+
+        def only_docker_denied(kind: str, resource: str | None = None) -> host_guard.Verdict:
+            asked.append(kind)
+            return self.DENY(kind) if kind == "docker" else host_guard.allow_all(kind)
+
+        out = self.run_caches(execute=True, host_check=only_docker_denied)
+        cats = out["categories"]  # type: ignore[index]
+        self.assertEqual(cats["docker-dangling-images"]["status"], "NOT_ACKNOWLEDGED")
+        self.assertEqual(cats["docker-build-cache"]["status"], "NOT_ACKNOWLEDGED")
+        self.assertEqual(cats["uv-cache"]["status"], "ok")
+        self.assertFalse([a for a in self.ran if a[0] == "docker"])
+        self.assertEqual(set(asked), {"docker"})
+
+    def test_a_dry_run_does_not_ask_the_guard(self) -> None:
+        self.run_caches(host_check=lambda k, r=None: self.fail("a dry run must not need an acknowledgement"))
+
+    def test_reclaim_once_refused_runs_nothing_and_does_not_spend_the_rate_limit_slot(self) -> None:
+        p = self.wt("cbx-a")
+        kw = {"busy": lambda: set(), "free": lambda: self.free, "target_bytes": 110 * GIB}
+        out = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=5000.0, host_check=self.DENY, **kw)
+        self.assertEqual((out["ran"], out["status"]), (False, "NOT_ACKNOWLEDGED"))
+        self.assertTrue(p.is_dir())
+        self.assertFalse((self.home / "reclaim-state.json").exists())
+        again = reclaim.reclaim_once(self.repo, self.root, home=self.home, now=5001.0, host_check=host_guard.allow_all, **kw)
+        self.assertTrue(again["ran"])
+
+    def test_orphans_are_not_signalled_on_an_unacknowledged_host(self) -> None:
+        sent: list[tuple[int, int]] = []
+        out = reclaim.orphans(
+            Path("/nonexistent-root/ldm"), execute=True, ps_rows_fn=lambda: ps_line(10, 1, 48, CHROME), now=NOW, host_check=self.DENY,
+            kill=lambda pid, sig: sent.append((pid, sig)),
+        )  # fmt: skip
+        self.assertEqual([o["pid"] for o in out["orphans"]], [10])
+        self.assertEqual(sent, [])
+        self.assertEqual(out["host"]["status"], "NOT_ACKNOWLEDGED")
+        self.assertEqual(out["results"], {"10": "NOT_ACKNOWLEDGED"})
+
+    def test_main_execute_is_refused_with_exit_3_before_anything_runs_and_dry_run_is_not_gated(self) -> None:
+        for argv in (["apply"], ["retention"], ["host-cache"], ["orphans"], ["housekeeping"], ["preview-retention"]):
+            with (
+                self.subTest(cmd=argv[0]),
+                mock.patch.object(reclaim, "apply") as ap,
+                mock.patch.object(reclaim, "clean_host_caches") as cc,
+                mock.patch.object(reclaim, "orphans") as orp,
+                mock.patch.object(reclaim, "housekeeping") as hk,
+                mock.patch.object(reclaim, "clean_preview_retention") as pv,
+                redirect_stdout(StringIO()) as buf,
+            ):
+                rc = reclaim.main([*argv, "--execute"], host_check=self.DENY)
+                self.assertEqual(rc, 3)
+                self.assertEqual(json.loads(buf.getvalue())["status"], "NOT_ACKNOWLEDGED")
+                for spy in (ap, cc, orp, hk, pv):
+                    spy.assert_not_called()
+        with mock.patch.object(reclaim, "clean_host_caches", return_value={}) as cc, redirect_stdout(StringIO()):
+            self.assertEqual(reclaim.main(["host-cache"], host_check=self.DENY), 0)
+            cc.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
