@@ -794,6 +794,7 @@ class Event:
     subject: str
     ok: bool
     source: str
+    at: float | None = None  # when the worker finished (marker `finished_at`); None = unknown, treated as the current attempt
 
 
 def _read_json(path: Path) -> Any:
@@ -819,7 +820,9 @@ def collect_events(campaign: Path, lane_jobs: Mapping[str, Any]) -> list[Event]:
             if not isinstance(rec, dict):
                 continue
             subject = rec.get("workload") or rec.get("task") or rec.get("id") or p.stem
-            events.append(Event(f"marker:{p.stem}:{rec.get('finished_at')}", str(subject), rec.get("rc") == 0, "marker"))
+            fin = rec.get("finished_at")
+            at = float(fin) if isinstance(fin, (int, float)) and not isinstance(fin, bool) else None
+            events.append(Event(f"marker:{p.stem}:{fin}", str(subject), rec.get("rc") == 0, "marker", at))
     seen: set[str] = set()
     return [e for e in events if not (e.id in seen or seen.add(e.id))]
 
@@ -850,10 +853,22 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
             if ev.subject not in known:
                 result.ignored.append(ev.id)
                 continue
-            st.claims.pop(ev.subject, None)
-            already_counted = st.flagged.pop(f"claim:{ev.subject}", {}).get("verdict") == "LOST_MARKER"
+            claimed_at = st.claims.get(ev.subject)
+            # A marker that finished BEFORE the current claim was taken belongs to an earlier attempt: it must not free the newer attempt's
+            # live claim (double dispatch).
+            late = claimed_at is not None and ev.at is not None and ev.at < claimed_at
+            if not late:
+                st.claims.pop(ev.subject, None)
+            flag = st.flagged.get(f"claim:{ev.subject}", {})
+            # recover_claims already counted the loss of the flagged attempt: ITS late marker is not a second failure. A marker that
+            # finished after the re-offer (`next_claim_at`) is a different attempt and counts normally.
+            already_counted = (
+                flag.get("verdict") == "LOST_MARKER"
+                and ev.at is not None
+                and float(flag.get("claimed_at", 0.0)) <= ev.at < float(flag.get("next_claim_at", float("inf")))
+            )
             if not ev.ok:
-                if not already_counted:  # recover_claims counted this worker's loss already: a late marker is not a second failure
+                if not already_counted:
                     st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
                 result.failed.append(ev.subject)
                 continue
@@ -878,6 +893,9 @@ def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
             if held is None or now - held >= CLAIM_TTL_S:
                 st.claims[i] = now
                 acquired.append(i)
+                flag = st.flagged.get(f"claim:{i}")
+                if flag is not None and "next_claim_at" not in flag:
+                    flag["next_claim_at"] = now  # the flagged attempt ends here: later markers belong to the new attempt
     return acquired
 
 
@@ -1292,7 +1310,11 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
             if args.apply and check is not None and not (verdict := check("process", None)).ok:
                 _dump(host_guard.refusal(verdict))  # judging local pids on a machine that is not acknowledged would free live claims
                 return EXIT_NOT_ACKNOWLEDGED
-            _dump(recover_claims(paths.campaign, t, apply=args.apply))
+            rows = recover_claims(paths.campaign, t, apply=args.apply)
+            if check is not None and not args.apply and not (verdict := check("process", None)).ok:
+                print(f"recover-claims: host not acknowledged ({verdict.reason}): these verdicts are unreliable", file=sys.stderr)
+                rows = [{**r, "host_unacknowledged": verdict.reason} for r in rows]
+            _dump(rows)
         elif args.cmd == "watchdog":
             reports = run_watchdog(paths, e, t, identity, args.mark)
             _dump([asdict(r) for r in reports])
