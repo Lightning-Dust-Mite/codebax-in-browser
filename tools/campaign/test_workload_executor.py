@@ -201,7 +201,7 @@ class Resume(Rig):
         self.plans = [{"rc": 1, "write": None}, {"rc": 1, "write": None}]
         self.assertEqual(self.go(self.make_spec(runs=1)), wx.EXIT_FAILED)
         st = self.state()
-        self.assertEqual((st.state, st.attention["kind"] if st.attention else None), (wx.ST_FAILED, "failed"))  # type: ignore[index]
+        self.assertEqual((st.state, (st.attention or {}).get("kind")), (wx.ST_FAILED, "failed"))
         self.assertEqual(self.markers(), ["executor-ab-failed-run1-2"])
         self.assertEqual(self.go(self.make_spec(runs=1)), wx.EXIT_FAILED)  # a relaunch does not retry by itself
         self.assertEqual(len(self.spawned), 2)
@@ -413,12 +413,12 @@ class HostGate(Rig):
 class SpecFile(unittest.TestCase):
     def test_the_shipped_spec_loads_against_the_real_registry(self) -> None:
         here = Path(__file__).resolve().parent
-        env = dispatch.Env(ldm=Path("/ldm"), repo=Path("/repo"), home=Path("/home/u"), environ={})
+        env = dispatch.Env(ldm=Path("/ldm"), repo=Path("/repo"), home=Path("/hm"), environ={})
         spec = wx.load_spec(here / "executors" / "cib30-touch-ab.json", env, here / "workloads.json")
         self.assertEqual((spec.workload, spec.runs, spec.cwd, spec.lane_job), ("cib30-touch-ab", 6, Path("/repo"), "cib30-touch-ab"))
         self.assertEqual(spec.required_arm_keys, ("awaited", "deferred", "deferredContended"))
         self.assertEqual(spec.env_pass, ("CHROME_BIN",))
-        self.assertEqual(spec.out_dir, Path("/home/u/.cache/codebax-dispatch/cib30-touch-ab/out"))
+        self.assertEqual(spec.out_dir, Path("/hm/.cache/codebax-dispatch/cib30-touch-ab/out"))
 
     def test_unusable_specs_are_refused(self) -> None:
         here = Path(__file__).resolve().parent
