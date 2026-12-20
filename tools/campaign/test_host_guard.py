@@ -3,7 +3,7 @@
 import json
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import host_coordination as hc
@@ -46,8 +46,10 @@ class Base(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.home = Path(self._tmp.name) / "lane"
 
-    def guard(self, answers: dict[tuple[str, ...], hc.CommandResult], **kw: object) -> host_guard.HostGuard:
-        return host_guard.HostGuard(self.home, runner=runner(answers), now=lambda: 100.0, **kw)  # type: ignore[arg-type]
+    def guard(
+        self, answers: dict[tuple[str, ...], hc.CommandResult], arch: Callable[[], str] | None = None, bind: bool = True
+    ) -> host_guard.HostGuard:
+        return host_guard.HostGuard(self.home, runner=runner(answers), now=lambda: 100.0, arch=arch, bind=bind)
 
     def log(self) -> list[dict[str, object]]:
         path = self.home / host_guard.LOG_FILE
