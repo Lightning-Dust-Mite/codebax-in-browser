@@ -1299,5 +1299,71 @@ class HostGate(Base):
         self.assertEqual(rc, 0)
 
 
+class RecoverClaims(Base):
+    """CIB-57 (g): a claim is freed, and the fact recorded once, when its worker died without a marker or it outlived CLAIM_TTL_S."""
+
+    def state(self) -> dispatch.DispatchState:
+        return dispatch.read_state(dispatch.state_path(self.camp))
+
+    def test_a_dead_producer_without_a_marker_frees_the_claim_now_counts_one_failure_and_records_it_once(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        out = dispatch.recover_claims(self.camp, NOW + 60, {"T1": "ORPHANED_PRODUCER"})
+        self.assertEqual([(r["task"], r["verdict"]) for r in out], [("T1", "LOST_MARKER")])
+        st = self.state()
+        self.assertEqual((st.claims, st.failures), ({}, {"T1": 1}))
+        self.assertEqual(st.flagged["claim:T1"]["verdict"], "LOST_MARKER")
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 120, {"T1": "ORPHANED_PRODUCER"}), [])  # recorded once, not again
+        self.assertEqual(self.state().failures, {"T1": 1})
+
+    def test_an_expired_claim_is_recorded_and_freed_without_counting_a_failure(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + dispatch.CLAIM_TTL_S - 1, {}), [])
+        out = dispatch.recover_claims(self.camp, NOW + dispatch.CLAIM_TTL_S, {})
+        self.assertEqual([(r["task"], r["verdict"]) for r in out], [("T1", "CLAIM_EXPIRED")])
+        st = self.state()
+        self.assertEqual((st.claims, st.failures, st.flagged["claim:T1"]["verdict"]), ({}, {}, "CLAIM_EXPIRED"))
+
+    def test_a_live_unknown_or_finished_job_keeps_a_young_claim(self) -> None:
+        dispatch.claim(self.camp, ["T1", "T2", "T3", "T4"], NOW)
+        statuses = {"T1": "RUNNING", "T3": "DONE", "T4": "OVERDUE"}  # T2 has no registered job at all
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 60, statuses), [])
+        self.assertEqual(sorted(self.state().claims), ["T1", "T2", "T3", "T4"])
+
+    def test_the_corpse_of_an_earlier_attempt_does_not_condemn_a_re_offered_task(self) -> None:
+        dispatch.claim(self.camp, ["T1"], NOW)
+        dispatch.recover_claims(self.camp, NOW + 1, {"T1": "ORPHANED_PRODUCER"}, {"T1": NOW + 0.5})
+        dispatch.claim(self.camp, ["T1"], NOW + 100)  # offered again; the old job record still says ORPHANED_PRODUCER
+        self.assertEqual(dispatch.recover_claims(self.camp, NOW + 200, {"T1": "ORPHANED_PRODUCER"}, {"T1": NOW + 0.5}), [])
+        self.assertEqual(self.state().failures, {"T1": 1})
+        dead_again = {"T1": NOW + 150}  # a NEW worker registered after the re-offer and died too
+        out = dispatch.recover_claims(self.camp, NOW + 300, {"T1": "ORPHANED_PRODUCER"}, dead_again)
+        self.assertEqual([r["verdict"] for r in out], ["LOST_MARKER"])
+        self.assertEqual(self.state().failures, {"T1": 2})
+
+    def test_repeated_loss_quarantines_the_task_through_the_existing_failure_limit(self) -> None:
+        for i in range(dispatch.MAX_TASK_FAILURES):
+            dispatch.claim(self.camp, ["T1"], NOW + i)
+            dispatch.recover_claims(self.camp, NOW + i + 1, {"T1": "ORPHANED_PRODUCER"})
+        self.assertEqual(self.state().failures["T1"], dispatch.MAX_TASK_FAILURES)
+
+    def test_the_cli_reads_the_job_registry_and_prints_what_it_freed(self) -> None:
+        import campaign_resume
+
+        dispatch.claim(self.camp, ["J1"], NOW)
+        dead = os.getpid() + 7_000_000  # a pid no process has
+        campaign_resume.register_job(self.camp, "J1", pid=os.getpid(), command="worker")
+        job = self.camp / ".claude" / "jobs" / "J1.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        rec["pid"] = dead
+        job.write_text(json.dumps(rec), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = dispatch.main(
+                ["--campaign", str(self.camp), "--registry", str(self.paths(registry_of(workload("w"))).registry), "recover-claims"],
+                env=self.env, now=NOW + 5, store=self.store,
+            )  # fmt: skip
+        self.assertEqual((rc, [r["verdict"] for r in json.loads(out.getvalue())]), (0, ["LOST_MARKER"]))
+
+
 if __name__ == "__main__":
     unittest.main()
