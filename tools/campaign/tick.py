@@ -253,7 +253,7 @@ def tick(
         res.warnings.append("open PRs/CI unknown (gh failed): no PR action is emitted and no ticket is treated as PR-owned")
     pr_owned: dict[str, list[PullRequest]] = {}
     for pr in prs:
-        if pr.ticket:
+        if pr.ticket and not pr.draft:  # a draft PR (do-not-merge, WIP) owns nothing: its task keeps its own classification
             pr_owned.setdefault(pr.ticket, []).append(pr)
 
     # (b) register eligible, absent workloads ---------------------------------------------------------------------------------
