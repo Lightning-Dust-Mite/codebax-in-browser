@@ -29,7 +29,10 @@ it. Not gated on purpose: `lane.py add/pause/resume` (operator commands), `stop_
 Properties pinned by tests (unit tests in `test_workload_executor`, `test_workload_watch`; real child processes in `test_executor_recovery`):
 
 - one owner (lock = pid + process start + boot token); a second launcher exits 75; a dead holder, a reused pid and a lock from an earlier boot
-  are stale; it refuses (78, marker) while the legacy launcher process or an unpaused lane job exists;
+  are stale; it refuses (78, marker) while the legacy launcher process, a node run of `storeQuotaRun.mjs`, a Chrome with the harness's own
+  signature (`--remote-debugging-port` and a temp `--user-data-dir` named `cbx-quota-profile-*`) that is not its own child, or an unpaused
+  lane job exists. Matching is by argv shape (interpreter plus first script word), never a substring: an idle Chrome with a default
+  profile, an editor or a grep that mentions the name never blocks (fix of a host-dependent flake, 2026-12-21);
 - a run starts only after two consecutive ADMITs; a regression between them starts nothing; a disk-gate refusal mid-run aborts the run and
   quarantines its partial output, any other mid-run refusal is recorded and the run continues (decision documented in the module);
 - resume at the lowest missing VALID run; invalid, truncated, incomplete and arm-missing files are moved to `quarantine/`, byte-identical;
