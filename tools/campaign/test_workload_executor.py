@@ -389,13 +389,13 @@ class SingleOwner(Rig):
 
     def test_an_idle_chrome_with_a_default_profile_does_not_block(self) -> None:
         idle = "/apps/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-        helper = idle + " Helper (Renderer) --type=renderer --user-data-dir=/Users/x/Library/Application Support/Google/Chrome"
+        helper = idle + " Helper (Renderer) --type=renderer --user-data-dir=/hm/Library/Application Support/Google/Chrome"
         self.assertEqual(self.blocked_by([(966, idle), (967, helper)]), 0)
 
     def test_a_chrome_with_a_foreign_profile_or_without_a_debug_port_does_not_block(self) -> None:
         other = self.HARNESS_CHROME.replace("cbx-quota-profile-AbC123", "someone-elses-profile")
         no_port = self.HARNESS_CHROME.replace("--remote-debugging-port=0", "")
-        outside_tmp = self.HARNESS_CHROME.replace("/var/folders/xx/T/", "/home/x/")
+        outside_tmp = self.HARNESS_CHROME.replace("/var/folders/xx/T/", "/srv/data/")
         self.assertEqual(self.blocked_by([(1, other), (2, no_port), (3, outside_tmp)]), 0)
 
     def test_an_editor_or_grep_that_merely_mentions_the_script_does_not_block(self) -> None:
