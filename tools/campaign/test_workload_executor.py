@@ -117,6 +117,7 @@ class Rig(unittest.TestCase):
         base: dict[str, Any] = {
             "clock": self.clock.now, "sleep": self.clock.sleep, "admit": self.admit, "spawn": self.spawn,
             "identity": lambda pid: self.alive.get(pid), "boot": lambda: self.boot_value, "processes": lambda: list(self.processes),
+            "parents": dict,
             "host_check": host_guard.allow_all, "environ": {"PATH": "/usr/bin", "HOME": str(self.root)},
         }  # fmt: skip
         return wx.Runtime(**{**base, **kw})
@@ -367,20 +368,56 @@ class SingleOwner(Rig):
         self.assertEqual(ex.wait_survivor(), "ended")
         self.assertGreaterEqual(len(sleeps), 2)
 
-    def test_a_process_of_the_workload_that_is_not_our_child_blocks_every_run_not_only_the_first(self) -> None:
-        spec = self.make_spec(runs=2, foreign_markers=("storeQuotaRun.mjs",), env_pass=("CHROME_BIN",))
-        chrome = "/apps/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-        self.processes = [(555, "node tools/chrome-e2e/storeQuotaRun.mjs --arm all --out /x/run3.json")]  # a killed launcher's orphan
-        self.assertEqual(self.go(spec), wx.EXIT_BLOCKED)
-        self.assertEqual(self.spawned, [])
+    FOREIGN = {"foreign_markers": ("storeQuotaRun.mjs",), "foreign_profile_prefixes": ("cbx-quota-profile-",)}
+    HARNESS_CHROME = (
+        "/apps/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing "
+        "--user-data-dir=/var/folders/xx/T/cbx-quota-profile-AbC123 --remote-debugging-port=0 --no-first-run about:blank"
+    )
+
+    def blocked_by(self, table: list[tuple[int, str]]) -> int:
+        self.processes = table
+        return self.go(self.make_spec(runs=1, **self.FOREIGN))
+
+    def test_an_orphan_node_run_of_the_benchmark_script_blocks(self) -> None:
+        rc = self.blocked_by([(555, "node tools/chrome-e2e/storeQuotaRun.mjs --arm all --out /x/run3.json")])
+        self.assertEqual((rc, self.spawned), (wx.EXIT_BLOCKED, []))
         self.assertIn("pid 555", self.state().detail)
-        self.processes = [(556, f"{chrome} --remote-debugging-port=0")]  # its Chrome, via CHROME_BIN
-        self.assertEqual(self.go(spec, environ={"CHROME_BIN": chrome}), wx.EXIT_BLOCKED)
-        self.assertEqual(len(self.markers()), 2)  # a different process is a different event
-        self.processes = []
+        self.assertEqual(self.blocked_by([(556, "/usr/local/bin/node /abs/tools/chrome-e2e/storeQuotaRun.mjs")]), wx.EXIT_BLOCKED)
+
+    def test_chrome_carrying_the_harness_profile_and_a_debug_port_blocks(self) -> None:
+        self.assertEqual(self.blocked_by([(557, self.HARNESS_CHROME)]), wx.EXIT_BLOCKED)
+
+    def test_an_idle_chrome_with_a_default_profile_does_not_block(self) -> None:
+        idle = "/apps/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        helper = idle + " Helper (Renderer) --type=renderer --user-data-dir=/Users/x/Library/Application Support/Google/Chrome"
+        self.assertEqual(self.blocked_by([(966, idle), (967, helper)]), 0)
+
+    def test_a_chrome_with_a_foreign_profile_or_without_a_debug_port_does_not_block(self) -> None:
+        other = self.HARNESS_CHROME.replace("cbx-quota-profile-AbC123", "someone-elses-profile")
+        no_port = self.HARNESS_CHROME.replace("--remote-debugging-port=0", "")
+        outside_tmp = self.HARNESS_CHROME.replace("/var/folders/xx/T/", "/home/x/")
+        self.assertEqual(self.blocked_by([(1, other), (2, no_port), (3, outside_tmp)]), 0)
+
+    def test_an_editor_or_grep_that_merely_mentions_the_script_does_not_block(self) -> None:
+        table = [
+            (10, "vim tools/chrome-e2e/storeQuotaRun.mjs"),
+            (11, "grep -rn storeQuotaRun.mjs tools"),
+            (12, "claude --prompt check storeQuotaRun.mjs runs"),
+            (13, "node other.mjs --note=storeQuotaRun.mjs"),
+            (14, "bash -c vim ab_launcher.sh"),
+            (15, "less /somewhere/ab_launcher.sh"),
+        ]
+        self.assertEqual(self.blocked_by(table), 0)
+        spec = self.make_spec(runs=1, legacy_launcher="ab_launcher.sh", **self.FOREIGN)
+        self.processes = table
+        self.paths.home.parent.mkdir(parents=True, exist_ok=True)
+        self.assertEqual(self.go(spec), 0)
+
+    def test_a_process_of_the_workload_blocks_every_run_not_only_the_first(self) -> None:
+        spec = self.make_spec(runs=2, **self.FOREIGN)
         appears: list[int] = []
 
-        def late_orphan_after_run_one() -> list[tuple[int, str]]:
+        def late_orphan() -> list[tuple[int, str]]:
             return [(557, "node storeQuotaRun.mjs")] if appears else []
 
         orig = self.finish
@@ -390,20 +427,24 @@ class SingleOwner(Rig):
             appears.append(pid)
 
         self.finish = finish  # type: ignore[method-assign]
-        self.assertEqual(self.go(spec, processes=late_orphan_after_run_one), wx.EXIT_BLOCKED)
+        self.assertEqual(self.go(spec, processes=late_orphan), wx.EXIT_BLOCKED)
         self.assertEqual(len(self.spawned), 1)  # run 1 started, the orphan appeared meanwhile, run 2 was refused: re-checked per run
 
     def test_the_executors_own_child_tree_is_not_foreign(self) -> None:
-        spec = self.make_spec(runs=1, foreign_markers=("storeQuotaRun.mjs",))
+        spec = self.make_spec(runs=1, **self.FOREIGN)
         self.out.mkdir()
         self.paths.home.mkdir(parents=True)
         with wx.locked_state(self.paths) as st:
             st.child = {"pid": 800, "start": "C", "run": 1}
-        self.processes = [(800, "node storeQuotaRun.mjs"), (801, "chrome storeQuotaRun.mjs-profile")]
+        self.processes = [(800, "node storeQuotaRun.mjs"), (801, self.HARNESS_CHROME)]
         rt = self.rt(parents=lambda: {801: 800, 5: 1})
         self.assertIsNone(wx.Executor(spec, self.paths, self.camp, rt, {}).foreign())
         rt2 = self.rt(parents=lambda: {5: 1})
         self.assertIn("pid 801", wx.Executor(spec, self.paths, self.camp, rt2, {}).foreign() or "")
+
+    def test_no_test_reads_the_real_process_table(self) -> None:
+        for name in ("processes", "parents"):
+            self.assertIsNot(getattr(self.rt(), name), getattr(wx.Runtime(), name))
 
     def test_a_valid_run_with_a_mid_run_pressure_note_gets_a_notes_sidecar(self) -> None:
         self.plans = [{"duration": 500.0}]
