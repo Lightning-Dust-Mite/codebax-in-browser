@@ -66,6 +66,12 @@ here, not verified against a real heavy run's effect on free disk.
   without a numeric `started` never counts; a late marker for an already-recovered loss is not a second failure. Limits: the registered
   pid must be the worker itself (a wrapper that exits early frees the claim while the worker runs), and a worker that never registers a
   job is bounded only by CLAIM_TTL_S (re-offered every 6 h, no failure count).
+  Late markers: every recovered claim keeps a window (claimed_at to the re-offer, last 8 per task) in its `flagged` entry. A failed marker
+  finishing inside an unused LOST_MARKER window is discounted once and uses the window up, so a worker whose loss was already counted is
+  not counted again, whatever number of losses came in between. A marker with no usable `finished_at` takes the most recent open window
+  (the tradeoff is deliberate: under-counting is bounded by the number of lost workers, a premature quarantine needs a human). A genuine
+  failure of a manual rerun outside `claim()` that finishes inside an open window is discounted as well. A marker that finished before the
+  current claim never frees that claim.
 
 ## Commands and results
 
