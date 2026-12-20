@@ -13,6 +13,9 @@ Sub-commands (JSON on stdout; `--campaign DIR` is the campaign directory):
 * `next-tasks`  the next executable light/medium tasks for `--slots N`; a blocked or in-flight task never blocks another one.
 * `consume`     process completion events (a finished lane job, a worker marker) exactly once: release successors, free claims,
                 emit the next plan. Idempotent; never moves a marker (the launcher's ledger depends on unconsumed markers).
+* `recover-claims`  free a claim whose worker died without a marker (LOST_MARKER, one failure counted) or that outlived CLAIM_TTL_S
+                (CLAIM_EXPIRED, recorded only). REPORT-ONLY unless `--apply`, which is host-checked (it judges local pids); each freed
+                claim is recorded once under `flagged` as `claim:<id>`. `tick` does this on every real run, host-checked.
 * `watchdog`    report watchers that are obsolete, expired, self-matching or unverifiable. It only REPORTS (or `--mark`s its own
                 state); it never signals anything.
 * `status`      one summary: derived campaign status, lane, eligible workloads, tasks, watchers.
@@ -35,6 +38,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+import campaign_resume
 import host_guard
 import lane
 
@@ -790,6 +794,7 @@ class Event:
     subject: str
     ok: bool
     source: str
+    at: float | None = None  # when the worker finished (marker `finished_at`); None = unknown, treated as the current attempt
 
 
 def _read_json(path: Path) -> Any:
@@ -815,7 +820,9 @@ def collect_events(campaign: Path, lane_jobs: Mapping[str, Any]) -> list[Event]:
             if not isinstance(rec, dict):
                 continue
             subject = rec.get("workload") or rec.get("task") or rec.get("id") or p.stem
-            events.append(Event(f"marker:{p.stem}:{rec.get('finished_at')}", str(subject), rec.get("rc") == 0, "marker"))
+            fin = rec.get("finished_at")
+            at = float(fin) if isinstance(fin, (int, float)) and not isinstance(fin, bool) else None
+            events.append(Event(f"marker:{p.stem}:{fin}", str(subject), rec.get("rc") == 0, "marker", at))
     seen: set[str] = set()
     return [e for e in events if not (e.id in seen or seen.add(e.id))]
 
@@ -846,9 +853,24 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
             if ev.subject not in known:
                 result.ignored.append(ev.id)
                 continue
-            st.claims.pop(ev.subject, None)
+            claimed_at = st.claims.get(ev.subject)
+            # A marker that finished BEFORE the current claim was taken belongs to an earlier attempt: it must not free the newer attempt's
+            # live claim (double dispatch).
+            late = claimed_at is not None and ev.at is not None and ev.at < claimed_at
+            if not late:
+                st.claims.pop(ev.subject, None)
+            # recover_claims already counted each LOST_MARKER loss: that attempt's own late failure marker is not another failure. Every
+            # recovered claim keeps a window (claimed_at .. next_claim_at, the re-offer) in the task's flag; a failed marker is discounted
+            # against the window it finished in, and a window discounts ONE marker. A marker with no usable `at` takes the most recent open
+            # window (err toward under-counting: it is bounded by the number of lost workers, a premature quarantine is not recoverable
+            # without a human). A genuine failure of a rerun outside claim() that finishes inside an open window is discounted too.
+            window = None if ev.ok else open_loss_window(st.flagged.get(f"claim:{ev.subject}", {}), ev.at)
+            already_counted = window is not None
+            if window is not None:
+                window["used"] = True
             if not ev.ok:
-                st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
+                if not already_counted:
+                    st.failures[ev.subject] = st.failures.get(ev.subject, 0) + 1
                 result.failed.append(ev.subject)
                 continue
             if ev.subject not in st.done:
@@ -862,6 +884,17 @@ def consume(campaign: Path, registry: Mapping[str, Any], tasks: Sequence[Task], 
     return result
 
 
+def open_loss_window(flag: Mapping[str, Any], at: float | None) -> dict[str, Any] | None:
+    """The unused LOST_MARKER window of a task's flag that a failure marker finishing at `at` belongs to (None `at`: the most recent)."""
+    windows = [w for w in flag.get("windows", []) if w.get("verdict") == "LOST_MARKER" and not w.get("used")]
+    if at is None:
+        return windows[-1] if windows else None
+    for w in windows:
+        if float(w.get("claimed_at", 0.0)) <= at < float(w.get("next_claim_at") or float("inf")):
+            return w
+    return None
+
+
 def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
     """Take the claims under the state lock and return only the ids newly acquired. A live claim (younger than CLAIM_TTL_S) is never
     overwritten, so of two claimers that selected the same task before either wrote, exactly one owns it (D4)."""
@@ -872,7 +905,69 @@ def claim(campaign: Path, ids: Sequence[str], now: float) -> list[str]:
             if held is None or now - held >= CLAIM_TTL_S:
                 st.claims[i] = now
                 acquired.append(i)
+                flag = st.flagged.get(f"claim:{i}")
+                if flag is not None:  # the last recovered attempt ends here: later markers belong to the new attempt
+                    flag.setdefault("next_claim_at", now)
+                    if flag.get("windows") and flag["windows"][-1].get("next_claim_at") is None:
+                        flag["windows"][-1]["next_claim_at"] = now
     return acquired
+
+
+def recover_claims(
+    campaign: Path,
+    now: float,
+    statuses: Mapping[str, str] | None = None,
+    started: Mapping[str, float] | None = None,
+    apply: bool = True,
+) -> list[dict[str, Any]]:
+    """Release claims that can no longer be honoured and record why, in `flagged` under `claim:<id>` (one entry per freed claim).
+
+    * LOST_MARKER: the claim's registered job (`campaign_resume` job id == task id) has no live producer and no marker, so the worker died
+      or its marker was lost. The claim is freed now instead of after CLAIM_TTL_S and one failure is counted (the existing quarantine after
+      MAX_TASK_FAILURES then bounds repeated loss). The judgement is made INSIDE the state lock from the current marker and job files, so a
+      marker that arrived meanwhile is never mistaken for a loss. If the worker's marker still turns up later, `consume` does not count a
+      second failure for it.
+    * CLAIM_EXPIRED: older than CLAIM_TTL_S with no completion event. Selection already treats it as free; this records the fact and
+      frees the entry, and counts no failure (an unreported long task must not be quarantined by the clock alone). A worker that never
+      registers a job is bounded ONLY by this: it is re-offered every CLAIM_TTL_S (6 h) without a failure count.
+
+    The registered pid must be the worker itself: a wrapper pid that exits early makes the claim look lost and frees it while the worker
+    still runs. A job record that is older than the claim, or has no numeric `started`, does not belong to this claim and never counts, so
+    a re-offered task is not condemned by the corpse of its previous attempt. A younger claim whose job is alive or unknown is never
+    touched. Judging a pid is meaningful on one machine only: callers must have a host_guard acknowledgement (tick and the CLI do).
+    Each recovery appends a window (claimed_at .. re-offer, last 8) to the flag; `consume` discounts a late failed marker against one
+    open LOST_MARKER window.
+    `apply=False` only reports what would be freed. Idempotent: a freed claim is not recorded again. `statuses`/`started` inject the
+    job facts for tests."""
+    out: list[dict[str, Any]] = []
+    ctx = locked_state(state_path(campaign)) if apply else contextlib.nullcontext(read_state(state_path(campaign)))
+    with ctx as st:
+        for tid, at in sorted(st.claims.items()):
+            if statuses is not None:
+                status = statuses.get(tid, "")
+                begun = None if started is None else started.get(tid)
+                of_this_claim = started is None or (begun is not None and begun >= at)
+            else:
+                status = campaign_resume.job_status(campaign, tid, now) if campaign_resume.read_job(campaign, tid) else ""
+                raw = (campaign_resume.read_job(campaign, tid) or {}).get("started")
+                of_this_claim = isinstance(raw, (int, float)) and not isinstance(raw, bool) and float(raw) >= at
+            if status == "ORPHANED_PRODUCER" and of_this_claim:
+                verdict = "LOST_MARKER"
+                st.failures[tid] = st.failures.get(tid, 0) + 1
+            elif now - at >= CLAIM_TTL_S:
+                verdict = "CLAIM_EXPIRED"
+            else:
+                continue
+            del st.claims[tid]
+            windows = [
+                *st.flagged.get(f"claim:{tid}", {}).get("windows", [])[-7:],
+                {"claimed_at": at, "next_claim_at": None, "verdict": verdict},
+            ]
+            st.flagged[f"claim:{tid}"] = {
+                "first_seen": now, "verdict": verdict, "codes": [verdict.lower()], "claimed_at": at, "windows": windows,
+            }  # fmt: skip
+            out.append({"task": tid, "verdict": verdict, "claimed_at": at, "applied": apply})
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------------------- watchdog
@@ -1186,6 +1281,10 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
     sub.add_parser("consume").add_argument("--slots", type=int, default=3)
     w = sub.add_parser("watchdog")
     w.add_argument("--mark", action="store_true", help="record findings in the dispatch state (never signals anything)")
+    rc = sub.add_parser(
+        "recover-claims", help="free expired claims and claims whose worker died without a marker; report-only unless --apply"
+    )
+    rc.add_argument("--apply", action="store_true", help="write: free the claims, count the failures, record them (host-checked)")
     sub.add_parser("status")
     sub.add_parser("validate")
     args = p.parse_args(argv)
@@ -1229,6 +1328,15 @@ def main(argv: Sequence[str] | None = None, *, env: Env | None = None, now: floa
         elif args.cmd == "consume":
             res = consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs)
             _dump({"consumed": asdict(res), "plan": build_plan(paths, e, t, args.slots, store)})
+        elif args.cmd == "recover-claims":
+            if args.apply and check is not None and not (verdict := check("process", None)).ok:
+                _dump(host_guard.refusal(verdict))  # judging local pids on a machine that is not acknowledged would free live claims
+                return EXIT_NOT_ACKNOWLEDGED
+            rows = recover_claims(paths.campaign, t, apply=args.apply)
+            if check is not None and not args.apply and not (verdict := check("process", None)).ok:
+                print(f"recover-claims: host not acknowledged ({verdict.reason}): these verdicts are unreliable", file=sys.stderr)
+                rows = [{**r, "host_unacknowledged": verdict.reason} for r in rows]
+            _dump(rows)
         elif args.cmd == "watchdog":
             reports = run_watchdog(paths, e, t, identity, args.mark)
             _dump([asdict(r) for r in reports])
