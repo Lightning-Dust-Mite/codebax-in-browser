@@ -36,6 +36,8 @@ import dispatch
 import host_guard
 import lane
 import reclaim as reclaim_mod
+import workload_executor as wx
+import workload_watch
 
 EXIT_NOTHING = 3
 DEFAULT_GH_REPO = "Lightning-Dust-Mite/codebax-in-browser"
@@ -147,6 +149,32 @@ def pending_jobs(jobs: Mapping[str, Any]) -> list[str]:
     return sorted(n for n, j in jobs.items() if not j.get("done") and not j.get("paused") and j.get("status") != "failed")
 
 
+# ---------------------------------------------------------------------------------------------------------------- workload executors
+
+
+def executor_states(lane_home: Path) -> list[tuple[str, wx.State, dict[str, str]]]:
+    """Every executor that has run on this host: (workload id, its state, meta). Read-only; an unreadable entry is skipped."""
+    out: list[tuple[str, wx.State, dict[str, str]]] = []
+    root = lane_home / "executors"
+    for state_file in sorted(root.glob("*/state.json")) if root.is_dir() else []:
+        paths = wx.Paths(state_file.parent)
+        try:
+            meta = json.loads(paths.meta.read_text(encoding="utf-8")) if paths.meta.exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        meta = {str(k): str(v) for k, v in meta.items()} if isinstance(meta, dict) else {}
+        try:
+            st = wx.read_state(paths)
+        except (OSError, ValueError, TypeError) as e:  # a state nobody can read must not hide the executor: a session has to look
+            note = f"state.json is unreadable ({type(e).__name__}); inspect {paths.state.name} and the run files before renewing"
+            bad = wx.State(state="UNREADABLE", attention={"kind": "unreadable_state", "note": note})
+            out.append((state_file.parent.name, bad, meta))
+            continue
+        if st is not None:
+            out.append((state_file.parent.name, st, meta))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------------- the tick
 
 
@@ -172,6 +200,7 @@ class TickResult:
     to_register: list[str] = field(default_factory=list)
     runner: dict[str, Any] = field(default_factory=dict)
     reclaim: dict[str, Any] = field(default_factory=dict)
+    watchers_rearmed: list[str] = field(default_factory=list)
     next_actions: list[dict[str, Any]] = field(default_factory=list)
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
@@ -306,6 +335,12 @@ def tick(
     elif not ready:
         res.runner["action"] = "none: no job is ready, running, or waiting"
 
+    # (c2) a workload executor's watcher that is not alive is started again (detached; it keeps its own ledger of notified events) -----
+    if not dry_run and any(True for _ in executor_states(paths.lane_home)) and host_ok("process", "watcher re-arm"):
+        runtime = wx.Runtime(environ=env.environ, identity=identity)
+        start = spawn or (lambda a, h, e: workload_watch.spawn_detached(a, h / "watch.log", dict(e)))
+        res.watchers_rearmed = workload_watch.rearm_all(paths.lane_home, runtime, lambda a, log, e: start(a, log.parent, e))
+
     # (d) next actions ------------------------------------------------------------------------------------------------------------
     ctx = dataclasses.replace(ld.ctx, claims={**ld.ctx.claims, **{k: now for k in pr_owned}})
     sel = dispatch.select_tasks(ld.tasks, ctx, slots)
@@ -336,6 +371,19 @@ def tick(
                     "steps": "independent exact-head review, then owner-merge-gate.py check and the printed merge_command",
                 }  # fmt: skip
             )
+    for wid, est, meta in executor_states(paths.lane_home):
+        if est.attention is None:
+            continue
+        spec = meta.get("spec", "<spec>")
+        res.next_actions.append(
+            {
+                "action": "executor_attention",
+                "workload": wid,
+                "kind": est.attention.get("kind"),
+                "note": est.attention.get("note"),
+                "steps": f"python3 tools/campaign/workload_executor.py renew --spec {spec} --hours N (renew or escalate to the founder)",
+            }  # fmt: skip
+        )
     if claim and not dry_run and sel.selected:
         won = set(dispatch.claim(paths.campaign, sel.selected, now))
         res.next_actions = [a for a in res.next_actions if a.get("action") != "start_worker" or a["task"] in won]
@@ -363,6 +411,12 @@ def tick(
         elif j is None:
             owner = "worker" if v.eligible else "founder" if v.blocked_by_decisions else "operator"
             res.matrix.append(Row("workload", v.id, "", "unregistered", "registry", owner, v.eligible, v.reasons or ["eligible"]))
+    for wid, est, _meta in executor_states(paths.lane_home):
+        if est.state in (wx.ST_IDLE, wx.ST_ADMITTING, wx.ST_RUNNING) and est.attention is None:
+            need = (
+                f"executor {wid} is {est.state.lower()} ({len(est.valid_runs)} valid runs); only its completion marker or a wake resumes it"
+            )
+            res.matrix.append(Row("executor", wid, "", est.state, "executor", "in_flight", False, [need]))
     for pr in prs:
         if pr.ci in ("pending", "none") and not pr.draft:
             res.matrix.append(
@@ -490,6 +544,7 @@ def main(
         "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
+    out["watchers_rearmed"] = res.watchers_rearmed
     if args.print_matrix:
         out["matrix"] = [dataclasses.asdict(r) for r in res.matrix]
     if not res.executable:
