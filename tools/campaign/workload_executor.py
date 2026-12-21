@@ -12,8 +12,11 @@ What it guarantees (each pinned by a test, local simulation only):
   time (pid reuse, which is also what a reboot looks like), is stale and taken over.
   It also refuses (state BLOCKED, exit 78) while the legacy launcher process or an active lane job for the same workload exists, because
   two concurrent runs would mix their timings. The same refusal applies, before EVERY run, while any process of the workload's own
-  command (`foreign_markers`, for example storeQuotaRun.mjs, and the CHROME_BIN binary) exists that is not this executor's recorded child
-  tree: a killed legacy launcher leaves its node and Chrome children running.
+  command exists that is not this executor's recorded child tree (a killed legacy launcher leaves its node and Chrome children running).
+  Matching is by argv shape, never by a substring of the command line: `foreign_markers` are script basenames run by node (an editor or
+  grep that merely mentions the name does not count), and `foreign_profile_prefixes` match only a Chrome that carries the harness's own
+  signature (`--remote-debugging-port` and a `--user-data-dir` under a temp directory whose name starts with the prefix; storeQuotaRun.mjs
+  uses `cbx-quota-profile-`). An idle Chrome with its default profile is not this workload and never blocks.
 * Never a silent end. At the deadline it writes `state=DEADLINE_EXPIRED` durably, sets `attention`, and writes ONE completion marker
   (`executor-<id>-deadline-<epoch>`) that `campaign_resume` turns into a session wake and that `stop_gate` counts as pending work; `tick`
   prints an `executor_attention` next action until a session runs `renew`. A FAILED or BLOCKED executor does the same.
@@ -80,7 +83,8 @@ class Spec:
     legacy_launcher: str | None = None
     lane_job: str | None = None
     env_pass: tuple[str, ...] = ()
-    foreign_markers: tuple[str, ...] = ()  # substrings of a command line that mean "a run of this workload is going on"
+    foreign_markers: tuple[str, ...] = ()  # script basenames that, run by node, mean "a run of this workload is going on"
+    foreign_profile_prefixes: tuple[str, ...] = ()  # temp profile-directory name prefixes of the harness's own Chrome
 
 
 def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_REGISTRY) -> Spec:
@@ -132,6 +136,7 @@ def load_spec(path: Path, env: dispatch.Env, registry: Path = dispatch.DEFAULT_R
         lane_job=raw.get("lane_job", wid),
         env_pass=tuple(str(x) for x in raw.get("env_pass", entry.get("requires_env", []))),
         foreign_markers=tuple(str(x) for x in raw.get("foreign_markers", [])),
+        foreign_profile_prefixes=tuple(str(x) for x in raw.get("foreign_profile_prefixes", [])),
     )
 
 
@@ -327,6 +332,43 @@ def list_processes() -> list[tuple[int, str]]:
     return rows
 
 
+INTERPRETERS_NODE = frozenset({"node", "nodejs"})
+INTERPRETERS_SHELL = frozenset({"bash", "sh", "zsh", "dash"})
+
+
+def runs_script(cmd: str, script: str, interpreters: frozenset[str]) -> bool:
+    """Is `cmd` an interpreter running a file called `script`? Leading `env` and NAME=value words are skipped; an argument that merely
+    mentions the name (an editor, grep, a later option, a path inside a longer word) does not match."""
+    toks = cmd.split()
+    while toks and (os.path.basename(toks[0]) == "env" or ("=" in toks[0] and not toks[0].startswith("-"))):
+        toks = toks[1:]
+    if not toks or os.path.basename(toks[0]) not in interpreters:
+        return False
+    first = next((t for t in toks[1:] if not t.startswith("-")), "")  # the script is the first non-option word (`bash -c vim x` is not it)
+    return os.path.basename(first) == script
+
+
+def temp_roots() -> tuple[str, ...]:
+    import tempfile
+
+    base = tempfile.gettempdir()
+    return tuple({base, os.path.realpath(base), "/tmp", "/private/tmp", "/var/folders", "/private/var/folders"})
+
+
+def is_harness_chrome(cmd: str, prefixes: Sequence[str], roots: Sequence[str] | None = None) -> bool:
+    """A Chrome started by the benchmark harness: `--remote-debugging-port` plus `--user-data-dir=<temp dir>/<prefix>*`."""
+    toks = cmd.split()
+    if not any(t.startswith("--remote-debugging-port") for t in toks):
+        return False
+    for t in toks:
+        if t.startswith("--user-data-dir="):
+            path = t.split("=", 1)[1]
+            name = os.path.basename(path.rstrip("/"))
+            if any(name.startswith(x) for x in prefixes) and any(path.startswith(r.rstrip("/") + "/") for r in (roots or temp_roots())):
+                return True
+    return False
+
+
 def list_parents() -> dict[int, int]:
     try:
         out = subprocess.run([lane.PS, "-axo", "pid=,ppid="], capture_output=True, text=True, timeout=15, check=False)
@@ -501,15 +543,16 @@ class Executor:
 
     def foreign(self) -> str | None:
         s = self.spec
-        markers = [*s.foreign_markers, *(self.rt.environ[k] for k in s.env_pass if self.rt.environ.get(k))]
-        if s.legacy_launcher or markers:
+        if s.legacy_launcher or s.foreign_markers or s.foreign_profile_prefixes:
             mine = self.own_tree()
             for pid, cmd in self.rt.processes():
                 if pid in mine:
                     continue
-                if s.legacy_launcher and any(os.path.basename(tok) == s.legacy_launcher for tok in cmd.split()):
+                if s.legacy_launcher and runs_script(cmd, s.legacy_launcher, INTERPRETERS_SHELL):
                     return f"legacy launcher {s.legacy_launcher} is running (pid {pid}): two concurrent runs would mix timings"
-                if any(m in cmd for m in markers):
+                if any(runs_script(cmd, m, INTERPRETERS_NODE) for m in s.foreign_markers) or (
+                    s.foreign_profile_prefixes and is_harness_chrome(cmd, s.foreign_profile_prefixes)
+                ):
                     return f"a process of this workload that is not this executor's child is running (pid {pid}): a run would overlap it"
         if s.lane_job:
             try:

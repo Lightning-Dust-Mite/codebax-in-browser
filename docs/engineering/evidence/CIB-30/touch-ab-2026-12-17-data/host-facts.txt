@@ -1,0 +1,24 @@
+# captured 2026-12-20T23:49Z (UTC; 2026-12-21 local date) on the same host AFTER the runs; absolute home path shown as <HOME>
+## sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu hw.logicalcpu hw.physicalcpu
+Intel(R) Core(TM) i7-8850H CPU @ 2.60GHz
+17179869184
+12
+12
+6
+## sw_vers -productVersion
+15.7.9
+## uname -m
+x86_64
+
+# captured after the runs; the run JSON records revision 1b804cc7 and the file is unmodified at that revision.
+# The run JSON itself does not carry the harness hash.
+## shasum -a 256 <HOME>/lightning-dust-mite/cbx-CIB-30-ab/tools/chrome-e2e/storeQuotaRun.mjs
+8eedef5faaf8d14fd14587a58c69162197c4d3dbc9e74e49df9a90feee14eb85  <HOME>/lightning-dust-mite/cbx-CIB-30-ab/tools/chrome-e2e/storeQuotaRun.mjs
+## git -C <HOME>/lightning-dust-mite/cbx-CIB-30-ab rev-parse HEAD
+1b804cc764ffadb6470fc91c05e313ea64592756
+## git hash-object tools/chrome-e2e/storeQuotaRun.mjs
+73ec25cd8cddb8d5850d8ed47e5d7628a51cf02a
+## git rev-parse HEAD:tools/chrome-e2e/storeQuotaRun.mjs
+73ec25cd8cddb8d5850d8ed47e5d7628a51cf02a
+## git status --short -- tools/chrome-e2e/storeQuotaRun.mjs (empty = unmodified)
+## (end)
