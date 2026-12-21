@@ -236,6 +236,44 @@ class RegistrySeed(Base):
         self.assertEqual(live["requires_decisions"], ["live-github-run-approved"])
         self.assertEqual(live["max_failures"], 1)
 
+    def test_cib30_touch_ab_is_completed_paused_and_reported_done_not_blocked_once_its_marker_is_consumed(self) -> None:
+        reg = load_registry(SEED)
+        self.assertEqual(validate_registry(reg).errors, [])
+        w = next(x for x in reg["workloads"] if x["id"] == "cib30-touch-ab")
+        self.assertTrue(w["paused"])
+        self.assertTrue(w["description"].startswith("COMPLETED 2026-12-20"))
+        self.assertIn("do not resume", w["description"])
+        # No browser or harness precondition remains: a finished workload must not show as a missing-precondition operator blocker.
+        self.assertEqual((w["requires_files"], w["requires_env"]), ([], []))
+        data = "{REPO}/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data"
+        self.assertEqual((w["argv"][-1], w["done_check"][-1]), (data, data))
+        # The committed evidence satisfies the done check; it is run against a tmp copy of the six artifacts, no network, no Chrome.
+        repo = self.root / "repo"
+        out = repo / "docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data"
+        out.mkdir(parents=True)
+        env = Env(ldm=Path(LDM), repo=repo, home=self.root / "home", environ={})
+        job = dispatch.build_job(w, env)
+        self.assertEqual(job.done_check[-1], str(out))  # type: ignore[index]
+        self.assertNotEqual(lane.system_probe(job.done_check, str(repo)), 0)  # type: ignore[arg-type]
+        for i in range(1, 7):
+            (out / f"run{i}.json").write_text(json.dumps({"outcome": "complete"}), encoding="utf-8")
+        self.assertEqual(lane.system_probe(job.done_check, str(repo)), 0)  # type: ignore[arg-type]
+        (out / "run4.json").write_text(json.dumps({"outcome": "invalid"}), encoding="utf-8")
+        self.assertNotEqual(lane.system_probe(job.done_check, str(repo)), 0)  # type: ignore[arg-type]
+        # Reporting: with the completion marker consumed it is in ctx.done, ineligible and never (re)registered.
+        write_marker(self.camp, "cib30-touch-ab", 0, now=NOW)
+        p = self.paths(reg)
+        ld = load_all(p, env, NOW + 1, self.store)
+        before = {v.id: v for v in discover(ld.registry, ld.ctx)}["cib30-touch-ab"]
+        self.assertTrue(before.eligible)  # no missing precondition: nothing left that makes it an operator blocker
+        consume(self.camp, ld.registry, ld.tasks, ld.lane_jobs)
+        ld = load_all(p, env, NOW + 2, self.store)
+        self.assertIn("cib30-touch-ab", ld.ctx.done)
+        after = {v.id: v for v in discover(ld.registry, ld.ctx)}["cib30-touch-ab"]
+        self.assertFalse(after.eligible)
+        self.assertTrue(any("already done" in r for r in after.reasons))
+        self.assertNotIn("cib30-touch-ab", sync(ld.registry, ld.ctx, self.store, apply=True).registered)
+
     def test_gateb_entry_matches_the_live_registration_except_for_the_corrected_done_check(self) -> None:
         reg = load_registry(SEED)
         w = next(x for x in reg["workloads"] if x["id"] == "gateb-sim")
