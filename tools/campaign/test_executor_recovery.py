@@ -85,6 +85,8 @@ class ExecutorSandbox(Sandbox):
             "midrun_poll_s": 0.1,
             "runs": 3,
             "legacy_launcher": LEGACY,
+            "foreign_markers": ["sandbox_zz_run.mjs"],  # unique names: the real host's process table can never match
+            "foreign_profile_prefixes": ["sandbox-zz-profile-"],
             "lane_job": WORKLOAD,
             "env_pass": [],
             **change,

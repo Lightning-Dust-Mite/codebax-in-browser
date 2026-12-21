@@ -1,6 +1,6 @@
 {
   "workload": "cib30-touch-ab",
-  "_comment": "Per-run execution contract of the registry workload cib30-touch-ab for tools/campaign/workload_executor.py. cwd and CHROME_BIN come from the registry entry. Choose out_dir explicitly at cutover: the legacy launcher wrote to <worktree>/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data; the executor resumes whatever valid run<N>.json files it finds in out_dir.",
+  "_comment": "Per-run execution contract of the registry workload cib30-touch-ab for tools/campaign/workload_executor.py. cwd and CHROME_BIN come from the registry entry. Choose out_dir explicitly at cutover: the legacy launcher wrote to <worktree>/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data; the executor resumes whatever valid run<N>.json files it finds in out_dir. foreign_markers are script basenames run by node and foreign_profile_prefixes the harness's temp Chrome profile prefix (storeQuotaRun.mjs): argv-shape matching, so an idle Chrome with a default profile never blocks.",
   "out_dir": "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out",
   "runs": 6,
   "run_argv": [
@@ -31,5 +31,8 @@
   ],
   "foreign_markers": [
     "storeQuotaRun.mjs"
+  ],
+  "foreign_profile_prefixes": [
+    "cbx-quota-profile-"
   ]
 }
