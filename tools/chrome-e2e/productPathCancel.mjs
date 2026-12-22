@@ -55,11 +55,24 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   const sent = c.sentMs;
   const seen = nav.terminal?.tMs;
   const destroyed = o.destroyedMs;
-  if (!finite(sent) || sent < 0 || !finite(seen) || !finite(destroyed) || sent > seen)
+  const created = o.createdMs;
+  // Time coherence: the status poll starts only after the acknowledgement, so the first terminal observation cannot precede
+  // sentMs + ackLatencyMs (0.001 ms for float noise only); and a document cannot be destroyed before it was created. A record that cannot
+  // all be true is a gap (NOT_VERIFIED), never a pass and never a measured violation.
+  if (
+    !finite(sent) ||
+    sent < 0 ||
+    !finite(seen) ||
+    !finite(destroyed) ||
+    !finite(created) ||
+    sent > seen ||
+    seen < sent + c.ackLatencyMs - 0.001 ||
+    created > destroyed
+  )
     return {
       cls: "gap",
       invalid: true,
-      why: `invalid release evidence (cancel sent ${String(sent)}, terminal observed ${String(seen)}, destroyed ${String(destroyed)})`,
+      why: `invalid release evidence (cancel sent ${String(sent)} acked after ${String(c.ackLatencyMs)} ms, terminal observed ${String(seen)}, offscreen created ${String(created)}, destroyed ${String(destroyed)})`,
     };
   const lowerMs = destroyed - seen;
   const upperMs = destroyed - sent;
