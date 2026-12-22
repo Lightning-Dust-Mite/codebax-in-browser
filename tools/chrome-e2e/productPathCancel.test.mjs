@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { classifyNav, summariseCancel } from "./productPathCancel.mjs";
 import {
   CANCEL_PARAMS,
+  jobProtocol,
   LifecycleTracker,
   PARAMS,
   parseRunArgs,
@@ -301,4 +302,108 @@ test("a measured violation is not hidden by a missing terminal status: acked at 
   // a late ack is also reported when the job ended complete or in an unrecognised phase
   assert.equal(summariseCancel(await run(1, () => ({ ackMs: 300, terminal: "complete" }))).counts.ackLate, 1);
   assert.equal(summariseCancel(await run(1, () => ({ ackMs: 300, terminal: "weird" }))).verdict, "FAIL");
+});
+
+test("no default planned count: a null or missing plan.navigations with 100 valid navigations is NOT_VERIFIED, with an explicit count it passes", async () => {
+  const r = await run(100, () => ({}));
+  assert.equal(r.navs.length, 100);
+  assert.equal(summariseCancel(r).verdict, "PASS");
+  for (const plan of [{ ...r.plan, navigations: null }, { ...r.plan, navigations: undefined }, {}, undefined, null]) {
+    const s = summariseCancel({ ...r, plan });
+    assert.equal(s.verdict, "NOT_VERIFIED", JSON.stringify(plan));
+    assert.equal(s.counts.cancelled, 0); // no record is classified against an invalid count
+    assert.match(s.reasons.join("; "), /invalid planned navigation count/);
+  }
+  assert.equal(summariseCancel({ ...r, plan: undefined }, { expected: 100 }).verdict, "PASS");
+});
+
+// ---- the protocol boundary: replies must echo the requested jobId ---------------------------------------------------------------------
+const proto = (replies, opts = {}) => {
+  let t = 0;
+  const sent = [];
+  const send = async (m) => {
+    sent.push(m);
+    const r = replies.length > 1 ? replies.shift() : replies[0];
+    if (r instanceof Error) throw r;
+    return r;
+  };
+  const p = jobProtocol(send, {
+    ...opts,
+    now: () => t,
+    sleep: async (ms) => {
+      t += ms;
+    },
+  });
+  return { ...p, sent };
+};
+const cancelReply = (over = {}) => ({ ok: true, status: "cancel", jobId: "job1", outcome: "acked", ...over });
+const statusReply = (over = {}) => ({
+  ok: true,
+  status: "job",
+  jobId: "job1",
+  phase: "cancelled",
+  unit: "none",
+  ...over,
+});
+
+test("indexCancel: only a reply for the requested job with a known outcome counts", async () => {
+  assert.deepEqual(await proto([cancelReply()]).cancelIndex("job1"), { outcome: "acked" });
+  assert.deepEqual(await proto([cancelReply({ outcome: "not-running" })]).cancelIndex("job1"), {
+    outcome: "not-running",
+  });
+  const sentTo = proto([cancelReply()]);
+  await sentTo.cancelIndex("job1");
+  assert.deepEqual(sentTo.sent, [{ kind: "indexCancel", jobId: "job1" }]);
+  for (const bad of [
+    cancelReply({ jobId: "job2" }),
+    cancelReply({ jobId: undefined }),
+    cancelReply({ jobId: null }),
+    cancelReply({ outcome: "weird" }),
+    cancelReply({ outcome: undefined }),
+    cancelReply({ status: "job" }),
+    { ok: false, reason: "forbidden" },
+    null,
+    undefined,
+    new Error("channel closed"),
+  ])
+    assert.equal(await proto([bad]).cancelIndex("job1"), null, JSON.stringify(bad));
+});
+
+test("indexStatus in the cancel arm (strict): a terminal reply for another or no job is ignored until the timeout", async () => {
+  assert.deepEqual(await proto([statusReply()], { strict: true }).pollTerminal("job1", 5000), { phase: "cancelled" });
+  for (const bad of [statusReply({ jobId: "job2" }), statusReply({ jobId: undefined })])
+    assert.equal(await proto([bad], { strict: true }).pollTerminal("job1", 5000), null, JSON.stringify(bad));
+  // a mismatched reply followed by the right one: the right one counts
+  assert.deepEqual(
+    await proto([statusReply({ jobId: "job2" }), statusReply()], { strict: true }).pollTerminal("job1", 5000),
+    {
+      phase: "cancelled",
+    },
+  );
+});
+
+test("strict polling: an unknown reply counts toward giving up only when it is for the requested job", async () => {
+  const unknown = (jobId) => ({ ok: true, status: "unknown", jobId });
+  const matched = proto([unknown("job1")], { strict: true });
+  assert.equal(await matched.pollTerminal("job1", 60_000), null);
+  assert.equal(matched.sent.length, 3); // gave up after three unknowns for the job
+  const other = proto([unknown("job2")], { strict: true });
+  assert.equal(await other.pollTerminal("job1", 3000), null);
+  assert.ok(other.sent.length > 3); // not given up on: those unknowns were for another job
+});
+
+test("default arms keep their exact behaviour: without strict, a terminal reply with another or no jobId is still accepted", async () => {
+  assert.deepEqual(await proto([statusReply({ jobId: "job2" })]).pollTerminal("job1", 5000), { phase: "cancelled" });
+  assert.deepEqual(await proto([statusReply({ jobId: undefined, phase: "complete" })]).pollTerminal("job1", 5000), {
+    phase: "complete",
+  });
+});
+
+test("a mismatched cancel reply in a full session is recorded as no-reply and the arm is NOT_VERIFIED, never PASS", async () => {
+  const w = world();
+  const send = async (m) => (m.kind === "indexCancel" ? cancelReply({ jobId: "job999" }) : null);
+  const driver = { ...w.driver, cancelIndex: jobProtocol(send, { strict: true }).cancelIndex };
+  const r = await run(2, () => ({}), { driver });
+  assert.ok(r.navs.every((n) => n.cancel.outcome === "no-reply"));
+  assert.equal(summariseCancel(r).verdict, "NOT_VERIFIED");
 });
