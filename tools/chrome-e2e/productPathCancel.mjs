@@ -29,22 +29,26 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     };
   if (c.outcome !== "acked")
     return { cls: "gap", why: `cancel outcome ${String(c.outcome)}: no acknowledgement observed` };
-  if (phase === null) return { cls: "gap", why: "acked but no terminal status observed" };
-  if (TERMINAL_OTHER.has(phase)) return { cls: "violation", why: `acked but the job ended ${phase}, not cancelled` };
-  if (phase !== "cancelled") return { cls: "gap", why: `acked, unrecognised terminal phase ${String(phase)}` };
-  if (typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs))
-    return { cls: "gap", why: "ack latency not measured" };
+  // Measured violations first: a known late ack is a FAIL even when the terminal status was never seen (a gap must not hide it).
+  if (typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0)
+    return { cls: "gap", invalid: true, why: `invalid ack latency ${String(c.ackLatencyMs)}` };
   if (c.ackLatencyMs > ackLimitMs)
     return { cls: "violation", why: `ack took ${c.ackLatencyMs} ms, above ${ackLimitMs} ms`, late: true };
+  if (TERMINAL_OTHER.has(phase)) return { cls: "violation", why: `acked but the job ended ${phase}, not cancelled` };
+  if (phase === null) return { cls: "gap", why: "acked but no terminal status observed" };
+  if (phase !== "cancelled") return { cls: "gap", why: `acked, unrecognised terminal phase ${String(phase)}` };
   const o = nav.offscreen ?? {};
   if (o.createdMs === null || o.createdMs === undefined)
     return { cls: "gap", why: "no offscreen document observed, so release was not measured" };
-  if (o.released !== true || typeof o.releaseMs !== "number")
+  if (o.released !== true)
     return {
       cls: "violation",
       why: "offscreen document created and never seen released after cancel",
       notReleased: true,
     };
+  // releaseMs is destroyed minus the polled terminal status and can be negative (destroyed before the poll saw the terminal); that is real.
+  if (typeof o.releaseMs !== "number" || !Number.isFinite(o.releaseMs))
+    return { cls: "gap", invalid: true, why: `invalid release time ${String(o.releaseMs)}` };
   if (o.releaseMs > releaseLimitMs)
     return {
       cls: "violation",
@@ -55,7 +59,9 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
 }
 
 /**
- * Aggregates a whole session. `expected` defaults to the session plan's navigation count; a short or aborted session is NOT_VERIFIED.
+ * Aggregates a whole session. `expected` (default: the session plan's navigation count) must be a positive integer, and the records must
+ * cover exactly navigations 1..expected, each once: a missing, duplicate, out-of-range or non-integer navigation id is NOT_VERIFIED, so 99
+ * distinct observations can never stand in for 100. A short or aborted session is NOT_VERIFIED too.
  * Returns { verdict, reasons, counts, label, parametersRatified: false }.
  */
 export function summariseCancel(session, params = {}) {
@@ -66,6 +72,10 @@ export function summariseCancel(session, params = {}) {
   const counts = {
     expected,
     navigations: navs.length,
+    missing: 0,
+    duplicate: 0,
+    outOfRange: 0,
+    invalidTiming: 0,
     cancelled: 0,
     completedBeforeCancel: 0,
     ackTimeout: 0,
@@ -78,26 +88,45 @@ export function summariseCancel(session, params = {}) {
   };
   const violations = [];
   const gaps = [];
+  const plannedOk = Number.isInteger(expected) && expected >= 1;
+  if (!plannedOk) gaps.push(`invalid planned navigation count ${String(expected)}`);
+  const seen = new Set();
   for (const n of navs) {
+    const id = n?.nav;
+    if (!plannedOk || !Number.isInteger(id) || id < 1 || id > expected) {
+      counts.outOfRange += 1;
+      gaps.push(`navigation id ${String(id)} is not an integer in 1..${String(expected)}`);
+      continue;
+    }
+    if (seen.has(id)) {
+      counts.duplicate += 1;
+      gaps.push(`navigation ${id} appears more than once`);
+      continue;
+    }
+    seen.add(id);
     const r = classifyNav(n, { ackLimitMs, releaseLimitMs });
     const lat = n?.cancel?.ackLatencyMs;
-    if (typeof lat === "number" && Number.isFinite(lat))
+    if (typeof lat === "number" && Number.isFinite(lat) && lat >= 0)
       counts.maxAckLatencyMs = counts.maxAckLatencyMs === null ? lat : Math.max(counts.maxAckLatencyMs, lat);
     if (r.cls === "cancelled") counts.cancelled += 1;
     else if (r.cls === "violation") {
-      violations.push(`nav ${n?.nav}: ${r.why}`);
+      violations.push(`nav ${id}: ${r.why}`);
       if (n?.cancel?.outcome === "ack-timeout") counts.ackTimeout += 1;
       else if (r.late) counts.ackLate += 1;
       else if (r.notReleased) counts.notReleased += 1;
       else if (r.lateRelease) counts.releasedLate += 1;
       else counts.endedNotCancelled += 1;
     } else {
-      gaps.push(`nav ${n?.nav}: ${r.why}`);
+      gaps.push(`nav ${id}: ${r.why}`);
       if (r.completedFirst) counts.completedBeforeCancel += 1;
+      else if (r.invalid) counts.invalidTiming += 1;
       else counts.unobserved += 1;
     }
   }
-  if (navs.length < expected) gaps.push(`only ${navs.length} of ${expected} navigations present`);
+  if (plannedOk) {
+    counts.missing = expected - seen.size;
+    if (counts.missing > 0) gaps.push(`${counts.missing} of ${expected} planned navigations have no valid record`);
+  }
   if (session?.outcome !== "complete") gaps.push(`session outcome ${String(session?.outcome)}, not complete`);
   if (session?.provenance?.cancel !== true) gaps.push("not a cancel-arm session (provenance.cancel is not true)");
   const verdict = violations.length > 0 ? "FAIL" : gaps.length > 0 ? "NOT_VERIFIED" : "PASS";
