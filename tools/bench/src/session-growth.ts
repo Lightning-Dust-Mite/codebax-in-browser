@@ -237,15 +237,24 @@ export function summariseRelease(m: SessionMeasurementV1): ReleaseSummary {
       proven.notReleased += 1;
       continue;
     }
+    // A non-finite releaseMs (NaN, Infinity) is no measurement: it must not fall through the comparison as "late" or "within".
+    if (!isNum(n.offscreen.releaseMs)) {
+      not += 1;
+      proven.unprovable += 1;
+      continue;
+    }
     if (n.offscreen.releaseMs <= limit) within += 1;
     else late += 1;
     const t = n.terminal;
     const destroyed = n.offscreen.destroyedMs;
+    const created = n.offscreen.createdMs;
     const earliest = t?.earliestMs;
     if (
       t === null ||
       destroyed === null ||
       !isNum(destroyed) ||
+      !isNum(created) ||
+      created > destroyed ||
       !isNum(t.tMs) ||
       earliest === undefined ||
       !isNum(earliest) ||
