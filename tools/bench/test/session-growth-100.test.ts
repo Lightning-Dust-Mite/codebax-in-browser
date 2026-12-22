@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { analyzeSessionGrowth, summariseRelease, validateSession } from "../src/session-growth.js";
+import { analyzeSessionGrowth, SESSION_GROWTH, summariseRelease, validateSession } from "../src/session-growth.js";
 import { navOf, sessionOf } from "./helpers-session.js";
 
 // CIB-45 / CIB-42 acceptance 3 (V2 reclamation: release <= 30 s, no monotonic growth over 100 navigation cycles).
@@ -19,16 +19,39 @@ describe("100-navigation growth (synthetic)", () => {
     expect(r.verdict).toBe("PASS");
     expect(r.parametersRatified).toBe(false);
   });
-  it("negative: net growth just above 10 MB over 100 cycles is FAIL, exactly 10 MB is not", () => {
-    // bounded jitter keeps runs short; head/tail means differ by `d`
-    const series = (d: number) => (n: number) => 50 + (n % 2) + (n > 90 ? d : 0);
-    expect(analyzeSessionGrowth(sessionOf(100, series(11))).verdict).toBe("FAIL");
-    expect(analyzeSessionGrowth(sessionOf(100, series(0))).verdict).toBe("PASS");
+  const tree = (r: ReturnType<typeof analyzeSessionGrowth>) => r.judgements["tree@pre"];
+  // Integer MB values keep the head/tail means exact; navs 91..100 are raised by `d` over navs 1..10.
+  const stepped = (d: number) => (n: number) => 50 + (n % 2) + (n > 90 ? d : 0);
+  it("net growth: exactly 10 MB is PASS, 10.1 MB is FAIL (measured tree@pre netMb, bounded runs)", () => {
+    const at = tree(analyzeSessionGrowth(sessionOf(100, stepped(10))));
+    expect(at.netMb).toBe(10);
+    expect(at.longestIncreasingRun).toBeLessThan(SESSION_GROWTH.maxIncreasingRun);
+    expect(at.verdict).toBe("PASS");
+    const above = analyzeSessionGrowth(sessionOf(100, stepped(10.1)));
+    expect(tree(above).netMb).toBeCloseTo(10.1, 6);
+    expect(tree(above).verdict).toBe("FAIL");
+    expect(tree(above).reasons.join()).toContain("net growth");
+    expect(above.verdict).toBe("FAIL");
   });
-  it("negative: ten strictly increasing cycles is FAIL even with ~0 net growth; nine is not", () => {
-    const ramp = (len: number) => (n: number) => (n > 40 && n <= 40 + len ? 50 + (n - 40) * 0.5 : 50 + (n % 2) * 0.5);
-    expect(analyzeSessionGrowth(sessionOf(100, ramp(12))).verdict).toBe("FAIL");
-    expect(analyzeSessionGrowth(sessionOf(100, ramp(0))).verdict).toBe("PASS");
+  it("net growth: a bounded series has netMb 0 and PASS", () => {
+    const j = tree(analyzeSessionGrowth(sessionOf(100, stepped(0))));
+    expect(j.netMb).toBe(0);
+    expect(j.verdict).toBe("PASS");
+  });
+  // The run counts its first point and a flat neighbour breaks it. Value 50 elsewhere, so a ramp that
+  // starts at nav 40 (value 50, equal to nav 39) has `len` points when it climbs for len - 1 steps.
+  const ramp = (len: number) => (n: number) => (n >= 40 && n < 40 + len ? 50 + (n - 40) * 0.5 : 50);
+  it("increasing run: exactly 9 points is PASS, exactly 10 points is FAIL, both with bounded net growth", () => {
+    const nine = tree(analyzeSessionGrowth(sessionOf(100, ramp(9))));
+    expect(nine.longestIncreasingRun).toBe(9);
+    expect(nine.netMb).toBe(0);
+    expect(nine.verdict).toBe("PASS");
+    const ten = analyzeSessionGrowth(sessionOf(100, ramp(10)));
+    expect(tree(ten).longestIncreasingRun).toBe(10);
+    expect(tree(ten).netMb).toBe(0);
+    expect(tree(ten).verdict).toBe("FAIL");
+    expect(tree(ten).reasons.join()).toContain("strictly increasing run of 10 navigations");
+    expect(ten.verdict).toBe("FAIL");
   });
   it("never PASS when most tree@pre readings are missing", () => {
     const m = sessionOf(100, flat);
@@ -68,13 +91,13 @@ describe("30 s release at 100-navigation scale (synthetic)", () => {
   });
 });
 
-// Replay of the committed mvp-1.0 product-path arms (PR #672) through the analyzer. Skipped when the
-// evidence directory is absent (e.g. a checkout without docs/).
+// Replay of the committed mvp-1.0 product-path arms (PR #672) through the analyzer. Skipped only when the
+// whole evidence directory is absent (a checkout without docs/); a present directory with a missing file fails.
 const evidence = join(
   dirname(fileURLToPath(import.meta.url)),
   "../../../docs/engineering/evidence/CIB-20/v2-product-path-mvp10-arms-2026-12-12",
 );
-describe.skipIf(!existsSync(join(evidence, "active-1.json")))("replay of the committed mvp-1.0 active arms", () => {
+describe.skipIf(!existsSync(evidence))("replay of the committed mvp-1.0 active arms", () => {
   const load = (f: string) => JSON.parse(readFileSync(join(evidence, f), "utf8"));
   it.each([
     ["active-1.json", 13.3],
