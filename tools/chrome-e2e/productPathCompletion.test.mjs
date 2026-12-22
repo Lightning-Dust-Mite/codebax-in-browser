@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { jobProtocol, LifecycleTracker, PARAMS, runSession, sessionIdentities } from "./productPathLib.mjs";
 
 const status = (jobId, phase) => ({ ok: true, status: "job", jobId, phase, unit: "none" });
+const ACTIVE = "indexing";
 
 // finishAt: when the fake product finishes; each poll takes `rtt` ms to come back and is answered at its send time + rtt/2.
 function world({ finishAt, rtt = 100, replyFor, noProtocolBound = false }) {
@@ -19,7 +20,7 @@ function world({ finishAt, rtt = 100, replyFor, noProtocolBound = false }) {
   const send = async (m) => {
     const handled = t + rtt / 2;
     t += rtt;
-    return replyFor ? replyFor(m, handled) : status(m.jobId, handled >= finishAt ? "complete" : "running");
+    return replyFor ? replyFor(m, handled) : status(m.jobId, handled >= finishAt ? "complete" : ACTIVE);
   };
   const ops = jobProtocol(send, { sleep: clock.sleep, now: clock.now });
   const driver = {
@@ -34,7 +35,9 @@ function world({ finishAt, rtt = 100, replyFor, noProtocolBound = false }) {
       return { status: "started", jobId: `job${id.nav}` };
     },
     pollTerminal: ops.pollTerminal,
-    ...(noProtocolBound ? {} : { takeNonterminalSentAt: ops.takeNonterminalSentAt }),
+    ...(noProtocolBound
+      ? {}
+      : { takeNonterminalSentAt: ops.takeNonterminalSentAt, takeTerminalEchoed: ops.takeTerminalEchoed }),
     takeApiCalls: () => 1,
   };
   const sample = async (name, cycle) => ({
@@ -83,7 +86,7 @@ test("completion: replies that do not echo the jobId never become a bound", asyn
   const w = world({
     finishAt: 3000,
     replyFor: (m, handled) => ({
-      ...status(undefined, handled >= 3000 ? "complete" : "running"),
+      ...status(undefined, handled >= 3000 ? "complete" : ACTIVE),
       jobId: handled >= 3000 ? m.jobId : "other",
     }),
   });
@@ -92,12 +95,36 @@ test("completion: replies that do not echo the jobId never become a bound", asyn
   assert.equal(r.navs[0].terminal.earliestMs, 300);
 });
 
-test("completion: a driver without the poll-bound reporter falls back to the request send time, never a fabricated poll bound", async () => {
+test("completion: a driver that cannot confirm the terminal echo records no earliestMs", async () => {
   const w = world({ finishAt: 2000, noProtocolBound: true });
   const r = await run(w);
-  const t = r.navs[0].terminal;
-  assert.equal(t.phase, "complete");
-  assert.equal(t.earliestMs, 300); // request send time: always valid, never fabricated from polls
+  assert.equal(r.navs[0].terminal.phase, "complete");
+  assert.equal("earliestMs" in r.navs[0].terminal, false);
+});
+
+test("completion: a terminal reply with no jobId or another jobId (default arm, not strict) never sets earliestMs", async () => {
+  for (const bad of [undefined, null, "other"]) {
+    const w = world({
+      finishAt: 2000,
+      replyFor: (_m, handled) => ({ ...status(bad, handled >= 2000 ? "complete" : ACTIVE) }),
+    });
+    const r = await run(w);
+    assert.equal(r.navs[0].terminal.phase, "complete", String(bad)); // legacy observation kept
+    assert.equal("earliestMs" in r.navs[0].terminal, false, String(bad));
+  }
+});
+
+test("completion: only the product's active phases tighten the bound; an arbitrary phase string does not", async () => {
+  const run1 = async (phase) => {
+    const w = world({
+      finishAt: 3000,
+      replyFor: (m, handled) => status(m.jobId, handled >= 3000 ? "complete" : phase),
+    });
+    return (await run(w)).navs[0].terminal.earliestMs;
+  };
+  assert.equal(await run1("weird"), 300); // request send time only
+  assert.equal(await run1("running"), 300);
+  for (const p of ["downloading", "extracting", "indexing"]) assert.ok((await run1(p)) > 300, p);
 });
 
 test("completion: no terminal status leaves terminal null and no bound", async () => {
@@ -115,7 +142,7 @@ test("completion: no terminal status leaves terminal null and no bound", async (
 
 test("jobProtocol: pollTerminal result shape is unchanged and the bound is consumed once", async () => {
   let t = 0;
-  const replies = [status("j", "running"), status("j", "complete")];
+  const replies = [status("j", "indexing"), status("j", "complete")];
   const p = jobProtocol(async () => replies.shift(), {
     sleep: async (ms) => {
       t += ms;

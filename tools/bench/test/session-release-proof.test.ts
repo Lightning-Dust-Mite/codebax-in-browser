@@ -97,4 +97,28 @@ describe("completion-path release proof", () => {
     expect(s.releasedWithinLimit).toBe(99);
     expect(s.releasedLate).toBe(1);
   });
+
+  it("impossible data is unprovable: destroyed before created, non-finite releaseMs or times, never a PASS", () => {
+    const base = nav(1, { earliest: 1000, seen: 1500, destroyed: 5000 });
+    const withOff = (o: Partial<(typeof base)["offscreen"]>) => ({ ...base, offscreen: { ...base.offscreen, ...o } });
+    const impossible = nav(1, { earliest: 1000, seen: 1500, destroyed: 80, createdMs: 100 });
+    expect(impossible.offscreen.releaseMs).toBe(-1420);
+    expect(sum(impossible).proven).toMatchObject({ withinLimit: 0, unprovable: 1 });
+    for (const bad of [
+      withOff({ releaseMs: Number.NaN }),
+      withOff({ releaseMs: Number.POSITIVE_INFINITY }),
+      withOff({ createdMs: Number.NaN }),
+      withOff({ destroyedMs: Number.NaN, releaseMs: Number.NaN }),
+    ]) {
+      const s = sum(bad);
+      expect(s.proven.withinLimit, JSON.stringify(bad.offscreen)).toBe(0);
+      expect(s.proven.unprovable).toBe(1);
+      expect(s.releasedLate).toBe(0); // a non-measurement is not late either
+    }
+  });
+  it("legitimate destruction before the poll observation stays valid and provable", () => {
+    const s = sum(nav(1, { earliest: 1000, seen: 1500, destroyed: 1200, createdMs: 100 }));
+    expect(s.proven).toMatchObject({ withinLimit: 1, unprovable: 0 });
+    expect(s.releasedWithinLimit).toBe(1);
+  });
 });
