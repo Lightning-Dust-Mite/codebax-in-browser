@@ -24,3 +24,13 @@ No equivalent work existed: `git log` and the open and merged PR list for CIB-50
 ## 4. Response
 
 Section 3.3.1 and section 12 of the ADR, with the amended sections 6, 6.1, 6.2, 8, 9 and 10. Documentation only. A third independent re-review of those lines is NOT_RUN. NOT_VERIFIED and NOT_RUN items are listed in ADR section 12.
+
+## 5. Review of the response (#810 at `17045006b4463c3db4c41d6124fc0b18273a1558`, finding F5)
+
+OpenAI Codex via ChatGPT Work Mode, independent static documentation review, delivered directly (not personally relayed by the owner; no reviewer tests or runtime endpoint experiments; AI-assisted, HUMAN-UNVERIFIED; no session ID claimed), read the two changed docs against `4688ada4`; GitHub CI had completed successfully. Result: **CHANGES REQUESTED on D1**.
+
+- F5a: section 3.3.1 steps 1 and 2 omit the base tip, contradicting section 8. With the head fixed, `main` can advance from B1 to B2 between the compare and the closing read; the five fields still match and old rows can match the old merge base. Required: bind both reads to the validated `base.sha` (a tip identity distinct from `merge_base_commit`), compare the immutable B1...H inside the bracket, require fresh identical open state, repository pair, ref, tip and head before using rows, add a same-ref advance fixture, keep refusal on uncertainty.
+- F5b: the section 6.1 charging sentence omits both `pulls/<n>` reads. Charge both plus up to four, and distinguish 6 spent before a denied seventh from 7 spent if the closing response fails; 7 + 16 x 3 = 55 holds.
+
+Response: the amended section 3.3.1, 6.1, 6.2, 8, 9 and 12 of the ADR (documentation only, same PR). No endpoint call, no cap change, no ADR acceptance, no J or N decision. Re-review of the new head: NOT_RUN.
+
