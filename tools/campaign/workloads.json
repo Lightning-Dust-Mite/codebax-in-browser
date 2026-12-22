@@ -905,14 +905,14 @@
     },
     {
       "id": "cib30-touch-ab",
-      "description": "CIB-30 LRU-touch A/B (all three arms: awaited, deferred, deferred-contended) on the real shard store in real Chrome for Testing: tools/chrome-e2e/storeQuotaRun.mjs --arm all, six sequential runs in one slice, each a fresh Chrome launch with its own temp profile, ephemeral debug port and loopback fixture server only (no github.com). Registered from the session-scratchpad launcher ab_launcher.sh (started with nohup) so the owed workload survives a reboot or session loss. PAUSED on registration, so `dispatch.py sync --apply` inserts the lane job paused and the lane never starts it: release it with `python3 tools/campaign/lane.py resume cib30-touch-ab` ONLY after that scratchpad launcher process has exited (confirm with ps; two concurrent A/B runs would mix their timings). Resumable: a run whose run<N>.json already exists and is non-empty is skipped, so a lost slice repeats only the unfinished runs. Done once run1.json to run6.json all exist with outcome complete. Chrome for Testing 143 (CHROME_BIN under ~/.cache/codebax-toolchain/browsers) is the version of the existing CIB-30 evidence (docs/engineering/evidence/CIB-30/quota-lru-repeat-1.1-2026-12-14.md); the harness bundles the store from source, so no extension build is needed. Timings are indicative only (host noise); a lookup P95 <= 1 ms stays NOT_VERIFIED.",
+      "description": "COMPLETED 2026-12-20: six valid runs, see docs/engineering/evidence/CIB-30/touch-ab-2026-12-17.md; do not resume. History: CIB-30 LRU-touch A/B (all three arms: awaited, deferred, deferred-contended) on the real shard store in real Chrome for Testing: tools/chrome-e2e/storeQuotaRun.mjs --arm all, six sequential runs in one slice, each a fresh Chrome launch with its own temp profile, ephemeral debug port and loopback fixture server only (no github.com). Registered from the session-scratchpad launcher ab_launcher.sh (started with nohup) so the owed workload survives a reboot or session loss. PAUSED on registration, so `dispatch.py sync --apply` inserts the lane job paused and the lane never starts it: release it with `python3 tools/campaign/lane.py resume cib30-touch-ab` ONLY after that scratchpad launcher process has exited (confirm with ps; two concurrent A/B runs would mix their timings). Resumable: a run whose run<N>.json already exists and is non-empty is skipped, so a lost slice repeats only the unfinished runs. Done once run1.json to run6.json all exist with outcome complete. Chrome for Testing 143 (CHROME_BIN under ~/.cache/codebax-toolchain/browsers) is the version of the existing CIB-30 evidence (docs/engineering/evidence/CIB-30/quota-lru-repeat-1.1-2026-12-14.md); the harness bundles the store from source, so no extension build is needed. Timings are indicative only (host noise); a lookup P95 <= 1 ms stays NOT_VERIFIED.",
       "version": "MVP1.1",
       "argv": [
         "sh",
         "-c",
         "out=\"$1\"; mkdir -p \"$out\" || exit 1; i=1; while [ \"$i\" -le 6 ]; do f=\"$out/run$i.json\"; if [ ! -s \"$f\" ]; then node tools/chrome-e2e/storeQuotaRun.mjs --arm all --out \"$f\" || exit $?; fi; i=$((i+1)); done",
         "sh",
-        "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out"
+        "{REPO}/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data"
       ],
       "cwd": "{REPO}",
       "weight": "heavy",
@@ -926,16 +926,11 @@
         "node",
         "-e",
         "const fs=require('fs');const d=process.argv[1];let ok=true;for(let i=1;i<=6;i++){try{ok=ok&&JSON.parse(fs.readFileSync(d+'/run'+i+'.json','utf8')).outcome==='complete'}catch(e){ok=false}}process.exit(ok?0:1)",
-        "{HOME}/.cache/codebax-dispatch/cib30-touch-ab/out"
+        "{REPO}/docs/engineering/evidence/CIB-30/touch-ab-2026-12-17-data"
       ],
       "requires_decisions": [],
-      "requires_files": [
-        "{REPO}/tools/chrome-e2e/storeQuotaRun.mjs",
-        "{ENV:CHROME_BIN}"
-      ],
-      "requires_env": [
-        "CHROME_BIN"
-      ],
+      "requires_files": [],
+      "requires_env": [],
       "on_done": []
     },
     {

@@ -1,0 +1,31 @@
+{
+ "admit_lines": 16,
+ "admit_lines_with_shadow_adaptive_refuse": 12,
+ "admit_timestamps": [
+  "2026-12-18T00:19:30Z",
+  "2026-12-18T00:20:12Z",
+  "2026-12-18T00:20:30Z",
+  "2026-12-18T05:04:46Z",
+  "2026-12-20T23:26:26Z",
+  "2026-12-20T23:27:09Z",
+  "2026-12-20T23:27:43Z",
+  "2026-12-20T23:28:26Z",
+  "2026-12-20T23:28:59Z",
+  "2026-12-20T23:29:42Z",
+  "2026-12-20T23:30:15Z",
+  "2026-12-20T23:30:58Z",
+  "2026-12-20T23:31:33Z",
+  "2026-12-20T23:32:16Z",
+  "2026-12-20T23:32:50Z",
+  "2026-12-20T23:33:33Z"
+ ],
+ "dated_refuse_lines": 2204,
+ "first_refuse": {
+  "at": "2026-12-17T03:19:14Z",
+  "detail": "pressure=1 swapIO=5.6MiB/s compressor=4% load/core=0.3   reason: hysteresis: recovering (0/3 good checks >= 30s apart)   reason: disk gate: heavy refused in tie"
+ },
+ "last_refuse": {
+  "at": "2026-12-20T23:24:48Z",
+  "detail": "pressure=1 swapIO=0.0MiB/s compressor=14% load/core=0.3   reason: disk gate: heavy refused in tier low; tier=low free=89.5 GiB bytes=96133500928 "
+ }
+}

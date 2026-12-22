@@ -12,6 +12,7 @@ from typing import Any
 from unittest import mock
 
 import hermetic
+import host_guard
 import lane
 from lane import EXIT_LOCKED, Job, StopFlag, acquire_lock, pick, registry, run_loop
 
@@ -505,6 +506,30 @@ class Hermetic(unittest.TestCase):
         self.assertNotEqual(Path.home(), _REAL_HOME)
         with self.assertRaises(AssertionError):
             lane.system_admission("heavy")
+
+
+class HostGate(LaneCase):
+    """CIB-57: `lane.py run` refuses on an unacknowledged host, and the admission wrapper never lets one through."""
+
+    def test_run_exits_74_and_starts_nothing_when_the_host_is_not_acknowledged(self) -> None:
+        self.add("a")
+        deny = lambda kind, resource=None: host_guard.Verdict(False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "wrong machine")  # noqa: E731
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), mock.patch.object(lane, "run_loop") as loop:
+            rc = lane.main(["--home", str(self.home), "run"], host_check=deny)
+        self.assertEqual(rc, lane.EXIT_NOT_ACKNOWLEDGED)
+        loop.assert_not_called()
+        self.assertIn("NOT_ACKNOWLEDGED", err.getvalue())
+
+    def test_run_passes_a_guarded_admission_to_the_loop(self) -> None:
+        seen: dict[str, Any] = {}
+        with (
+            mock.patch.object(lane, "system_admission", return_value=("ADMIT", "ok")) as inner,
+            mock.patch.object(lane, "run_loop", side_effect=lambda home, **kw: seen.update(kw) or 0),
+        ):
+            self.assertEqual(lane.main(["--home", str(self.home), "run"], host_check=host_guard.allow_all), 0)
+            self.assertEqual(seen["admit"]("heavy"), ("ADMIT", "ok"))
+            inner.assert_called_once_with("heavy")
 
 
 if __name__ == "__main__":
