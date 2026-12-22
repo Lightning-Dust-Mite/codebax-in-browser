@@ -41,6 +41,7 @@ import {
   egressVerdict,
   estimateMinutes,
   FORBIDDEN_PORTS,
+  jobProtocol,
   LifecycleTracker,
   modeProvenance,
   PARAMS,
@@ -331,6 +332,7 @@ try {
   const workerVersion = () =>
     [...page.versions.values()].filter((v) => String(v.scriptURL).startsWith("chrome-extension://")).at(-1);
 
+  const jobOps = jobProtocol(send, { strict: cancel, sleep: sleepMs });
   const driver = {
     alive: () => !chromeExited,
     workerState: () => {
@@ -368,23 +370,8 @@ try {
         return { status: "started", jobId: r.jobId };
       return { status: r?.ok === false ? "refused" : "error", reason: String(r?.reason ?? r?.status ?? "no reply") };
     },
-    async pollTerminal(jobId, timeoutMs) {
-      const end = Date.now() + timeoutMs;
-      let unknown = 0;
-      while (Date.now() < end) {
-        const r = await send({ kind: "indexStatus", jobId }).catch(() => null);
-        if (r?.ok === true && r.status === "job" && ["complete", "partial", "cancelled", "failed"].includes(r.phase))
-          return { phase: r.phase };
-        unknown = r?.ok === true && r.status === "unknown" ? unknown + 1 : 0;
-        if (unknown >= 3) return null;
-        await sleepMs(500);
-      }
-      return null;
-    },
-    async cancelIndex(jobId) {
-      const r = await send({ kind: "indexCancel", jobId });
-      return r?.ok === true && r.status === "cancel" && typeof r.outcome === "string" ? { outcome: r.outcome } : null;
-    },
+    pollTerminal: jobOps.pollTerminal,
+    cancelIndex: jobOps.cancelIndex,
     async sampleStorage() {
       const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";
       const read = async (sessionId) => {

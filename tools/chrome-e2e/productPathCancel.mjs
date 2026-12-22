@@ -67,7 +67,8 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
 export function summariseCancel(session, params = {}) {
   const ackLimitMs = params.ackLimitMs ?? CANCEL_PARAMS.ackLimitMs;
   const releaseLimitMs = params.releaseLimitMs ?? session?.plan?.releaseLimitMs ?? PARAMS.releaseLimitMs;
-  const expected = params.expected ?? session?.plan?.navigations ?? PARAMS.navigations;
+  // No fallback to a default count: a missing or null planned count must not let any number of records pass.
+  const expected = params.expected ?? session?.plan?.navigations;
   const navs = Array.isArray(session?.navs) ? session.navs : [];
   const counts = {
     expected,

@@ -358,6 +358,41 @@ export async function runSession({
   return { outcome, ...(error === undefined ? {} : { error }), navs: final, samples, perturbations };
 }
 
+const TERMINAL_PHASES = ["complete", "partial", "cancelled", "failed"];
+const CANCEL_OUTCOMES = ["acked", "not-running", "ack-timeout"];
+
+/**
+ * The job protocol on the wire (indexStatus, indexCancel), over `send(message) -> reply`. `strict` (the cancel arm only; default off, so every
+ * other arm keeps its exact behaviour) additionally requires each reply to echo the requested jobId, as apps/extension/src/lazy/indexClient.ts does:
+ * a reply for another job, or with no jobId, is not ours and is never counted. cancelIndex is always strict. Pure but for `send`, `sleep`, `now`.
+ *   pollTerminal(jobId, timeoutMs) -> { phase } | null (null: no terminal status seen, or the job is unknown three times in a row)
+ *   cancelIndex(jobId) -> { outcome } | null (null: no valid reply, recorded by runSession as no-reply)
+ */
+export function jobProtocol(send, { strict = false, sleep = () => Promise.resolve(), now = Date.now } = {}) {
+  const ours = (r, jobId) => !strict || r?.jobId === jobId;
+  return {
+    async pollTerminal(jobId, timeoutMs) {
+      const end = now() + timeoutMs;
+      let unknown = 0;
+      while (now() < end) {
+        const r = await send({ kind: "indexStatus", jobId }).catch(() => null);
+        if (r?.ok === true && r.status === "job" && TERMINAL_PHASES.includes(r.phase) && ours(r, jobId))
+          return { phase: r.phase };
+        unknown = r?.ok === true && r.status === "unknown" && ours(r, jobId) ? unknown + 1 : 0;
+        if (unknown >= 3) return null;
+        await sleep(500);
+      }
+      return null;
+    },
+    async cancelIndex(jobId) {
+      const r = await send({ kind: "indexCancel", jobId }).catch(() => null);
+      return r?.ok === true && r.status === "cancel" && r.jobId === jobId && CANCEL_OUTCOMES.includes(r.outcome)
+        ? { outcome: r.outcome }
+        : null;
+    },
+  };
+}
+
 /**
  * One storage reading after a navigation, never throwing: { source, usageBytes, quotaBytes } or null when the driver could not read it
  * (a stopped worker, a rejected evaluate). undefined when the driver has no storage sampler at all (old drivers; the field is then absent).
