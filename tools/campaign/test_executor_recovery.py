@@ -8,10 +8,12 @@ processes killed are children this test started.
 LOCAL_EQUIVALENT_PASS at best: these show the code recovers in a simulated crash, reboot and outage; they do not show a live overnight run,
 a real reboot, launchd, or a real Claude session being woken by the marker."""
 
+import errno
 import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -307,6 +309,100 @@ class WatcherLoss(ExecutorSandbox):
         assert second is not None
         self.kill_later(second)
         self.assertNotEqual(first, second)
+
+
+# A run child that depends on a network service. The "service" is a loopback port this test bound and closed, so the child's connect()
+# gets a genuine ECONNREFUSED from the local kernel without leaving the machine. While `net-down` exists in the throwaway HOME the
+# child cannot finish: it half-writes its result (a partial artifact) and exits 1, as a run whose connection dropped would.
+# Otherwise it delegates to FAKE_RUN.
+FAKE_NET_RUN = """import os, runpy, socket, sys
+from pathlib import Path
+home = Path(os.environ["HOME"])
+out = Path(sys.argv[1])
+with (home / "net-attempts.log").open("a") as f:
+    f.write(f"attempt {out.name}\\n")
+if (home / "net-down").exists():
+    s = socket.socket()
+    try:
+        s.connect(("127.0.0.1", int((home / "net-port.txt").read_text())))
+    except OSError as e:
+        with (home / "net-errors.log").open("a") as f:
+            f.write(f"{out.name} {e.errno}\\n")
+        out.write_text('{"schema": "cbx-store-quota-run/1", "outcome": "comp')
+        sys.exit(1)
+    finally:
+        s.close()
+runpy.run_path("@FAKE_RUN@", run_name="__main__")
+"""
+
+
+class NetworkOutage(ExecutorSandbox):
+    """CIB-57 real child-process network interruption. The outage exists only inside the test's own run child: no interface, route,
+    DNS, firewall or proxy is touched and no external host is contacted. LOCAL_EQUIVALENT_PASS at best: it is not a real uplink drop."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()  # nothing listens here any more: connect() is refused by the local kernel
+        (self.home / "net-port.txt").write_text(str(port), encoding="utf-8")
+        script = self.root / "fake_net_run.py"
+        script.write_text(FAKE_NET_RUN.replace("@FAKE_RUN@", str(self.root / "fake_run.py")), encoding="utf-8")
+        self.net_argv = [sys.executable, str(script), "{out}"]
+
+    def down(self, on: bool) -> None:
+        flag = self.home / "net-down"
+        if on:
+            flag.write_text("1", encoding="utf-8")
+        else:
+            flag.unlink(missing_ok=True)
+
+    def attempts(self) -> list[str]:
+        f = self.home / "net-attempts.log"
+        return f.read_text().splitlines() if f.exists() else []
+
+    def test_a_dropped_connection_in_a_run_child_is_quarantined_and_the_run_repeated_without_overlap(self) -> None:
+        self.set_spec(run_argv=self.net_argv, max_failures=50)
+        self.down(True)
+        proc = self.start_executor()
+        self.wait_for("the first refused attempt", lambda: (self.home / "net-errors.log").exists())
+        self.down(False)  # the network comes back while the executor is retrying
+        out, err = proc.communicate(timeout=60)
+        self.assertEqual((proc.returncode, err), (0, ""), out)
+        self.assertEqual(self.valid_runs(), ["run1.json", "run2.json", "run3.json"])
+        st = self.state()
+        self.assertEqual(st.state, wx.ST_DONE)
+        self.assertGreaterEqual(st.failures.get("1", 0), 1)  # the interrupted attempt was counted, not hidden
+        quarantined = sorted((self.out / "quarantine").glob("run1.*"))
+        self.assertTrue(quarantined, "the half-written artifact is moved aside, never deleted")
+        self.assertIn('"outcome": "comp', quarantined[0].read_text(encoding="utf-8"))
+        refused = (self.home / "net-errors.log").read_text().split()
+        self.assertEqual(refused[1], str(errno.ECONNREFUSED))  # a genuine kernel refusal, not a mock
+        spans = sorted(self.intervals(), key=lambda r: r[1])
+        self.assertTrue(all(a[2] <= b[1] for a, b in zip(spans, spans[1:], strict=False)), "a retry must never overlap another run")
+        self.assertEqual(self.marker_ids(), [f"executor-{WORKLOAD}-done-all"])
+
+    def test_an_outage_that_outlasts_the_failure_budget_stops_loudly_and_a_renewal_after_recovery_finishes(self) -> None:
+        self.set_spec(run_argv=self.net_argv, max_failures=2)
+        self.down(True)
+        p = self.executor("run")
+        self.assertEqual(p.returncode, wx.EXIT_FAILED, p.stderr)
+        st = self.state()
+        self.assertEqual((st.state, (st.attention or {}).get("kind")), (wx.ST_FAILED, "failed"))
+        self.assertEqual(self.attempts(), ["attempt run1.json"] * 2)  # bounded: no retry storm during the outage
+        self.assertEqual(self.valid_runs(), [])  # nothing half-written is counted as a result
+        self.assertEqual(len(list((self.out / "quarantine").glob("run1.*"))), 2)
+        self.assertEqual(len(self.marker_ids()), 1)  # one wake event, not one per attempt
+        self.assertEqual(self.executor("run").returncode, wx.EXIT_FAILED)  # a relaunch during the outage stays stopped and quiet
+        self.assertEqual(len(self.marker_ids()), 1)
+        self.assertEqual(len(self.attempts()), 2)
+        self.down(False)
+        renewed = self.executor("renew", "--hours", "1")
+        self.assertEqual(renewed.returncode, 0, renewed.stderr)
+        self.assertEqual(self.executor("run").returncode, 0)
+        self.assertEqual(self.state().state, wx.ST_DONE)
+        self.assertEqual(self.valid_runs(), ["run1.json", "run2.json", "run3.json"])
 
 
 if __name__ == "__main__":
