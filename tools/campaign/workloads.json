@@ -733,6 +733,49 @@
       "on_done": []
     },
     {
+      "id": "v2-product-path-session-cancel",
+      "description": "DORMANT. CIB-42 / CIB-20 V2 CANCEL arm for the single-session product-path run (productPathRun.mjs --cancel): the same ONE Chrome for Testing launch, fixture and 100 navigations with the extension indexing, but an indexCancel is sent 1 s after each job starts; the reply time is the ack latency (it includes the CDP round trip) and productPathCancel.mjs judges real cancellation versus completion, ack <= 250 ms, release <= 30 s after the terminal status, exact coverage of navigations 1..100 and jobId-correlated replies, failing closed. The cancel verdict (productPathCancel.mjs, written to .cancel.json and used for the exit code) is kept separate from the growth verdict (analyze-session.js, .growth.json). Writes v2-product-path-session-cancel.json, its .growth.json and .cancel.json. PROPOSED parameters, parametersRatified false. The entry carries unavailable_reason, so discover, sync and tick exclude it and never register or run it, whatever the files, environment, version or queue say; activating it is a separate reviewed change that removes unavailable_reason and adds its queue task, and a real run additionally needs heavy admission (plain 100 GiB floor; this launcher is not hash-pinned for the isolated-Chrome class; Decision N is not changed here). max_failures 1 because a NOT_VERIFIED or FAIL verdict is data, not a reason to repeat an hour-long run.",
+      "version": "MVP1.1",
+      "unavailable_reason": "DORMANT: registered for review only (CIB-42 cancel arm, PR #792 harness); remove this field only in a separate reviewed activation change that adds its queue task and settles heavy admission (launcher pin, Decision N)",
+      "argv": [
+        "node",
+        "tools/chrome-e2e/productPathRun.mjs",
+        "--cancel",
+        "--navigations",
+        "100",
+        "--max-minutes",
+        "85",
+        "--out",
+        "{REPO}/tools/bench/dist/v2-product-path-session-cancel.json"
+      ],
+      "cwd": "{REPO}",
+      "weight": "heavy",
+      "priority": "batch",
+      "window_min": 85,
+      "grace_min": 15,
+      "refused_rcs": [],
+      "max_failures": 1,
+      "done_check": [
+        "node",
+        "-e",
+        "process.exit(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).outcome==='complete'?0:1)",
+        "{REPO}/tools/bench/dist/v2-product-path-session-cancel.json"
+      ],
+      "requires_decisions": [],
+      "requires_files": [
+        "{REPO}/tools/chrome-e2e/productPathRun.mjs",
+        "{REPO}/tools/chrome-e2e/productPathCancel.mjs",
+        "{REPO}/tools/bench/dist/sample-once.js",
+        "{REPO}/tools/bench/dist/analyze-session.js",
+        "{REPO}/apps/extension/.output/chrome-mv3/manifest.json",
+        "{ENV:CHROME_BIN}"
+      ],
+      "requires_env": [
+        "CHROME_BIN"
+      ],
+      "on_done": []
+    },
+    {
       "id": "golden-firefox-lane",
       "description": "CIB-109 Firefox lane of the golden journeys (golden/firefoxLane.mjs). Every scenario is NOT_RUN or NOT_VERIFIED by design until a WebDriver driver for the journey cards exists, so the lane exits 3 (NOT_RUN), which the lane would count as a failure. `--plan` exits 3 as well.",
       "version": "MVP1.0",
