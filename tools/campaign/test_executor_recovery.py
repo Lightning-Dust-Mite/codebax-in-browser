@@ -311,28 +311,44 @@ class WatcherLoss(ExecutorSandbox):
         self.assertNotEqual(first, second)
 
 
-# A run child that depends on a network service. The "service" is a loopback port this test bound and closed, so the child's connect()
-# gets a genuine ECONNREFUSED from the local kernel without leaving the machine. While `net-down` exists in the throwaway HOME the
-# child cannot finish: it half-writes its result (a partial artifact) and exits 1, as a run whose connection dropped would.
-# Otherwise it delegates to FAKE_RUN.
-FAKE_NET_RUN = """import os, runpy, socket, sys
+# A run child that depends on a network service. The "service" is a loopback port this test keeps BOUND but never listens on until
+# cleanup, so no other process can take the port mid-test. A connect() to a bound, non-listening loopback port never succeeds and never
+# leaves the machine: Linux refuses it (ECONNREFUSED); this macOS host drops it so it times out (ETIMEDOUT), which the child cuts short
+# at 0.5 s and records as "timeout". Both are real kernel outcomes of an unreachable service, not a mock.
+# While `net-down` exists in the throwaway HOME the child cannot finish: it half-writes its result (a partial artifact) and exits 1,
+# as a run whose connection dropped would. Otherwise it delegates to FAKE_RUN.
+# Every attempt, failed or not, logs one unique `start`/`end` pair (keyed by its own pid) to net-intervals.log, including the failure path.
+FAKE_NET_RUN = """import os, runpy, socket, sys, time
 from pathlib import Path
 home = Path(os.environ["HOME"])
 out = Path(sys.argv[1])
+tag = f"{out.name}:{os.getpid()}"
+
+
+def mark(kind):
+    with (home / "net-intervals.log").open("a") as f:
+        f.write(f"{kind} {tag} {time.time()}\\n")
+
+
+mark("start")
 with (home / "net-attempts.log").open("a") as f:
     f.write(f"attempt {out.name}\\n")
-if (home / "net-down").exists():
-    s = socket.socket()
-    try:
-        s.connect(("127.0.0.1", int((home / "net-port.txt").read_text())))
-    except OSError as e:
-        with (home / "net-errors.log").open("a") as f:
-            f.write(f"{out.name} {e.errno}\\n")
-        out.write_text('{"schema": "cbx-store-quota-run/1", "outcome": "comp')
-        sys.exit(1)
-    finally:
-        s.close()
-runpy.run_path("@FAKE_RUN@", run_name="__main__")
+try:
+    if (home / "net-down").exists():
+        s = socket.socket()
+        s.settimeout(0.5)
+        try:
+            s.connect(("127.0.0.1", int((home / "net-port.txt").read_text())))
+        except OSError as e:
+            with (home / "net-errors.log").open("a") as f:
+                f.write(f"{out.name} {e.errno or 'timeout'}\\n")
+            out.write_text('{"schema": "cbx-store-quota-run/1", "outcome": "comp')
+            sys.exit(1)
+        finally:
+            s.close()
+    runpy.run_path("@FAKE_RUN@", run_name="__main__")
+finally:
+    mark("end")
 """
 
 
@@ -342,10 +358,10 @@ class NetworkOutage(ExecutorSandbox):
 
     def setUp(self) -> None:
         super().setUp()
-        probe = socket.socket()
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-        probe.close()  # nothing listens here any more: connect() is refused by the local kernel
+        guard = socket.socket()
+        self.addCleanup(guard.close)  # held until cleanup: no other process can take the port, and it never listens
+        guard.bind(("127.0.0.1", 0))
+        port = guard.getsockname()[1]
         (self.home / "net-port.txt").write_text(str(port), encoding="utf-8")
         script = self.root / "fake_net_run.py"
         script.write_text(FAKE_NET_RUN.replace("@FAKE_RUN@", str(self.root / "fake_run.py")), encoding="utf-8")
@@ -361,6 +377,25 @@ class NetworkOutage(ExecutorSandbox):
     def attempts(self) -> list[str]:
         f = self.home / "net-attempts.log"
         return f.read_text().splitlines() if f.exists() else []
+
+    def attempt_intervals(self) -> list[tuple[str, float, float]]:
+        """One (tag, start, end) per attempt, failed ones included. Fails when any attempt lacks its start or its end."""
+        starts: dict[str, float] = {}
+        ends: dict[str, float] = {}
+        for line in (self.home / "net-intervals.log").read_text().splitlines():
+            kind, tag, t = line.split()
+            book = starts if kind == "start" else ends
+            self.assertNotIn(tag, book, f"duplicate {kind} for {tag}")
+            book[tag] = float(t)
+        self.assertEqual(sorted(starts), sorted(ends), "every attempt has exactly one start and one end")
+        self.assertEqual(len(starts), len(self.attempts()), "every attempt is recorded, including the refused ones")
+        spans = sorted(((tag, starts[tag], ends[tag]) for tag in starts), key=lambda r: r[1])
+        self.assertTrue(all(a[1] <= a[2] for a in spans))
+        return spans
+
+    def assert_no_overlap(self, spans: list[tuple[str, float, float]]) -> None:
+        for a, b in zip(spans, spans[1:], strict=False):
+            self.assertLessEqual(a[2], b[1], f"attempt {b[0]} started before {a[0]} ended")
 
     def test_a_dropped_connection_in_a_run_child_is_quarantined_and_the_run_repeated_without_overlap(self) -> None:
         self.set_spec(run_argv=self.net_argv, max_failures=50)
@@ -378,9 +413,11 @@ class NetworkOutage(ExecutorSandbox):
         self.assertTrue(quarantined, "the half-written artifact is moved aside, never deleted")
         self.assertIn('"outcome": "comp', quarantined[0].read_text(encoding="utf-8"))
         refused = (self.home / "net-errors.log").read_text().split()
-        self.assertEqual(refused[1], str(errno.ECONNREFUSED))  # a genuine kernel refusal, not a mock
-        spans = sorted(self.intervals(), key=lambda r: r[1])
-        self.assertTrue(all(a[2] <= b[1] for a, b in zip(spans, spans[1:], strict=False)), "a retry must never overlap another run")
+        self.assertIn(refused[1], {str(errno.ECONNREFUSED), str(errno.ETIMEDOUT), "timeout"})  # a real kernel outcome, not a mock
+        spans = self.attempt_intervals()
+        self.assertEqual(len(spans), st.failures.get("1", 0) + 3)  # the failed attempts plus the three valid runs, each paired
+        self.assertGreaterEqual(sum(1 for t in spans if t[0].startswith("run1.json")), 2)  # the refused attempt and its retry
+        self.assert_no_overlap(spans)  # a retry never overlaps the failed attempt before it or any later run
         self.assertEqual(self.marker_ids(), [f"executor-{WORKLOAD}-done-all"])
 
     def test_an_outage_that_outlasts_the_failure_budget_stops_loudly_and_a_renewal_after_recovery_finishes(self) -> None:
@@ -397,12 +434,18 @@ class NetworkOutage(ExecutorSandbox):
         self.assertEqual(self.executor("run").returncode, wx.EXIT_FAILED)  # a relaunch during the outage stays stopped and quiet
         self.assertEqual(len(self.marker_ids()), 1)
         self.assertEqual(len(self.attempts()), 2)
+        outage_spans = self.attempt_intervals()
+        self.assertEqual(len(outage_spans), 2)  # both refused attempts are paired
+        self.assert_no_overlap(outage_spans)
         self.down(False)
         renewed = self.executor("renew", "--hours", "1")
         self.assertEqual(renewed.returncode, 0, renewed.stderr)
         self.assertEqual(self.executor("run").returncode, 0)
         self.assertEqual(self.state().state, wx.ST_DONE)
         self.assertEqual(self.valid_runs(), ["run1.json", "run2.json", "run3.json"])
+        all_spans = self.attempt_intervals()
+        self.assertEqual(len(all_spans), 5)  # two refused attempts, then three valid runs, all paired
+        self.assert_no_overlap(all_spans)
 
 
 if __name__ == "__main__":
