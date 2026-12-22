@@ -372,6 +372,7 @@ try {
     },
     pollTerminal: jobOps.pollTerminal,
     takeNonterminalSentAt: jobOps.takeNonterminalSentAt,
+    takeTerminalEchoed: jobOps.takeTerminalEchoed,
     cancelIndex: jobOps.cancelIndex,
     async sampleStorage() {
       const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";

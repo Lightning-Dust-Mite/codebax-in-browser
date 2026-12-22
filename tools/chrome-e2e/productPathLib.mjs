@@ -317,11 +317,13 @@ export async function runSession({
         terminal = await driver.pollTerminal(reply.jobId, plan.terminalTimeoutMs);
         tTerminal = rel();
         // Earliest possible finish: the last correlated non-terminal poll's send time when the driver reports one in the clock's units,
-        // never earlier than the request send; anything missing, non-finite or after the observation leaves the bound absent (never guessed).
+        // never earlier than the request send, and only when the terminal reply echoed the jobId; anything missing, non-finite or after the observation leaves the bound absent (never guessed).
+        const echoed =
+          typeof driver.takeTerminalEchoed === "function" && driver.takeTerminalEchoed(reply.jobId) === true;
         const polled =
           typeof driver.takeNonterminalSentAt === "function" ? driver.takeNonterminalSentAt(reply.jobId) : null;
         const cand = Math.max(requestSentMs, Number.isFinite(polled) ? polled - origin : requestSentMs);
-        if (terminal !== null && Number.isFinite(cand) && cand >= 0 && cand <= tTerminal) earliestMs = cand;
+        if (terminal !== null && echoed && Number.isFinite(cand) && cand >= 0 && cand <= tTerminal) earliestMs = cand;
         if (terminal !== null) tracker.markTerminal(id.nav, origin + tTerminal);
       }
       const storage = sampleStorage ? await softStorage(driver) : undefined;
@@ -372,6 +374,8 @@ export async function runSession({
 
 const TERMINAL_PHASES = ["complete", "partial", "cancelled", "failed"];
 const CANCEL_OUTCOMES = ["acked", "not-running", "ack-timeout"];
+// The product's active phases (apps/extension/src/sw/indexMessages.ts ACTIVE_PHASES). Only these prove "not finished yet".
+const ACTIVE_PHASES = ["downloading", "extracting", "indexing"];
 
 /**
  * The job protocol on the wire (indexStatus, indexCancel), over `send(message) -> reply`. `strict` (the cancel arm only; default off, so every
@@ -386,7 +390,14 @@ export function jobProtocol(send, { strict = false, sleep = () => Promise.resolv
   // strict: a reply for another job proves nothing about this one. A non-terminal reply means the job had not finished when the product
   // handled the request, so the job cannot have finished before that request was SENT: a valid earliest-finish bound for the AC3 proof.
   const nonTerminalSentAt = new Map();
+  // Whether the terminal reply itself echoed the polled jobId (also when not strict). The earliest-finish bound is only trusted then.
+  const terminalEchoed = new Map();
   return {
+    takeTerminalEchoed(jobId) {
+      const e = terminalEchoed.get(jobId) === true;
+      terminalEchoed.delete(jobId);
+      return e;
+    },
     takeNonterminalSentAt(jobId) {
       const t = nonTerminalSentAt.get(jobId) ?? null;
       nonTerminalSentAt.delete(jobId);
@@ -398,9 +409,11 @@ export function jobProtocol(send, { strict = false, sleep = () => Promise.resolv
       while (now() < end) {
         const sentAt = now();
         const r = await send({ kind: "indexStatus", jobId }).catch(() => null);
-        if (r?.ok === true && r.status === "job" && TERMINAL_PHASES.includes(r.phase) && ours(r, jobId))
+        if (r?.ok === true && r.status === "job" && TERMINAL_PHASES.includes(r.phase) && ours(r, jobId)) {
+          terminalEchoed.set(jobId, r.jobId === jobId);
           return { phase: r.phase };
-        if (r?.ok === true && r.status === "job" && r.jobId === jobId && typeof r.phase === "string")
+        }
+        if (r?.ok === true && r.status === "job" && r.jobId === jobId && ACTIVE_PHASES.includes(r.phase))
           nonTerminalSentAt.set(jobId, sentAt);
         unknown = r?.ok === true && r.status === "unknown" && ours(r, jobId) ? unknown + 1 : 0;
         if (unknown >= 3) return null;
