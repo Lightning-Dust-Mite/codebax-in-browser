@@ -9,7 +9,7 @@
 import { CANCEL_PARAMS, PARAMS } from "./productPathLib.mjs";
 
 export const CANCEL_LABEL =
-  "proposed parameters (ack <= 250 ms, release <= 30 s after the terminal status), unratified; ack latency includes the CDP round trip";
+  "proposed parameters (ack <= 250 ms, release <= 30 s after the terminal status), unratified; ack latency includes the CDP round trip; release is judged by bounds (poll-relative lower bound, send-time upper bound), NOT_VERIFIED when they straddle the limit";
 
 const TERMINAL_OTHER = new Set(["complete", "partial", "failed"]);
 
@@ -46,16 +46,45 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
       why: "offscreen document created and never seen released after cancel",
       notReleased: true,
     };
-  // releaseMs is destroyed minus the polled terminal status and can be negative (destroyed before the poll saw the terminal); that is real.
-  if (typeof o.releaseMs !== "number" || !Number.isFinite(o.releaseMs))
-    return { cls: "gap", invalid: true, why: `invalid release time ${String(o.releaseMs)}` };
-  if (o.releaseMs > releaseLimitMs)
+  // The terminal status is only seen when a 500 ms poll returns, after the job really ended. The true terminal moment T lies between the
+  // moment the cancel was SENT and the first OBSERVATION of the terminal status, so the true release R = destroyed - T is bounded:
+  //   lower = destroyed - observation (the poll-relative figure releaseMs records; negative when destroyed before the poll saw it),
+  //   upper = destroyed - sentMs (conservative: the job cannot have ended before the cancel was sent).
+  // lower > limit is a definite FAIL, upper <= limit is proven within the limit, anything between straddles and is NOT_VERIFIED.
+  const finite = (x) => typeof x === "number" && Number.isFinite(x);
+  const sent = c.sentMs;
+  const seen = nav.terminal?.tMs;
+  const destroyed = o.destroyedMs;
+  if (!finite(sent) || sent < 0 || !finite(seen) || !finite(destroyed) || sent > seen)
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `invalid release evidence (cancel sent ${String(sent)}, terminal observed ${String(seen)}, destroyed ${String(destroyed)})`,
+    };
+  const lowerMs = destroyed - seen;
+  const upperMs = destroyed - sent;
+  if (!finite(o.releaseMs) || Math.abs(o.releaseMs - lowerMs) > 1)
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `release time ${String(o.releaseMs)} does not match destroyed minus the terminal observation (${lowerMs})`,
+    };
+  const bounds = { lowerMs, upperMs };
+  if (lowerMs > releaseLimitMs)
     return {
       cls: "violation",
-      why: `offscreen released ${o.releaseMs} ms after the terminal status, above ${releaseLimitMs} ms`,
+      why: `offscreen released at least ${lowerMs} ms after the terminal status, above ${releaseLimitMs} ms`,
       lateRelease: true,
+      ...bounds,
     };
-  return { cls: "cancelled" };
+  if (upperMs > releaseLimitMs)
+    return {
+      cls: "gap",
+      straddle: true,
+      why: `release straddles the ${releaseLimitMs} ms limit: ${lowerMs} ms after the first terminal observation, up to ${upperMs} ms after the cancel was sent`,
+      ...bounds,
+    };
+  return { cls: "cancelled", ...bounds };
 }
 
 /**
@@ -77,6 +106,7 @@ export function summariseCancel(session, params = {}) {
     duplicate: 0,
     outOfRange: 0,
     invalidTiming: 0,
+    releaseStraddling: 0,
     cancelled: 0,
     completedBeforeCancel: 0,
     ackTimeout: 0,
@@ -89,6 +119,8 @@ export function summariseCancel(session, params = {}) {
   };
   const violations = [];
   const gaps = [];
+  let observedMax = null;
+  let upperMax = null;
   const plannedOk = Number.isInteger(expected) && expected >= 1;
   if (!plannedOk) gaps.push(`invalid planned navigation count ${String(expected)}`);
   const seen = new Set();
@@ -109,6 +141,10 @@ export function summariseCancel(session, params = {}) {
     const lat = n?.cancel?.ackLatencyMs;
     if (typeof lat === "number" && Number.isFinite(lat) && lat >= 0)
       counts.maxAckLatencyMs = counts.maxAckLatencyMs === null ? lat : Math.max(counts.maxAckLatencyMs, lat);
+    if (typeof r.lowerMs === "number") {
+      observedMax = observedMax === null ? r.lowerMs : Math.max(observedMax, r.lowerMs);
+      upperMax = upperMax === null ? r.upperMs : Math.max(upperMax, r.upperMs);
+    }
     if (r.cls === "cancelled") counts.cancelled += 1;
     else if (r.cls === "violation") {
       violations.push(`nav ${id}: ${r.why}`);
@@ -121,6 +157,7 @@ export function summariseCancel(session, params = {}) {
       gaps.push(`nav ${id}: ${r.why}`);
       if (r.completedFirst) counts.completedBeforeCancel += 1;
       else if (r.invalid) counts.invalidTiming += 1;
+      else if (r.straddle) counts.releaseStraddling += 1;
       else counts.unobserved += 1;
     }
   }
@@ -139,5 +176,12 @@ export function summariseCancel(session, params = {}) {
     label: CANCEL_LABEL,
     parametersRatified: false,
     limits: { ackLimitMs, releaseLimitMs },
+    // Two different things, kept apart: the poll-relative time the harness observed, and the conservative bound that can prove the limit.
+    release: {
+      observedPollRelativeMaxMs: observedMax,
+      provenUpperBoundMaxMs: upperMax,
+      limitMs: releaseLimitMs,
+      note: "observed = destroyed minus the first terminal observation (a lower bound); proven = destroyed minus the cancel send time (an upper bound); only the upper bound proves the limit",
+    },
   };
 }
