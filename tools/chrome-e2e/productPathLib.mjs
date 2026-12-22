@@ -278,6 +278,7 @@ export async function runSession({
       tracker.beginNav(id.nav);
       await take("pre", id.nav);
       await driver.navigate(id);
+      let requestSentMs = rel();
       let reply = skipIndex
         ? {
             status: "skipped",
@@ -292,9 +293,11 @@ export async function runSession({
           `navigation ${id.nav}: index refused (${reply.reason}); service worker stopped and the request repeated once`,
         );
         callsSinceRecycle = 0;
+        requestSentMs = rel();
         reply = await driver.requestIndex(id);
       }
       let terminal = null;
+      let earliestMs;
       let tTerminal = rel();
       let cancelRec;
       if (cancel && reply.status === "started") {
@@ -313,6 +316,12 @@ export async function runSession({
       if (reply.status === "started") {
         terminal = await driver.pollTerminal(reply.jobId, plan.terminalTimeoutMs);
         tTerminal = rel();
+        // Earliest possible finish: the last correlated non-terminal poll's send time when the driver reports one in the clock's units,
+        // never earlier than the request send; anything missing, non-finite or after the observation leaves the bound absent (never guessed).
+        const polled =
+          typeof driver.takeNonterminalSentAt === "function" ? driver.takeNonterminalSentAt(reply.jobId) : null;
+        const cand = Math.max(requestSentMs, Number.isFinite(polled) ? polled - origin : requestSentMs);
+        if (terminal !== null && Number.isFinite(cand) && cand >= 0 && cand <= tTerminal) earliestMs = cand;
         if (terminal !== null) tracker.markTerminal(id.nav, origin + tTerminal);
       }
       const storage = sampleStorage ? await softStorage(driver) : undefined;
@@ -330,7 +339,10 @@ export async function runSession({
           reply.status === "started"
             ? { status: "started" }
             : { status: reply.status, reason: String(reply.reason ?? "unknown") },
-        terminal: terminal === null ? null : { phase: String(terminal.phase), tMs: tTerminal },
+        terminal:
+          terminal === null
+            ? null
+            : { phase: String(terminal.phase), tMs: tTerminal, ...(earliestMs === undefined ? {} : { earliestMs }) },
         offscreen: tracker.offscreenOf(id.nav, origin),
         apiCalls: calls,
         workerBefore,
@@ -370,14 +382,26 @@ const CANCEL_OUTCOMES = ["acked", "not-running", "ack-timeout"];
  */
 export function jobProtocol(send, { strict = false, sleep = () => Promise.resolve(), now = Date.now } = {}) {
   const ours = (r, jobId) => !strict || r?.jobId === jobId;
+  // Send time (now() units) of the last NON-terminal poll whose reply echoes the polled jobId, per job. Echo is required here even when not
+  // strict: a reply for another job proves nothing about this one. A non-terminal reply means the job had not finished when the product
+  // handled the request, so the job cannot have finished before that request was SENT: a valid earliest-finish bound for the AC3 proof.
+  const nonTerminalSentAt = new Map();
   return {
+    takeNonterminalSentAt(jobId) {
+      const t = nonTerminalSentAt.get(jobId) ?? null;
+      nonTerminalSentAt.delete(jobId);
+      return t;
+    },
     async pollTerminal(jobId, timeoutMs) {
       const end = now() + timeoutMs;
       let unknown = 0;
       while (now() < end) {
+        const sentAt = now();
         const r = await send({ kind: "indexStatus", jobId }).catch(() => null);
         if (r?.ok === true && r.status === "job" && TERMINAL_PHASES.includes(r.phase) && ours(r, jobId))
           return { phase: r.phase };
+        if (r?.ok === true && r.status === "job" && r.jobId === jobId && typeof r.phase === "string")
+          nonTerminalSentAt.set(jobId, sentAt);
         unknown = r?.ok === true && r.status === "unknown" && ours(r, jobId) ? unknown + 1 : 0;
         if (unknown >= 3) return null;
         await sleep(500);

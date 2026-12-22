@@ -332,7 +332,7 @@ try {
   const workerVersion = () =>
     [...page.versions.values()].filter((v) => String(v.scriptURL).startsWith("chrome-extension://")).at(-1);
 
-  const jobOps = jobProtocol(send, { strict: cancel, sleep: sleepMs });
+  const jobOps = jobProtocol(send, { strict: cancel, sleep: sleepMs, now: clock.now });
   const driver = {
     alive: () => !chromeExited,
     workerState: () => {
@@ -371,6 +371,7 @@ try {
       return { status: r?.ok === false ? "refused" : "error", reason: String(r?.reason ?? r?.status ?? "no reply") };
     },
     pollTerminal: jobOps.pollTerminal,
+    takeNonterminalSentAt: jobOps.takeNonterminalSentAt,
     cancelIndex: jobOps.cancelIndex,
     async sampleStorage() {
       const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";
