@@ -1,0 +1,28 @@
+complete PASS: 26 PASS, 0 FAIL -> <scratch>/run1.json
+PASS quota-override-applied: estimate().quota=16777216, requested 16777216
+PASS quota-forces-eviction: 6 snapshots evicted by Chrome's 16777216-byte quota
+PASS eviction-order-lru: 6 evictions, each put's evictions followed LRU order
+PASS active-snapshot-protected: pinned snapshot 1 still stored
+PASS pressure-no-corruption: every published snapshot has all its shards, no writing residue
+PASS pressure-survivors-verified: 30 shards of 15 surviving snapshots read back byte-identical (0 bad)
+PASS oversize-put-rejected: put of 24 MiB under a 16 MiB quota: {"ok":false,"reason":"quota"}
+PASS oversize-put-not-visible: read of the rejected key: {"ok":false,"reason":"missing"}
+PASS quota-error-no-corruption: no writing residue, no orphan or missing shards after the quota failure
+PASS quota-error-pinned-intact: pinned snapshot read after the failure: {"ok":true,"match":true}
+PASS store-usable-after-quota-error: a normal put after the failure: {"ok":true,"deduped":false,"evicted":0}
+PASS quota-error-survivors-verified: 4 shards re-read byte-identical (0 bad)
+PASS budget-eviction-order-lru: 5 evictions by the byte budget, all in LRU order
+PASS budget-respected-pinned-kept: stored 4194304 of 4194304 bytes; pinned snapshot kept
+PASS budget-no-corruption: no corruption
+PASS two-tab-both-puts-ok: 5 rounds: both tabs reported ok
+PASS two-tab-one-stored-copy: 5 manifests for 5 keys, 15 shards (expected 15)
+PASS two-tab-no-corruption: no corruption
+PASS two-tab-bytes-verified: 15 shards read back byte-identical (0 bad)
+PASS delete-usage-grew-with-puts: estimate().usage 100588 -> 4328115 after 4 MiB of puts
+PASS delete-snapshot-verified: read={"ok":false,"reason":"missing"}; manifest and shards of the deleted key gone: true
+PASS delete-repository-verified: deleteRepository(100) removed 1 snapshot (expected 1); remaining 2 (expected 2, both of repo 200)
+PASS delete-all-verified: after deleteAll: 0 manifests, 0 shards; read={"ok":false,"reason":"missing"}
+PASS delete-usage-fell: estimate().usage 4328115 after puts -> 155787 after deleteAll (polled up to 5 s)
+PASS lookup-store-filled-near-80-percent: estimate().usage 27671184 of quota 33554432 (82.5%) after 26 fill snapshots
+PASS lookup-reads-correct: the timed key reads back byte-identical: {"ok":true,"match":true}
+rc=0
