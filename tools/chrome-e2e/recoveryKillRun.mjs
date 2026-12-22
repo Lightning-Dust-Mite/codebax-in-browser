@@ -44,11 +44,24 @@ const SHAPE = { count: 3, size: 64 * 1024 };
 const DB = "kill-db";
 const CASE_TIMEOUT_MS = 30_000;
 
+// ---- tracked resources and signal cleanup (installed BEFORE the first temp dir exists, so no signal can arrive unguarded) -----------------
+const spawnedChildren = new Set(); // ChildProcess handles this script spawned (the only processes it may kill)
+const tempProfiles = new Set(); // temp dirs this script created (profiles and the store bundle): the only dirs it may remove
+const cleanupAll = () =>
+  cleanupTracked({
+    children: spawnedChildren,
+    profiles: tempProfiles,
+    rm: (p) => rmSync(p, { recursive: true, force: true }),
+  });
+installSignalHandlers({ proc: process, cleanup: cleanupAll });
+process.on("exit", cleanupAll); // an uncaught error before or after the cases must not leak the bundle either
+
 // ---- bundle the real store ---------------------------------------------------------------------------------------------------------
 const extRequire = createRequire(path.join(root, "apps", "extension", "package.json"));
 const wxtRequire = createRequire(extRequire.resolve("wxt"));
 const { build } = await import(wxtRequire.resolve("vite"));
 const bundleDir = mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"));
+tempProfiles.add(bundleDir);
 // Kept as .txt so the tool-boundary gate does not see an extension import from a tool file; materialised with absolute paths into this
 // checkout and compiled by vite from there (same pattern as storeQuotaRun.mjs).
 const entryTs = path.join(bundleDir, "recoveryKillEntry.ts");
@@ -82,18 +95,6 @@ if (isForbiddenPort(serverPort)) throw new Error(`fixture server got forbidden p
 const origin = `http://127.0.0.1:${serverPort}`;
 
 // ---- one browser ---------------------------------------------------------------------------------------------------------------------
-const spawnedChildren = new Set(); // ChildProcess handles this script spawned (the only processes it may kill)
-const tempProfiles = new Set(); // temp profile dirs this script created (the only dirs it may remove)
-installSignalHandlers({
-  proc: process,
-  cleanup: () =>
-    cleanupTracked({
-      children: spawnedChildren,
-      profiles: tempProfiles,
-      rm: (p) => rmSync(p, { recursive: true, force: true }),
-    }),
-});
-
 /** Starts Chrome on `profile` and connects over CDP. Stale singleton and port files of a killed run are removed first (our own profile). */
 async function launch(profile) {
   for (const f of readdirSync(profile))
@@ -312,6 +313,7 @@ try {
 } finally {
   server.close();
   rmSync(bundleDir, { recursive: true, force: true });
+  tempProfiles.delete(bundleDir);
 }
 
 let revision = "unknown";

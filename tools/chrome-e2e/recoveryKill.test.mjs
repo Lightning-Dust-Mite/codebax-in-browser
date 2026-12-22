@@ -310,6 +310,63 @@ test("the runner wires the tracked set, the signal handlers and the guarded laun
   assert.match(src, /tempProfiles\.add\(profile\)/);
 });
 
+test("the runner installs its signal cleanup before the first temp dir exists and tracks the store bundle dir", () => {
+  const src = readFileSync(path.join(here, "recoveryKillRun.mjs"), "utf8");
+  const handlers = src.indexOf("installSignalHandlers({ proc: process");
+  const bundle = src.indexOf('mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"))');
+  assert.ok(handlers > 0 && bundle > 0, "both statements exist");
+  assert.ok(
+    handlers < bundle,
+    "handlers are installed before the bundle dir is created (no unguarded window during the vite build)",
+  );
+  assert.match(src, /tempProfiles\.add\(bundleDir\)/);
+  assert.match(src, /process\.on\("exit", cleanupAll\)/);
+});
+
+test("a real SIGTERM or SIGINT removes a tracked temp dir and exits 143 or 130 (CIB-42 leaked temp bundle on signal)", async () => {
+  const { spawn } = await import("node:child_process");
+  const { mkdtempSync, existsSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const lib = path.join(here, "recoveryKillLib.mjs");
+  for (const [sig, code] of [
+    ["SIGTERM", 143],
+    ["SIGINT", 130],
+  ]) {
+    const work = mkdtempSync(path.join(tmpdir(), "cbx-sigtest-"));
+    const marker = path.join(work, "ready");
+    const script = path.join(work, "child.mjs");
+    writeFileSync(
+      script,
+      `import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { cleanupTracked, installSignalHandlers } from ${JSON.stringify(lib)};
+const dirs = new Set();
+const cleanup = () => cleanupTracked({ children: new Set(), profiles: dirs, rm: (p) => rmSync(p, { recursive: true, force: true }) });
+installSignalHandlers({ proc: process, cleanup });
+const bundle = mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"));
+dirs.add(bundle);
+writeFileSync(${JSON.stringify(marker)}, bundle);
+setInterval(() => {}, 1000);
+`,
+    );
+    const child = spawn(process.execPath, [script], { stdio: "ignore" });
+    const exited = new Promise((resolve) => child.once("exit", (c, s) => resolve({ c, s })));
+    const deadline = Date.now() + 10_000;
+    while (!existsSync(marker) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+    assert.ok(existsSync(marker), "the child created and tracked its temp dir");
+    const bundle = readFileSync(marker, "utf8");
+    assert.ok(existsSync(bundle));
+    child.kill(sig);
+    const result = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 10_000))]);
+    if (result === "timeout") child.kill("SIGKILL");
+    assert.notEqual(result, "timeout", "the child exits after the signal");
+    assert.equal(result.c, code);
+    assert.equal(existsSync(bundle), false, "the tracked temp dir is gone after " + sig);
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 test("goals this harness does not prove are never reported as proven", () => {
   for (const id of ["service-worker-terminate", "offscreen-close", "cancel-ack-250ms", "kill-at-analyzer-boundaries"])
     assert.match(GOALS[id], /^NOT_RUN/);
