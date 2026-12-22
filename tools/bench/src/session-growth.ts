@@ -39,7 +39,16 @@ export type NavRecord = {
   /** What the product answered to the index request. */
   readonly indexReply: { readonly status: "started" | "refused" | "error"; readonly reason?: string };
   /** Terminal phase of the job as the product reported it (indexStatus), or null when none was seen in time. */
-  readonly terminal: { readonly phase: string; readonly tMs: number } | null;
+  readonly terminal: {
+    readonly phase: string;
+    readonly tMs: number;
+    /**
+     * Earliest moment the job can have reached its terminal status, in the same session-relative ms as tMs: the send time of the last
+     * job-correlated non-terminal poll, or the index request send time when no such poll exists. Absent in sessions made before the
+     * field existed (legacy data: release is then observed but never proven).
+     */
+    readonly earliestMs?: number;
+  } | null;
   readonly offscreen: {
     readonly createdMs: number | null;
     readonly destroyedMs: number | null;
@@ -198,6 +207,19 @@ export interface ReleaseSummary {
   /** Created and never seen destroyed, or with no terminal status to measure from. */
   readonly notReleased: number;
   readonly limitMs: number;
+  /**
+   * PROVEN counts, separate from the observed counts above. The observed figure destroyed - terminal.tMs is a LOWER bound of the true
+   * release time (the terminal status is seen only when a poll returns, after the job finished); destroyed - terminal.earliestMs is an UPPER
+   * bound. withinLimit: upper <= limit. late: lower > limit. straddling: lower <= limit < upper. unprovable: no usable bound (legacy data,
+   * a bound after the observation, or inconsistent timings). notReleased: created and never seen destroyed. Only withinLimit proves a PASS.
+   */
+  readonly proven: {
+    readonly withinLimit: number;
+    readonly late: number;
+    readonly straddling: number;
+    readonly unprovable: number;
+    readonly notReleased: number;
+  };
 }
 
 export function summariseRelease(m: SessionMeasurementV1): ReleaseSummary {
@@ -206,12 +228,37 @@ export function summariseRelease(m: SessionMeasurementV1): ReleaseSummary {
   let late = 0;
   let not = 0;
   let observed = 0;
+  const proven = { withinLimit: 0, late: 0, straddling: 0, unprovable: 0, notReleased: 0 };
   for (const n of m.navs) {
     if (n.offscreen.createdMs === null) continue;
     observed += 1;
-    if (!n.offscreen.released || n.offscreen.releaseMs === null) not += 1;
-    else if (n.offscreen.releaseMs <= limit) within += 1;
+    if (!n.offscreen.released || n.offscreen.releaseMs === null) {
+      not += 1;
+      proven.notReleased += 1;
+      continue;
+    }
+    if (n.offscreen.releaseMs <= limit) within += 1;
     else late += 1;
+    const t = n.terminal;
+    const destroyed = n.offscreen.destroyedMs;
+    const earliest = t?.earliestMs;
+    if (
+      t === null ||
+      destroyed === null ||
+      !isNum(destroyed) ||
+      !isNum(t.tMs) ||
+      earliest === undefined ||
+      !isNum(earliest) ||
+      earliest < 0 ||
+      earliest > t.tMs ||
+      Math.abs(n.offscreen.releaseMs - (destroyed - t.tMs)) > 1
+    ) {
+      proven.unprovable += 1;
+      continue;
+    }
+    if (destroyed - t.tMs > limit) proven.late += 1;
+    else if (destroyed - earliest <= limit) proven.withinLimit += 1;
+    else proven.straddling += 1;
   }
   return {
     navigations: m.navs.length,
@@ -220,6 +267,7 @@ export function summariseRelease(m: SessionMeasurementV1): ReleaseSummary {
     releasedLate: late,
     notReleased: not,
     limitMs: limit,
+    proven,
   };
 }
 
