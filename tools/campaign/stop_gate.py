@@ -73,6 +73,8 @@ def unclassified_rows(res: tick.TickResult) -> list[str]:
 
 
 def _action_label(a: Mapping[str, Any]) -> str:
+    if a["action"] == "executor_attention":
+        return f"executor_attention {a['workload']} ({a['kind']})"
     if a["action"] == "start_worker":
         return f"start_worker {a['task']}" + (" [heavy]" if a.get("heavy_admission_required") else "")
     return f"{a['action']} #{a['pr']}"
@@ -82,6 +84,7 @@ def in_flight_items(res: tick.TickResult) -> list[str]:
     items = [f"lane job {j}" for j in res.runner.get("pending_jobs", [])] if res.runner.get("busy") else []
     items += [f"PR {r.id} ({r.status})" for r in res.matrix if r.kind == "pull_request"]
     items += [f"task {r.id} ({r.status})" for r in res.matrix if r.kind == "task" and r.owner in ("in_flight", "in_pr")]
+    items += [f"executor {r.id} ({r.status})" for r in res.matrix if r.kind == "executor"]
     return sorted(items)
 
 

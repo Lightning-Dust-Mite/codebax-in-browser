@@ -56,6 +56,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+import host_guard
+
 GIB = 1024**3
 TIER_BOUNDARY_BYTES = 100 * GIB  # the disk gate's low tier boundary (documentation of the figure; the gate stays authoritative)
 HEADROOM_BYTES = 10 * GIB
@@ -627,12 +629,16 @@ def orphans(
     ps_rows_fn: PsRows = ps_rows,
     now: float | None = None,
     cwd_of: CwdOf = process_cwd,
+    host_check: host_guard.HostCheck | None = None,
     **reap_kw: Any,
 ) -> dict[str, Any]:
     t = time.time() if now is None else now
     found = classify_orphans(ps_rows_fn(), root, now=t, min_age_hours=min_age_hours, cwd_of=cwd_of)
     out: dict[str, Any] = {"execute": execute, "min_age_hours": min_age_hours, "orphans": [asdict(o) for o in found], "results": {}}
-    if execute:
+    if execute and host_check is not None and not (v := host_check("process", None)).ok:
+        out["results"] = {str(o.pid): host_guard.NOT_ACKNOWLEDGED for o in found}  # process ids are meaningful on one machine only
+        out["host"] = v.as_json()
+    elif execute:
         for o in found:
             res = reap_orphan(o, grace_s=grace_s, **reap_kw)
             out["results"][str(o.pid)] = res
@@ -725,6 +731,7 @@ def clean_host_caches(
     clock: Callable[[], float] = time.time,
     budget_s: float = DEFAULT_CACHE_BUDGET_S,
     only: Iterable[str] | None = None,
+    host_check: host_guard.HostCheck | None = None,
 ) -> dict[str, Any]:
     """Run each allowlisted cache cleaner whose tool exists. Dry-run unless `execute`. A failure or timeout of one category is recorded
     and never stops the next one. Returns per-category status and the MEASURED physical delta, plus their sum."""
@@ -738,8 +745,11 @@ def clean_host_caches(
         if wanted is not None and c.name not in wanted:
             continue
         rec: dict[str, Any] = {"command": " ".join(c.argv), "status": ""}
+        docker_refused = host_check is not None and execute and c.tool == "docker" and not host_check("docker", None).ok
         if which(c.tool) is None:
             rec["status"] = "skipped_tool_absent"
+        elif docker_refused:
+            rec["status"] = host_guard.NOT_ACKNOWLEDGED  # the daemon is not shown to be this machine's own: never prune it
         elif (remaining := budget_s - (clock() - started)) <= 0:
             rec["status"] = "skipped_budget"
         elif not execute:
@@ -1278,6 +1288,7 @@ def reclaim_once(
     cache_kw: dict[str, Any] | None = None,
     preview_retention: bool = False,
     preview_kw: dict[str, Any] | None = None,
+    host_check: host_guard.HostCheck | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
     """The tick entry point: at most one real `apply --execute` per `min_interval_s`, recorded in a state file before it starts. With
@@ -1287,6 +1298,8 @@ def reclaim_once(
     the preview root shows no activity in a bounded recursive scan (a bound hit or error counts as
     active), no process cwd or command line lies inside or names any ancestor of the lockfile dir below the root, and no keep
     substring matches any part of its path."""
+    if host_check is not None and not (v := host_check("disk", None)).ok:  # before the rate-limit state is written: a refusal costs no slot
+        return host_guard.refusal(v)
     t = time.time() if now is None else now
     state = home / "reclaim-state.json"
     if not due(state, t, min_interval_s):
@@ -1296,7 +1309,12 @@ def reclaim_once(
     kw.setdefault("audit_log", home / "reclaim-audit.jsonl")
     out: dict[str, Any] = {"ran": True}
     if host_caches:
-        ckw = {"free": kw.get("free") or (lambda: data_volume_free(root)), "audit_log": kw["audit_log"], **(cache_kw or {})}
+        ckw = {
+            "free": kw.get("free") or (lambda: data_volume_free(root)),
+            "audit_log": kw["audit_log"],
+            "host_check": host_check,
+            **(cache_kw or {}),
+        }
         try:
             if ckw["free"]() < kw.get("target_bytes", DEFAULT_TARGET_BYTES):
                 out["host_caches"] = clean_host_caches(execute=True, **ckw)
@@ -1345,7 +1363,7 @@ def _preview_root_arg(text: str) -> str:
     return text
 
 
-def main(argv: Iterable[str] | None = None) -> int:
+def main(argv: Iterable[str] | None = None, *, host_check: host_guard.HostCheck | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "")
     p.add_argument("--repo", default=str(DEFAULT_REPO))
     p.add_argument("--root", default=str(DEFAULT_ROOT))
@@ -1395,11 +1413,19 @@ def main(argv: Iterable[str] | None = None) -> int:
     o.add_argument("--audit-log", default=str(DEFAULT_HOME / "reclaim-audit.jsonl"))
     args = p.parse_args(list(argv) if argv is not None else None)
     repo, root = Path(args.repo).expanduser(), Path(args.root).expanduser()
+    executes = bool(getattr(args, "execute", False))
+    check: host_guard.HostCheck | None = None
+    if executes:  # every destructive path is gated; the read-only and dry-run forms never need an acknowledgement
+        check = host_check or host_guard.HostGuard(lane_home_dir())
+        verdict = check("disk", None)
+        if not verdict.ok:
+            print(json.dumps(host_guard.refusal(verdict), indent=1, sort_keys=True))
+            return 3
     try:
         if args.cmd == "orphans":
             out = orphans(
                 root, execute=args.execute, min_age_hours=args.min_age_hours, grace_s=args.grace_s,
-                audit_log=Path(args.audit_log).expanduser(),
+                audit_log=Path(args.audit_log).expanduser(), host_check=check,
             )  # fmt: skip
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
@@ -1416,13 +1442,14 @@ def main(argv: Iterable[str] | None = None) -> int:
                     repo, root, execute=args.execute, budget_s=args.budget_s, audit_log=Path(args.audit_log).expanduser(),
                     lock_path=Path(args.lock_file).expanduser(), min_idle_days=args.min_idle_days,
                     preview_kw={"root": Path(args.preview_root), "min_idle_hours": args.min_idle_hours, "keep": args.keep_substring},
+                    cache_kw={"host_check": check},
                 )  # fmt: skip
             except Exception as e:  # noqa: BLE001 - a scheduler-run housekeeping failure is logged, never a non-zero exit
                 out = {"ran": False, "error": f"{type(e).__name__}: {e}"}
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
         if args.cmd == "host-cache":
-            out = clean_host_caches(execute=args.execute, audit_log=Path(args.audit_log).expanduser(), only=args.only)
+            out = clean_host_caches(execute=args.execute, audit_log=Path(args.audit_log).expanduser(), only=args.only, host_check=check)
             print(json.dumps(out, indent=1, sort_keys=True))
             return 0
         if args.cmd == "retention":

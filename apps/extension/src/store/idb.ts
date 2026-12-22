@@ -56,6 +56,32 @@ export async function inTransaction<T>(
   return result;
 }
 
+/**
+ * Run read-only requests and resolve as soon as `fn` settles, without waiting for the transaction's `complete` event (CIB-30: the extra
+ * event hop is a measurable part of a lookup). Safe only because nothing is written: every value `fn` returns was already read, and a
+ * readonly transaction has nothing to commit. A later abort or error of the finished transaction is observed and ignored; a failure
+ * before `fn` settles rejects its requests, so `fn` rejects and the transaction is aborted.
+ */
+export async function readInTransaction<T>(
+  db: IDBDatabase,
+  stores: string | string[],
+  fn: (tx: IDBTransaction) => Promise<T>,
+): Promise<T> {
+  const tx = db.transaction(stores, "readonly");
+  tx.onabort = () => undefined;
+  tx.onerror = () => undefined;
+  try {
+    return await fn(tx);
+  } catch (e) {
+    try {
+      tx.abort();
+    } catch {
+      // already finished or aborted
+    }
+    throw e;
+  }
+}
+
 export function isQuotaError(e: unknown): boolean {
   return typeof e === "object" && e !== null && "name" in e && (e as { name: unknown }).name === "QuotaExceededError";
 }

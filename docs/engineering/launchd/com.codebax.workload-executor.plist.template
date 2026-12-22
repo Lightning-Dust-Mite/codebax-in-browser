@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Host-local launchd agent template for tools/campaign/workload_executor.py (CIB-57). NOT installed by the repo: a person installs it
+  after reviewing, on the one campaign host. Replace __HOME__ (absolute home directory), __PYTHON__ (absolute python3), __REPO__ (absolute
+  path of a checkout of the integration branch), __SPEC__ (absolute path of an executors/<id>.json), __CAMPAIGN__ (the campaign directory)
+  and __CHROME_BIN__ (the Chrome for Testing binary the registry entry requires).
+  Semantics, no KeepAlive loop: RunAtLoad starts it after a login or reboot; StartInterval runs it again every 5 minutes. A second copy
+  exits 75 at once (single owner lock with pid, process start and boot token); a finished workload exits 0 at once; an expired deadline
+  exits 76 at once and has already written its one completion marker, so a session is woken and renews (`workload_executor.py renew`).
+  Prerequisites: create __HOME__/.cache/codebax-lane/logs first (launchd does not create the log directory, and the job then fails
+  silently); put a WORKING node first in the PATH below (the run is `node tools/chrome-e2e/storeQuotaRun.mjs`; the agent PATH is not your
+  shell PATH). A host-guard refusal (wrong machine, unreadable identity) writes one `executor-<id>-host-*` completion marker per distinct
+  reason instead of failing silently every 5 minutes.
+  Retire the legacy `ab_launcher.sh` first: the executor refuses (exit 78, marker) while it runs. Uninstall with
+  `launchctl bootout gui/$(id -u)/com.codebax.workload-executor` and remove the plist.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.codebax.workload-executor</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>__REPO__/tools/campaign/workload_executor.py</string>
+    <string>--campaign</string>
+    <string>__CAMPAIGN__</string>
+    <string>--repo</string>
+    <string>__REPO__</string>
+    <string>run</string>
+    <string>--spec</string>
+    <string>__SPEC__</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>CHROME_BIN</key>
+    <string>__CHROME_BIN__</string>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.cache/codebax-lane/logs/workload-executor.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.cache/codebax-lane/logs/workload-executor.err.log</string>
+</dict>
+</plist>

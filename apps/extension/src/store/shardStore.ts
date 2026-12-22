@@ -18,7 +18,7 @@
 //  - No timers, no polling: all work happens inside a caller's call.
 
 import { checkShard, keyString, type SnapshotKey } from "../snapshot";
-import { inTransaction, isQuotaError, openDatabase, request } from "./idb";
+import { inTransaction, isQuotaError, openDatabase, readInTransaction, request } from "./idb";
 import { DEFAULT_BUDGET_BYTES, evictionPlan, type PolicyEntry, totalBytes } from "./policy";
 
 export const DEFAULT_DB_NAME = "codebax-shards";
@@ -120,7 +120,8 @@ export type ShardStore = {
     options?: { completeness?: Completeness; serving?: Serving },
   ): Promise<PutResult>;
   /**
-   * Exact-key read; refreshes the snapshot's `lastUsed` without rewriting the shard. The refresh is a separate best-effort transaction
+   * Exact-key read in one readonly transaction (manifest and shard requested together; resolves when both are read, not at commit);
+   * refreshes the snapshot's `lastUsed` without rewriting the shard. The refresh is a separate best-effort transaction
    * that is NOT awaited: the read resolves as soon as the bytes are read. Every mutation, `list` and `totalBytes` settle pending refreshes
    * first, so recency they observe is unchanged. A partial entry is `missing` unless `acceptPartial`.
    */
@@ -496,12 +497,16 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     } catch {
       return { ok: false, reason: "bad-key" };
     }
-    const result = await inTransaction(db, [MANIFESTS, SHARDS], "readonly", async (tx): Promise<GetResult> => {
-      const m: unknown = await request(tx.objectStore(MANIFESTS).get(id));
+    // Both reads are issued at once: the shard read is speculative (a missing, partial-without-opt-in or refused snapshot discards it), but
+    // nothing is returned before the manifest checks below, and both come from the one readonly transaction, so they see one snapshot.
+    const result = await readInTransaction(db, [MANIFESTS, SHARDS], async (tx): Promise<GetResult> => {
+      const [m, s]: [unknown, unknown] = await Promise.all([
+        observed(request(tx.objectStore(MANIFESTS).get(id))),
+        observed(request(tx.objectStore(SHARDS).get([id, name]))),
+      ]);
       if (!isManifest(m) || !(m.state === "complete" || (m.state === "partial" && acceptPartial)))
         return { ok: false, reason: "missing" };
       if (!checkShard(key, m.key).ok) return { ok: false, reason: "refused" };
-      const s: unknown = await request(tx.objectStore(SHARDS).get([id, name]));
       if (typeof s !== "object" || s === null || !((s as ShardRecord).bytes instanceof Uint8Array))
         return { ok: false, reason: "missing" };
       const bytes = (s as ShardRecord).bytes;

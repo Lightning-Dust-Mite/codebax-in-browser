@@ -1,0 +1,11 @@
+deadline before install
+2026-12-17T13:49:24Z launcher restarted with 72h deadline (previous 8h deadline expired with zero ADMITs)
+2026-12-18T00:20:19Z install rc=0
+2026-12-19T12:02:32Z launcher recreated at ~/.cache/codebax-lane/ab_launcher.sh after host restart (scratchpad copy lost); 72h deadline; same admission logic
+2026-12-20T23:27:31Z run 1 rc=0
+2026-12-20T23:28:48Z run 2 rc=0
+2026-12-20T23:30:04Z run 3 rc=0
+2026-12-20T23:31:22Z run 4 rc=0
+2026-12-20T23:32:39Z run 5 rc=0
+2026-12-20T23:33:57Z run 6 rc=0
+2026-12-20T23:33:57Z launcher done: 6 valid runs
