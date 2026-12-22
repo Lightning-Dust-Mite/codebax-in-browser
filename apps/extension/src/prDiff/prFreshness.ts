@@ -25,7 +25,34 @@ export type FreshnessResult = PairResult | { ok: false; reason: FreshnessRefusal
 
 const IDENTITY_FIELDS = ["state", "headSha", "headRepo", "baseRepo", "baseRef", "baseSha"] as const;
 
-const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/; // as in prView.ts parsePrFilesUrl
+const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+
+/** `owner/repo`, exactly two parts, each in the shape GitHub allows; compared later by exact equality, never normalised. */
+const isFullName = (v: unknown): v is string => {
+  if (typeof v !== "string") return false;
+  const parts = v.split("/");
+  const [owner, repo] = parts;
+  return (
+    parts.length === 2 &&
+    owner !== undefined &&
+    repo !== undefined &&
+    owner.length <= 39 &&
+    OWNER.test(owner) &&
+    REPO.test(repo)
+  );
+};
+
+/**
+ * A branch name by the `git check-ref-format` rules, slashes allowed: no control character, space or `~ ^ : ? * [ \\`, no `..` or `@{`, not
+ * `@`, no leading, trailing or doubled slash, no component that starts with `.` or ends with `.lock`, and no trailing dot. Never trimmed.
+ */
+const isRefName = (v: unknown): v is string => {
+  if (typeof v !== "string" || v.length === 0 || v === "@") return false;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what a ref name must not contain
+  if (/[\u0000-\u0020\u007f~^:?*[\\]/.test(v) || v.includes("..") || v.includes("@{") || v.endsWith(".")) return false;
+  return v.split("/").every((c) => c.length > 0 && !c.startsWith(".") && !c.endsWith(".lock"));
+};
 const refuse = (reason: FreshnessRefusal): FreshnessResult => ({ ok: false, reason });
 
 function validIdentity(i: PrIdentity | undefined): i is Required<Record<(typeof IDENTITY_FIELDS)[number], string>> {
@@ -36,10 +63,11 @@ function validIdentity(i: PrIdentity | undefined): i is Required<Record<(typeof 
     SHA40.test(i.headSha) &&
     typeof i.baseSha === "string" &&
     SHA40.test(i.baseSha) &&
-    nonEmpty(i.state) &&
-    nonEmpty(i.headRepo) &&
-    nonEmpty(i.baseRepo) &&
-    nonEmpty(i.baseRef)
+    typeof i.state === "string" &&
+    i.state.length > 0 &&
+    isFullName(i.headRepo) &&
+    isFullName(i.baseRepo) &&
+    isRefName(i.baseRef)
   );
 }
 
@@ -59,6 +87,8 @@ export function confirmFresh(args: {
   if (!validIdentity(first) || !validIdentity(closing)) return refuse("bad-identity");
   if (first.state !== "open" || closing.state !== "open") return refuse("not-open");
   if (first.headRepo !== first.baseRepo || closing.headRepo !== closing.baseRepo) return refuse("fork");
+  // Identical endpoints: `H...H` has no merge base other than H itself, so a tip equal to the head is no PR base (checked on both reads).
+  if (first.baseSha === first.headSha || closing.baseSha === closing.headSha) return refuse("degenerate-pair");
   for (const f of IDENTITY_FIELDS) if (first[f] !== closing[f]) return refuse("stale");
   // The compare must have been made on exactly the tip and head of the first read (immutable SHAs, not a branch name).
   if (typeof compare.requestedBaseSha !== "string" || typeof compare.requestedHeadSha !== "string")
