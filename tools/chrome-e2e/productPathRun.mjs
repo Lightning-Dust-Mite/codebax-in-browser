@@ -3,7 +3,7 @@
 // lifecycle (index request -> download -> analysis -> release). Writes a measurement JSON and, through tools/bench, a growth analysis.
 // It asserts nothing about pass/fail beyond writing them. Growth parameters are PROPOSED, not ratified (parametersRatified: false).
 //
-// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle] [--sample-storage]
+// usage: node productPathRun.mjs --out <session.json> [--navigations N] [--headed] [--max-minutes M] [--no-extension | --extension-idle | --cancel] [--sample-storage]
 //        --no-extension is the CONTROL: same Chrome for Testing, flags, TLS fixture, navigation schedule and sampling, but no
 //        --load-extension and no index/indexStatus messaging. It records the same per-process samples and growth analysis (judged on
 //        tree@pre only) and only informs attribution of the whole-browser growth; it is not a pass criterion.
@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Cdp } from "./cdp.mjs";
 import { pickIsolatedContext } from "./ghLib.mjs";
+import { summariseCancel } from "./productPathCancel.mjs";
 import {
   answerFixtureRequest,
   blobHref,
@@ -57,7 +58,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..");
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const cli = parseRunArgs(process.argv.slice(2));
-const { control, extensionIdle, sampleStorage, navigations } = cli;
+const { control, extensionIdle, sampleStorage, cancel, navigations } = cli;
 const plan = { ...PARAMS, navigations };
 
 if (cli.plan) {
@@ -238,6 +239,11 @@ const perturbations = [
         ]
       : [
           "the job status is polled (message kind indexStatus) every 500 ms while a job runs, as the product's card does",
+          ...(cancel
+            ? [
+                "--cancel (opt-in cancel arm): CANCEL_PARAMS.delayMs after each job starts, an indexCancel message is sent and its reply time is the ack latency (it includes the CDP round trip); the terminal status is then polled, and productPathCancel.mjs judges cancel versus completion, ack and 30 s release",
+              ]
+            : []),
         ]),
   ...(sampleStorage
     ? [
@@ -270,6 +276,7 @@ try {
     chromeProduct: version.product,
     chromeVersion: tryExec(CHROME_BIN, ["--version"]),
     ...modeProvenance(cli),
+    ...(cancel ? { cancel: true } : {}),
     extension: control ? null : { name: manifest.name, version: manifest.version, ...hash },
     nodeVersion: process.version,
     host: {
@@ -374,6 +381,10 @@ try {
       }
       return null;
     },
+    async cancelIndex(jobId) {
+      const r = await send({ kind: "indexCancel", jobId });
+      return r?.ok === true && r.status === "cancel" && typeof r.outcome === "string" ? { outcome: r.outcome } : null;
+    },
     async sampleStorage() {
       const expr = "navigator.storage.estimate().then((e) => ({ usageBytes: e.usage, quotaBytes: e.quota }))";
       const read = async (sessionId) => {
@@ -444,6 +455,7 @@ try {
     control,
     extensionIdle,
     sampleStorage,
+    cancel,
     shouldStop: () => {
       if (stopRequested === null && Date.now() > deadline) stopRequested = `exceeded --max-minutes ${maxMinutes}`;
       return stopRequested;
@@ -493,4 +505,11 @@ const analyzeArgs = [path.join(BENCH_DIST, "analyze-session.js"), OUT, "--out", 
 if (control || extensionIdle) analyzeArgs.push("--series", "tree@pre"); // no extension indexing happens in the control or the idle arm: judge the whole tree only
 const an = spawnSync("node", analyzeArgs, { encoding: "utf8" });
 console.log(an.stderr.trim() || an.stdout.trim());
-process.exitCode = final.outcome === "complete" && an.status === 0 ? 0 : 1;
+let cancelOk = true;
+if (cancel) {
+  const summary = summariseCancel(final);
+  fs.writeFileSync(`${OUT.replace(/\.json$/, "")}.cancel.json`, `${JSON.stringify(summary, null, 1)}\n`);
+  console.log(`cancel arm: ${summary.verdict} ${JSON.stringify(summary.counts)}`);
+  cancelOk = summary.verdict === "PASS"; // fail closed: NOT_VERIFIED is not a success
+}
+process.exitCode = final.outcome === "complete" && an.status === 0 && cancelOk ? 0 : 1;

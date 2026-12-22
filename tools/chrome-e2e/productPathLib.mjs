@@ -27,6 +27,13 @@ export const PARAMS = {
 };
 
 /**
+ * Opt-in cancel arm (`--cancel`), not part of PARAMS so the default arms' recorded plan is unchanged. Proposed, unratified.
+ * ackLimitMs: the product acknowledges a cancel within this long (CIB-42 acceptance 4); delayMs: how long after the job started the
+ * cancel is sent, so the job is running and a cancel is a real cancel rather than a request against a finished job.
+ */
+export const CANCEL_PARAMS = { ackLimitMs: 250, delayMs: 1000 };
+
+/**
  * Seconds, from a 3-navigation smoke on one host (headless Chrome for Testing 143, macOS x64): about 35.0 s per navigation with the 30 s
  * offset, 106 s for three. Extrapolated, not measured at 100; a different host or a slower index changes them.
  */
@@ -206,6 +213,10 @@ export const isBudgetRefusal = (reason) => BUDGET_REFUSALS.has(String(reason));
  *   with sessions made before the option existed)
  *   control: true is the no-extension control: navigate and sample on the same schedule, but send no index request and poll no status
  *   (the driver's requestIndex/pollTerminal are never called; the post samples are timed from the end of the navigation).
+ *   cancel: true (OPT-IN, default false; exclusive with control and extensionIdle) sends driver.cancelIndex(jobId) CANCEL_PARAMS.delayMs after
+ *   each job started, times the reply as the acknowledgement latency, then polls the terminal status as usual. Each navigation record gets a
+ *   `cancel` object { sentMs, ackLatencyMs, outcome } where outcome is the product's (acked, not-running, ack-timeout) or `no-reply` when the
+ *   driver returned nothing or threw, `unsupported` when the driver has no cancelIndex. Nothing is inferred: the verdict is productPathCancel.mjs.
  * Returns { outcome, error?, navs, samples, perturbations }. Never throws: a failure ends the session as "error" with the data so far.
  */
 export async function runSession({
@@ -221,7 +232,9 @@ export async function runSession({
   control = false,
   extensionIdle = false,
   sampleStorage = false,
+  cancel = false,
 }) {
+  if (cancel && (control || extensionIdle)) throw new Error("cancel cannot be combined with control or extensionIdle");
   // control and extensionIdle both send no index request and poll no status; they differ only in whether the extension is loaded.
   const skipIndex = control || extensionIdle;
   const origin = clock.now();
@@ -283,6 +296,20 @@ export async function runSession({
       }
       let terminal = null;
       let tTerminal = rel();
+      let cancelRec;
+      if (cancel && reply.status === "started") {
+        await clock.sleep(CANCEL_PARAMS.delayMs);
+        const sentMs = rel();
+        let c = null;
+        const unsupported = typeof driver.cancelIndex !== "function";
+        if (!unsupported) c = await driver.cancelIndex(reply.jobId).catch(() => null);
+        const ackLatencyMs = rel() - sentMs;
+        cancelRec = {
+          sentMs,
+          ackLatencyMs,
+          outcome: unsupported ? "unsupported" : typeof c?.outcome === "string" ? c.outcome : "no-reply",
+        };
+      }
       if (reply.status === "started") {
         terminal = await driver.pollTerminal(reply.jobId, plan.terminalTimeoutMs);
         tTerminal = rel();
@@ -307,6 +334,7 @@ export async function runSession({
         offscreen: tracker.offscreenOf(id.nav, origin),
         apiCalls: calls,
         workerBefore,
+        ...(cancelRec === undefined ? {} : { cancel: cancelRec }),
         ...(storage === undefined ? {} : { storage }),
         ...(skipIndex
           ? {}
@@ -441,7 +469,7 @@ export function buildChromeArgs({ headed, profile, extDir, serverPort }) {
 
 /**
  * Command line of productPathRun.mjs. Pure. `--no-extension` selects the control mode, `--extension-idle` the idle arm (extension loaded,
- * never asked to index); the two are exclusive. `--sample-storage` (default OFF in every mode) turns on the per-navigation storage reading. Throws on a malformed value.
+ * never asked to index); the two are exclusive. `--sample-storage` (default OFF in every mode) turns on the per-navigation storage reading. `--cancel` (OPT-IN, default off) is the cancel arm: it needs the extension indexing, so it excludes the other two. Throws on a malformed value.
  * Returns { plan, control, headed, out, navigations, maxMinutes } (out is null when --plan, which needs no output file).
  */
 export function parseRunArgs(argv) {
@@ -460,11 +488,16 @@ export function parseRunArgs(argv) {
   if (!has("plan") && (out === null || out === "")) throw new Error("missing --out");
   if (has("no-extension") && has("extension-idle"))
     throw new Error("--no-extension and --extension-idle are mutually exclusive");
+  if (has("cancel") && (has("no-extension") || has("extension-idle")))
+    throw new Error(
+      "--cancel needs the extension indexing: it cannot be combined with --no-extension or --extension-idle",
+    );
   return {
     plan: has("plan"),
     control: has("no-extension"),
     extensionIdle: has("extension-idle"),
     sampleStorage: has("sample-storage"),
+    cancel: has("cancel"),
     headed: has("headed"),
     out,
     navigations,
