@@ -243,3 +243,62 @@ test("100-navigation aggregation: one violation among 100 is FAIL and wins over 
   );
   assert.equal(s.counts.maxAckLatencyMs, 400);
 });
+
+test("coverage: 99 unique observations with nav 100 replaced by a second nav 99 are NOT_VERIFIED, never 100", async () => {
+  const r = await run(100, () => ({}));
+  assert.equal(summariseCancel(r).verdict, "PASS");
+  const navs = r.navs.map((n) => (n.nav === 100 ? { ...n, nav: 99 } : n));
+  const s = summariseCancel({ ...r, navs });
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.cancelled, 99);
+  assert.equal(s.counts.duplicate, 1);
+  assert.equal(s.counts.missing, 1);
+});
+
+test("coverage: an extra, zero, negative, fractional or non-numeric navigation id is NOT_VERIFIED and is not counted", async () => {
+  const r = await run(3, () => ({}));
+  for (const id of [4, 0, -1, 1.5, "2", null, undefined]) {
+    const s = summariseCancel({ ...r, navs: [...r.navs, { ...r.navs[0], nav: id }] });
+    assert.equal(s.verdict, "NOT_VERIFIED", `id ${String(id)}`);
+    assert.equal(s.counts.cancelled, 3);
+    assert.equal(s.counts.outOfRange, 1);
+  }
+});
+
+test("coverage: an invalid planned count is NOT_VERIFIED", async () => {
+  const r = await run(3, () => ({}));
+  for (const plan of [0, -3, 2.5, Number.NaN, "3", null])
+    assert.equal(
+      summariseCancel({ ...r, plan: { ...r.plan, navigations: plan } }).verdict,
+      "NOT_VERIFIED",
+      String(plan),
+    );
+  assert.equal(summariseCancel(r, { expected: 3 }).verdict, "PASS");
+});
+
+test("timings: a negative or non-finite ack latency and a non-finite release are NOT_VERIFIED, a negative release is valid", async () => {
+  const r = await run(1, () => ({}));
+  const withCancel = (over) => ({ ...r, navs: [{ ...r.navs[0], cancel: { ...r.navs[0].cancel, ...over } }] });
+  const withOff = (over) => ({ ...r, navs: [{ ...r.navs[0], offscreen: { ...r.navs[0].offscreen, ...over } }] });
+  for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, "40", null]) {
+    const s = summariseCancel(withCancel({ ackLatencyMs: bad }));
+    assert.notEqual(s.verdict, "PASS", `ack ${String(bad)}`);
+  }
+  assert.equal(summariseCancel(withCancel({ ackLatencyMs: -1 })).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(withCancel({ ackLatencyMs: -1 })).counts.invalidTiming, 1);
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, "5", null])
+    assert.equal(summariseCancel(withOff({ released: true, releaseMs: bad })).verdict, "NOT_VERIFIED", String(bad));
+  // destroyed 50 ms before the poll saw the terminal status: negative, meaningful, within the limit
+  assert.equal(summariseCancel(withOff({ released: true, releaseMs: -50 })).verdict, "PASS");
+  assert.equal(summariseCancel(withOff({ released: false, releaseMs: null })).verdict, "FAIL");
+});
+
+test("a measured violation is not hidden by a missing terminal status: acked at 251 ms with no terminal is FAIL, at 250 ms NOT_VERIFIED", async () => {
+  const late = summariseCancel(await run(1, () => ({ ackMs: 251, noTerminal: true })));
+  assert.equal(late.verdict, "FAIL");
+  assert.equal(late.counts.ackLate, 1);
+  assert.equal(summariseCancel(await run(1, () => ({ ackMs: 250, noTerminal: true }))).verdict, "NOT_VERIFIED");
+  // a late ack is also reported when the job ended complete or in an unrecognised phase
+  assert.equal(summariseCancel(await run(1, () => ({ ackMs: 300, terminal: "complete" }))).counts.ackLate, 1);
+  assert.equal(summariseCancel(await run(1, () => ({ ackMs: 300, terminal: "weird" }))).verdict, "FAIL");
+});
