@@ -180,3 +180,18 @@ test("mixed roots: offender reached from the service worker FAILs A3 and A4 whil
   assert.equal(s.A3, "FAIL");
   assert.equal(s.A4, "FAIL");
 });
+
+test("A4: worker absent but a present engine is statically reachable from a remaining root FAILs naming the engine", () => {
+  const a = withoutFile("pyWorker.js");
+  a.delete("content-scripts/content.js");
+  a.set("background.js", enc(imp("./pyright/codebaxEngine.js")));
+  const a4 = measure(a).results.find((x) => x.id === "A4");
+  assert.equal(a4.status, "FAIL");
+  assert.deepEqual(a4.offenders, ["pyright/codebaxEngine.js"]);
+});
+
+test("A4: worker absent with no engine offender stays NOT_VERIFIED", () => {
+  const a4 = measure(withoutFile("pyWorker.js")).results.find((x) => x.id === "A4");
+  assert.equal(a4.status, "NOT_VERIFIED");
+  assert.match(a4.note, /pyWorker\.js/);
+});

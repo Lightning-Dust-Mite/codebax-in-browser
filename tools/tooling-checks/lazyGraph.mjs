@@ -157,11 +157,11 @@ export function measure(assets) {
   });
   check("A4", "Python worker and engine files are not on any statically reachable initial path", () => {
     const present = [PY_WORKER, ...engineFiles].filter((p) => assets.has(p));
+    const offenders = present.filter((p) => extInitial.has(p));
+    // A present engine or worker on an initial path is FAIL even when the worker (or a root) is absent from the build.
+    if (offenders.length > 0) return verdict(offenders);
     if (!assets.has(PY_WORKER)) return { status: "NOT_VERIFIED", note: `${PY_WORKER} absent from build` };
-    return verdictOver(
-      present.filter((p) => extInitial.has(p)),
-      [...missing.content, ...missing.background],
-    );
+    return verdictOver(offenders, [...missing.content, ...missing.background]);
   });
   check("A5", "Python worker file is reached only through a lazy (Worker) edge, from exactly one file", () => {
     if (!assets.has(PY_WORKER)) return { status: "NOT_VERIFIED", note: `${PY_WORKER} absent from build` };
