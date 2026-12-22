@@ -28,7 +28,7 @@ const IDENTITY_FIELDS = ["state", "headSha", "headRepo", "baseRepo", "baseRef", 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/; // as in prView.ts parsePrFilesUrl
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
 
-/** `owner/repo`, exactly two parts, each in the shape GitHub allows; compared later by exact equality, never normalised. */
+/** `owner/repo`, exactly two parts, each in the shape GitHub allows (the repo components `.` and `..` are path segments, not names); compared later by exact equality, never normalised. */
 const isFullName = (v: unknown): v is string => {
   if (typeof v !== "string") return false;
   const parts = v.split("/");
@@ -39,7 +39,9 @@ const isFullName = (v: unknown): v is string => {
     repo !== undefined &&
     owner.length <= 39 &&
     OWNER.test(owner) &&
-    REPO.test(repo)
+    REPO.test(repo) &&
+    repo !== "." &&
+    repo !== ".."
   );
 };
 
