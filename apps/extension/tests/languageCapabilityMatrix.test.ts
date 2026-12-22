@@ -96,24 +96,30 @@ const cells = (line: string): string[] =>
     .map((c) => c.trim());
 const isSeparator = (c: string[]): boolean => c.length > 0 && c.every((x) => /^:?-{3,}:?$/.test(x));
 
-/** Lines of the first pipe table that starts after the first line matching `startRe` (blank lines before it are skipped). */
+/**
+ * Lines of the first table after the first line matching `startRe`: the first non-blank line is the header, the next line must be
+ * the separator (checked by bodyRows), and every following line up to a blank line or heading is a body row, with or without
+ * outer pipes (GitHub Markdown renders such a line as a row), so a pipe-less trailing line is surfaced instead of ending the table.
+ */
 function tableAfter(lines: string[], startRe: RegExp): string[] | undefined {
   const from = lines.findIndex((l) => startRe.test(l));
   if (from < 0) return undefined;
+  const rest = lines.slice(from + 1);
+  const first = rest.findIndex((l) => l.trim() !== "");
+  if (first < 0 || /^#{1,6} /.test(rest[first] as string) || !(rest[first] as string).includes("|")) return undefined;
   const out: string[] = [];
-  for (const l of lines.slice(from + 1)) {
-    if (l.trimStart().startsWith("|")) out.push(l);
-    else if (out.length > 0) break;
-    else if (/^#{1,6} /.test(l)) return undefined;
+  for (const l of rest.slice(first)) {
+    if (l.trim() === "" || /^#{1,6} /.test(l)) break;
+    out.push(l);
   }
-  return out.length > 0 ? out : undefined;
+  return out;
 }
-/** Header cells and body rows of a pipe table; the separator row is skipped and nothing else is dropped. */
+/** Header and body rows of a table: the separator must follow the header immediately; every other row is kept for checking. */
 function bodyRows(table: string[] | undefined, headerFirstCell: string): { header: boolean; body: string[][] } {
   if (table === undefined) return { header: false, body: [] };
   const rows = table.map(cells);
-  const header = rows[0]?.[0] === headerFirstCell;
-  return { header, body: rows.slice(1).filter((c) => !isSeparator(c)) };
+  const header = rows[0]?.[0] === headerFirstCell && rows[1] !== undefined && isSeparator(rows[1]);
+  return { header, body: header ? rows.slice(2) : [] };
 }
 
 type MdRow = { id: string; language: string; status: string };
@@ -342,6 +348,50 @@ describe("language capability matrix parity (CIB-126)", () => {
     expect(
       stateProblems([...matrix.languages, matrix.languages[0] as Matrix["languages"][number]], md, policy),
     ).toEqual([`duplicate json language ${(matrix.languages[0] as Matrix["languages"][number]).id}`]);
+  });
+  it("negative: a pipe-less or trailing row below either table is surfaced, not ignored", () => {
+    const mdRust = afterLine(md, /^\| Any other \|/, "Rust | none | ROUTED");
+    expect(mdRust).not.toBe(md);
+    expect(stateProblems(matrix.languages, mdRust, policy)).toEqual([
+      "markdown: unknown or malformed language row: Rust | none | ROUTED",
+    ]);
+    const polRust = afterLine(policy, /^\| Every other language \|/, "Rust | none | ROUTED | x");
+    expect(polRust).not.toBe(policy);
+    expect(stateProblems(matrix.languages, md, polRust)).toEqual([
+      "policy 8.2: unknown or malformed language row: Rust | none | ROUTED | x",
+    ]);
+    const trailing = afterLine(
+      md,
+      /^\| `ANY-PERF-PRIVACY-MATRIX` \|/,
+      "NEW-ROW | python | x | any | any | **PASS** | none",
+    );
+    expect(trailing).not.toBe(md);
+    expect(rowProblems(matrix.rows, trailing)).toEqual([
+      "malformed markdown row: NEW-ROW | python | x | any | any | **PASS** | none",
+    ]);
+    const perf = lineOf(md, /^\| `ANY-PERF-PRIVACY-MATRIX` \|/).replace(/^\| /, "");
+    expect(rowProblems(matrix.rows, afterLine(md, /^\| `ANY-PERF-PRIVACY-MATRIX` \|/, perf))).toEqual([
+      "duplicate markdown row ANY-PERF-PRIVACY-MATRIX",
+    ]);
+  });
+  it("negative: a table without the separator right after its header is not accepted", () => {
+    const noSepMd = md
+      .split("\n")
+      .filter((l, i, all) => !(isSeparator(cells(l)) && (all[i - 1] ?? "").startsWith("| Row id |")))
+      .join("\n");
+    expect(noSepMd).not.toBe(md);
+    expect(rowProblems(matrix.rows, noSepMd)[0]).toBe("markdown rows table or its header is missing");
+    const noSepPolicy = policy
+      .split("\n")
+      .filter(
+        (l, i, all) =>
+          !(isSeparator(cells(l)) && (all[i - 1] ?? "").startsWith("| Language | Analyzer | State | Note")),
+      )
+      .join("\n");
+    expect(noSepPolicy).not.toBe(policy);
+    expect(stateProblems(matrix.languages, md, noSepPolicy)).toContain(
+      "policy 8.2: language table or its header is missing",
+    );
   });
   it("binds the policy check to section 8.2: a Current states table elsewhere is not read", () => {
     const moved = policy.replace("**Current states", "**Other table");
