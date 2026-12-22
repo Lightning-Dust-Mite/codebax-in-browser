@@ -99,6 +99,76 @@ describe("confirmFresh: uncertainty refuses the whole pair", () => {
   });
 });
 
+describe("confirmFresh: identity shape and endpoints (review of #811)", () => {
+  const same = (over: PrIdentity) => ({ first: identity(over), closing: identity(over) });
+  it.each([
+    ["repo without owner", { headRepo: "not-a-full-name", baseRepo: "not-a-full-name" }],
+    ["repo with an empty owner", { headRepo: "/r", baseRepo: "/r" }],
+    ["repo with an empty name", { headRepo: "o/", baseRepo: "o/" }],
+    ["repo with three parts", { headRepo: "o/r/x", baseRepo: "o/r/x" }],
+    ["repo with a space", { headRepo: "o/r r", baseRepo: "o/r r" }],
+    ["owner starting with a dash", { headRepo: "-o/r", baseRepo: "-o/r" }],
+    ["owner over 39 characters", { headRepo: `${"a".repeat(40)}/r`, baseRepo: `${"a".repeat(40)}/r` }],
+    ["repo name over 100 characters", { headRepo: `o/${"r".repeat(101)}`, baseRepo: `o/${"r".repeat(101)}` }],
+    ["blank ref", { baseRef: " " }],
+    ["ref with a leading space", { baseRef: " main" }],
+    ["ref with a trailing space", { baseRef: "main " }],
+    ["ref with an inner space", { baseRef: "ma in" }],
+    ["ref with a control character", { baseRef: "ma\u0007in" }],
+    ["ref with a double dot", { baseRef: "a..b" }],
+    ["ref with a colon", { baseRef: "a:b" }],
+    ["ref with a caret, tilde, question mark, star or bracket", { baseRef: "a^b" }],
+    ["ref with a backslash", { baseRef: "a\\b" }],
+    ["ref with @{", { baseRef: "a@{b" }],
+    ["ref that is a single @", { baseRef: "@" }],
+    ["ref with a leading slash", { baseRef: "/main" }],
+    ["ref with a trailing slash", { baseRef: "main/" }],
+    ["ref with an empty component", { baseRef: "a//b" }],
+    ["ref ending in a dot", { baseRef: "main." }],
+    ["ref component starting with a dot", { baseRef: "a/.b" }],
+    ["ref component ending in .lock", { baseRef: "a/b.lock" }],
+  ])("refuses malformed identical reads: %s", (_n, over) => {
+    expect(run(same(over))).toEqual({ ok: false, reason: "bad-identity" });
+  });
+  it.each([
+    ["owner/repo", { headRepo: "o/r", baseRepo: "o/r" }],
+    ["dots, dashes and underscores in the repo name", { headRepo: "my-org/my_repo.js", baseRepo: "my-org/my_repo.js" }],
+    ["a one-character owner and repo", { headRepo: "a/b", baseRepo: "a/b" }],
+    ["a slash ref", { baseRef: "release/1.2" }],
+    ["a deep slash ref", { baseRef: "feature/team/x-1" }],
+    ["a ref with a dot, dash and underscore", { baseRef: "v1.2_rc-1" }],
+    ["a ref that merely contains the word lock", { baseRef: "lockfile-fix" }],
+  ])("valid control still passes without normalisation: %s", (_n, over) => {
+    expect(run(same(over))).toEqual({ ok: true, pair: { mergeBaseSha: M, headSha: H } });
+  });
+  it("repository names are compared exactly, never case-folded", () => {
+    expect(run({ first: identity({ headRepo: "O/r" }), closing: identity({ headRepo: "O/r" }) })).toEqual({
+      ok: false,
+      reason: "fork",
+    });
+  });
+  it("refuses identical endpoints: a base tip equal to the head has no merge base other than itself", () => {
+    const r = run({
+      first: identity({ baseSha: H }),
+      closing: identity({ baseSha: H }),
+      compare: compare({ requestedBaseSha: H }),
+    });
+    expect(r).toEqual({ ok: false, reason: "degenerate-pair" });
+  });
+  it("valid control for the endpoints: a tip that differs from the head is accepted", () => {
+    expect(
+      run({
+        first: identity({ baseSha: B2 }),
+        closing: identity({ baseSha: B2 }),
+        compare: compare({ requestedBaseSha: B2 }),
+      }),
+    ).toEqual({
+      ok: true,
+      pair: { mergeBaseSha: M, headSha: H },
+    });
+  });
+});
+
 describe("callsSpent: per-call charging of one resolution (ADR-0023 section 6.1)", () => {
   const full = { headConfirmations: 4, openingRead: true, compare: true, closingReadMade: true };
   it("a cold resolution costs up to 7; a further navigation costs 3", () => {
