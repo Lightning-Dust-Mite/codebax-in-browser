@@ -33,8 +33,11 @@ from pathlib import Path
 from typing import Any
 
 import dispatch
+import host_guard
 import lane
 import reclaim as reclaim_mod
+import workload_executor as wx
+import workload_watch
 
 EXIT_NOTHING = 3
 DEFAULT_GH_REPO = "Lightning-Dust-Mite/codebax-in-browser"
@@ -146,6 +149,32 @@ def pending_jobs(jobs: Mapping[str, Any]) -> list[str]:
     return sorted(n for n, j in jobs.items() if not j.get("done") and not j.get("paused") and j.get("status") != "failed")
 
 
+# ---------------------------------------------------------------------------------------------------------------- workload executors
+
+
+def executor_states(lane_home: Path) -> list[tuple[str, wx.State, dict[str, str]]]:
+    """Every executor that has run on this host: (workload id, its state, meta). Read-only; an unreadable entry is skipped."""
+    out: list[tuple[str, wx.State, dict[str, str]]] = []
+    root = lane_home / "executors"
+    for state_file in sorted(root.glob("*/state.json")) if root.is_dir() else []:
+        paths = wx.Paths(state_file.parent)
+        try:
+            meta = json.loads(paths.meta.read_text(encoding="utf-8")) if paths.meta.exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        meta = {str(k): str(v) for k, v in meta.items()} if isinstance(meta, dict) else {}
+        try:
+            st = wx.read_state(paths)
+        except (OSError, ValueError, TypeError) as e:  # a state nobody can read must not hide the executor: a session has to look
+            note = f"state.json is unreadable ({type(e).__name__}); inspect {paths.state.name} and the run files before renewing"
+            bad = wx.State(state="UNREADABLE", attention={"kind": "unreadable_state", "note": note})
+            out.append((state_file.parent.name, bad, meta))
+            continue
+        if st is not None:
+            out.append((state_file.parent.name, st, meta))
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------------- the tick
 
 
@@ -171,10 +200,13 @@ class TickResult:
     to_register: list[str] = field(default_factory=list)
     runner: dict[str, Any] = field(default_factory=dict)
     reclaim: dict[str, Any] = field(default_factory=dict)
+    watchers_rearmed: list[str] = field(default_factory=list)
     next_actions: list[dict[str, Any]] = field(default_factory=list)
     matrix: list[Row] = field(default_factory=list)
     gh: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    recovered_claims: list[dict[str, Any]] = field(default_factory=list)
+    host: dict[str, Any] = field(default_factory=dict)  # kind -> host_guard verdict, for every host-local action the tick considered
 
     @property
     def executable(self) -> bool:
@@ -219,9 +251,20 @@ def tick(
     admit: Callable[[str], tuple[str, str]] | None = None,
     reclaim: Callable[..., dict[str, Any]] | None = None,
     free_bytes: Callable[[], int] | None = None,
+    host_check: host_guard.HostCheck | None = None,
 ) -> TickResult:
     res = TickResult(mode="dry-run" if dry_run else "apply", now=now)
     store = dispatch.FileLane(paths.lane_home)
+
+    def host_ok(kind: str, what: str) -> bool:
+        """A host-local action runs only when the guard acknowledges this machine for `kind`; no guard = caller opted out."""
+        if host_check is None:
+            return True
+        v = host_check(kind, None)
+        res.host[kind] = v.as_json()
+        if not v.ok:
+            res.warnings.append(f"{host_guard.NOT_ACKNOWLEDGED}: {what} skipped ({v.reason})")
+        return v.ok
 
     # (a) reconcile from facts -----------------------------------------------------------------------------------------------
     ld = dispatch.load_all(paths, env, now, store)
@@ -230,6 +273,8 @@ def tick(
         res.pending_events = [e.id for e in dispatch.collect_events(paths.campaign, ld.lane_jobs) if e.id not in seen]
     else:
         res.consumed = dispatch.consume(paths.campaign, ld.registry, ld.tasks, ld.lane_jobs).new_events
+        if host_ok("process", "claim recovery"):  # it judges local pids: only on the machine the guard acknowledges
+            res.recovered_claims = dispatch.recover_claims(paths.campaign, now)
         ld = dispatch.load_all(paths, env, now, store)
     prs: list[PullRequest] = []
     try:
@@ -240,32 +285,38 @@ def tick(
         res.warnings.append("open PRs/CI unknown (gh failed): no PR action is emitted and no ticket is treated as PR-owned")
     pr_owned: dict[str, list[PullRequest]] = {}
     for pr in prs:
-        if pr.ticket:
+        if pr.ticket and not pr.draft:  # a draft PR (do-not-merge, WIP) owns nothing: its task keeps its own classification
             pr_owned.setdefault(pr.ticket, []).append(pr)
 
     # (b) register eligible, absent workloads ---------------------------------------------------------------------------------
-    report = dispatch.sync(ld.registry, ld.ctx, store, apply=not dry_run)
+    report = dispatch.sync(ld.registry, ld.ctx, store, apply=not dry_run and host_ok("launcher_registry", "lane job registration"))
     res.to_register, res.registered = report.to_register, report.registered
     jobs = dict(store.snapshot()["jobs"])
 
     # (b2) disk housekeeping, bounded and rate limited. Reactive: free space for a refused heavy job, then the existing runner resumes
     # it. Preventive: free space is below reclaim_mod.PREVENTIVE_TRIGGER_BYTES, whether or not a heavy job is pending. -----------------
-    if admit and reclaim and not dry_run:
+    guard_kw: dict[str, Any] = {"host_check": host_check} if host_check is not None else {}  # lets reclaim gate its Docker caches
+    disk_ok = reclaim is not None and not dry_run and host_ok("disk", "admission check and disk reclaim")
+    if admit and reclaim and disk_ok:
         heavy = [n for n in pending_jobs(jobs) if str(jobs.get(n, {}).get("weight", "heavy")) == "heavy"]
         if heavy:
             verdict, detail = admit("heavy")
             if verdict == "REFUSE" and reclaim_mod.disk_gate_is_only_blocker(detail):
-                res.reclaim = reclaim()
+                res.reclaim = reclaim(**guard_kw)
                 if res.reclaim.get("ran"):
                     res.reclaim["admission_after"] = admit("heavy")[0]
-    if reclaim and free_bytes and not dry_run and not res.reclaim:
+    if reclaim and free_bytes and disk_ok and not res.reclaim:
         try:
             free = free_bytes()
         except OSError as e:
             res.warnings.append(f"preventive reclaim skipped: free space unreadable ({type(e).__name__}: {e})")
         else:
             if free < reclaim_mod.PREVENTIVE_TRIGGER_BYTES:
-                res.reclaim = {**reclaim(target_bytes=reclaim_mod.PREVENTIVE_TRIGGER_BYTES), "trigger": "preventive", "free_before": free}
+                res.reclaim = {
+                    **reclaim(target_bytes=reclaim_mod.PREVENTIVE_TRIGGER_BYTES, **guard_kw),
+                    "trigger": "preventive",
+                    "free_before": free,
+                }
 
     # (c) lane runner -----------------------------------------------------------------------------------------------------------
     alive = lock_alive(paths.lane_home, identity)
@@ -275,6 +326,8 @@ def tick(
     res.runner["busy"] = bool(alive and ready)
     if alive is None:
         res.warnings.append("lane.lock is unreadable: no runner is started (a held lock would make a second runner exit 75 anyway)")
+    elif ready and not alive and not dry_run and not host_ok("process", "lane runner start"):
+        res.runner["action"] = f"{host_guard.NOT_ACKNOWLEDGED}: runner not started"
     elif ready and not alive:
         script = lane_script or Path(__file__).resolve().parent / "lane.py"
         argv = [sys.executable, str(script), "--home", str(paths.lane_home), "run"]
@@ -284,6 +337,12 @@ def tick(
             res.runner["pid"] = pid
     elif not ready:
         res.runner["action"] = "none: no job is ready, running, or waiting"
+
+    # (c2) a workload executor's watcher that is not alive is started again (detached; it keeps its own ledger of notified events) -----
+    if not dry_run and any(True for _ in executor_states(paths.lane_home)) and host_ok("process", "watcher re-arm"):
+        runtime = wx.Runtime(environ=env.environ, identity=identity)
+        start = spawn or (lambda a, h, e: workload_watch.spawn_detached(a, h / "watch.log", dict(e)))
+        res.watchers_rearmed = workload_watch.rearm_all(paths.lane_home, runtime, lambda a, log, e: start(a, log.parent, e))
 
     # (d) next actions ------------------------------------------------------------------------------------------------------------
     ctx = dataclasses.replace(ld.ctx, claims={**ld.ctx.claims, **{k: now for k in pr_owned}})
@@ -315,6 +374,19 @@ def tick(
                     "steps": "independent exact-head review, then owner-merge-gate.py check and the printed merge_command",
                 }  # fmt: skip
             )
+    for wid, est, meta in executor_states(paths.lane_home):
+        if est.attention is None:
+            continue
+        spec = meta.get("spec", "<spec>")
+        res.next_actions.append(
+            {
+                "action": "executor_attention",
+                "workload": wid,
+                "kind": est.attention.get("kind"),
+                "note": est.attention.get("note"),
+                "steps": f"python3 tools/campaign/workload_executor.py renew --spec {spec} --hours N (renew or escalate to the founder)",
+            }  # fmt: skip
+        )
     if claim and not dry_run and sel.selected:
         won = set(dispatch.claim(paths.campaign, sel.selected, now))
         res.next_actions = [a for a in res.next_actions if a.get("action") != "start_worker" or a["task"] in won]
@@ -342,6 +414,12 @@ def tick(
         elif j is None:
             owner = "worker" if v.eligible else "founder" if v.blocked_by_decisions else "operator"
             res.matrix.append(Row("workload", v.id, "", "unregistered", "registry", owner, v.eligible, v.reasons or ["eligible"]))
+    for wid, est, _meta in executor_states(paths.lane_home):
+        if est.state in (wx.ST_IDLE, wx.ST_ADMITTING, wx.ST_RUNNING) and est.attention is None:
+            need = (
+                f"executor {wid} is {est.state.lower()} ({len(est.valid_runs)} valid runs); only its completion marker or a wake resumes it"
+            )
+            res.matrix.append(Row("executor", wid, "", est.state, "executor", "in_flight", False, [need]))
     for pr in prs:
         if pr.ci in ("pending", "none") and not pr.draft:
             res.matrix.append(
@@ -406,6 +484,8 @@ def main(
     admit: Callable[[str], tuple[str, str]] | None = None,
     reclaim: Callable[..., dict[str, Any]] | None = None,
     free_bytes: Callable[[], int] | None = None,
+    host_guard_enabled: bool = False,
+    host_check: host_guard.HostCheck | None = None,
 ) -> int:
     p = argparse.ArgumentParser(
         prog="tick.py", description="Idempotent campaign step: reconcile, register, run the lane, list next actions."
@@ -455,6 +535,7 @@ def main(
             admit=admit,
             reclaim=reclaim,
             free_bytes=free_bytes,
+            host_check=host_check or (host_guard.HostGuard(paths.lane_home, bind=not args.dry_run) if host_guard_enabled else None),
         )
         matrix_path = None if args.dry_run else write_matrix(paths.campaign, res)
     except (OSError, ValueError) as ex:
@@ -463,9 +544,10 @@ def main(
     out: dict[str, Any] = {
         "mode": res.mode, "consumed_events": res.consumed, "unconsumed_events": res.pending_events, "registered": res.registered,
         "would_register": res.to_register if args.dry_run else [], "runner": res.runner,
-        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings,
+        "reclaim": res.reclaim, "gh": res.gh, "warnings": res.warnings, "host": res.host, "recovered_claims": res.recovered_claims,
         "next_actions": res.next_actions, "blocked_by_owner": summarize(res), "matrix_file": str(matrix_path) if matrix_path else None,
     }  # fmt: skip
+    out["watchers_rearmed"] = res.watchers_rearmed
     if args.print_matrix:
         out["matrix"] = [dataclasses.asdict(r) for r in res.matrix]
     if not res.executable:
@@ -488,5 +570,6 @@ if __name__ == "__main__":
             admit=lane.system_admission,
             reclaim=host_cache_reclaim,
             free_bytes=reclaim_mod.free_on_data_volume,
+            host_guard_enabled=True,
         )
     )
