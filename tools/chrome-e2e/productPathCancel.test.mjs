@@ -174,7 +174,8 @@ test("ack latency: exactly 250 ms passes, 251 ms is FAIL", async () => {
 });
 
 test("release: exactly 30000 ms after the terminal status passes, beyond it is FAIL, never released is FAIL", async () => {
-  assert.equal(summariseCancel(await run(1, () => ({ releaseMs: 30_000 }))).verdict, "PASS");
+  // 30000 ms after the (late) poll observation is not proof of the limit: the job ended earlier, so the true release may be longer
+  assert.equal(summariseCancel(await run(1, () => ({ releaseMs: 30_000 }))).verdict, "NOT_VERIFIED");
   // a sample after the destruction is needed to see it: with the last sample at 30 s a later release is unobserved, hence 31 s here
   const late = summariseCancel(await run(1, () => ({ releaseMs: 30_600 }), { offsetsS: [0, 31] }));
   assert.equal(late.verdict, "FAIL");
@@ -290,7 +291,8 @@ test("timings: a negative or non-finite ack latency and a non-finite release are
   for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, "5", null])
     assert.equal(summariseCancel(withOff({ released: true, releaseMs: bad })).verdict, "NOT_VERIFIED", String(bad));
   // destroyed 50 ms before the poll saw the terminal status: negative, meaningful, within the limit
-  assert.equal(summariseCancel(withOff({ released: true, releaseMs: -50 })).verdict, "PASS");
+  const seen = r.navs[0].terminal.tMs;
+  assert.equal(summariseCancel(withOff({ released: true, destroyedMs: seen - 50, releaseMs: -50 })).verdict, "PASS");
   assert.equal(summariseCancel(withOff({ released: false, releaseMs: null })).verdict, "FAIL");
 });
 
@@ -406,4 +408,121 @@ test("a mismatched cancel reply in a full session is recorded as no-reply and th
   const r = await run(2, () => ({}), { driver });
   assert.ok(r.navs.every((n) => n.cancel.outcome === "no-reply"));
   assert.equal(summariseCancel(r).verdict, "NOT_VERIFIED");
+});
+
+// ---- release is judged by bounds, not by the late poll observation ---------------------------------------------------------------------
+// A job is cancelled when the cancel is SENT (sentMs) and the terminal status is first OBSERVED by a 500 ms poll (terminal.tMs, later). The
+// true terminal moment T lies in [sentMs, tMs], so the true release R = destroyedMs - T lies in [destroyedMs - tMs, destroyedMs - sentMs]:
+// the first is the poll-relative figure the harness records (releaseMs), the second is the conservative upper bound.
+const rec = ({ sent = 1000, ack = 40, obs = 1500, destroyed = 31_200, nav = 1, over = {} } = {}) => ({
+  nav,
+  sha: nav.toString(16).padStart(40, "0"),
+  indexReply: { status: "started" },
+  cancel: { sentMs: sent, ackLatencyMs: ack, outcome: "acked" },
+  terminal: { phase: "cancelled", tMs: obs },
+  offscreen: {
+    createdMs: 200,
+    destroyedMs: destroyed,
+    releaseMs: destroyed === null ? null : destroyed - obs,
+    lifetimeMs: destroyed === null ? null : destroyed - 200,
+    released: destroyed !== null,
+  },
+  apiCalls: 3,
+  workerBefore: "stopped",
+  ...over,
+});
+const one = (navRec, extra = {}) => ({
+  outcome: "complete",
+  plan: { ...PARAMS, navigations: 1 },
+  provenance: { cancel: true },
+  navs: [navRec],
+  ...extra,
+});
+
+test("REPRODUCTION: cancelled at 1000 ms, first polled at 1500, destroyed at 31200 looks like 29700 ms but may have taken 30200 ms: not a PASS", () => {
+  const n = rec({ sent: 1000, obs: 1500, destroyed: 31_200 });
+  assert.equal(n.offscreen.releaseMs, 29_700); // the poll-relative figure the harness records: inside the limit
+  const s = summariseCancel(one(n));
+  assert.notEqual(s.verdict, "PASS", "the poll-relative 29700 ms must not be taken as proof of the 30 s limit");
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.releaseStraddling, 1);
+  assert.equal(s.release.observedPollRelativeMaxMs, 29_700);
+  assert.equal(s.release.provenUpperBoundMaxMs, 30_200);
+});
+
+test("release bounds, exact boundary: upper bound 30000 is proven, 30001 straddles; lower bound 30000 straddles, 30001 is FAIL", () => {
+  // sent 1000, first observed 1500: the poll lag is 500 ms, so lower = destroyed - 1500 and upper = destroyed - 1000
+  const proven = summariseCancel(one(rec({ destroyed: 31_000 }))); // upper 30000, lower 29500
+  assert.equal(proven.verdict, "PASS");
+  assert.equal(proven.release.provenUpperBoundMaxMs, 30_000);
+  assert.equal(proven.release.observedPollRelativeMaxMs, 29_500);
+  const straddleUpper = summariseCancel(one(rec({ destroyed: 31_001 }))); // upper 30001, lower 29501
+  assert.equal(straddleUpper.verdict, "NOT_VERIFIED");
+  assert.equal(straddleUpper.counts.releaseStraddling, 1);
+  const lowerAtLimit = summariseCancel(one(rec({ destroyed: 31_500 }))); // lower 30000 (not above the limit), upper 30500
+  assert.equal(lowerAtLimit.verdict, "NOT_VERIFIED");
+  const definite = summariseCancel(one(rec({ destroyed: 31_501 }))); // lower 30001: late even by the most generous reading
+  assert.equal(definite.verdict, "FAIL");
+  assert.equal(definite.counts.releasedLate, 1);
+});
+
+test("release bounds, delayed poll: a late first observation widens the straddle; destruction before the poll saw the status stays valid", () => {
+  // poll returns 5 s after the cancel: destroyed 26000 is 21000 after the observation but 25000 after the send, so proven
+  assert.equal(summariseCancel(one(rec({ sent: 1000, obs: 6000, destroyed: 26_000 }))).verdict, "PASS");
+  // the same delay with destruction at 35000: lower 29000 (within), upper 34000 (beyond): cannot be proven
+  assert.equal(summariseCancel(one(rec({ sent: 1000, obs: 6000, destroyed: 35_000 }))).verdict, "NOT_VERIFIED");
+  // destroyed before the poll saw the status: negative lower bound is real and within the limit
+  const early = summariseCancel(one(rec({ sent: 1000, obs: 6000, destroyed: 5000 })));
+  assert.equal(early.verdict, "PASS");
+  assert.equal(early.release.observedPollRelativeMaxMs, -1000);
+});
+
+test("release bounds, missing or inconsistent evidence is NOT_VERIFIED, never PASS", () => {
+  const base = rec();
+  const cases = {
+    "no sentMs": { ...base, cancel: { ...base.cancel, sentMs: undefined } },
+    "negative sentMs": { ...base, cancel: { ...base.cancel, sentMs: -1 } },
+    "NaN sentMs": { ...base, cancel: { ...base.cancel, sentMs: Number.NaN } },
+    "no terminal time": { ...base, terminal: { phase: "cancelled" } },
+    "infinite terminal time": { ...base, terminal: { phase: "cancelled", tMs: Number.POSITIVE_INFINITY } },
+    "sent after observation": { ...base, cancel: { ...base.cancel, sentMs: 2000 } },
+    "no destroyedMs": { ...base, offscreen: { ...base.offscreen, destroyedMs: undefined } },
+    "NaN destroyedMs": { ...base, offscreen: { ...base.offscreen, destroyedMs: Number.NaN } },
+    "releaseMs does not match": { ...base, offscreen: { ...base.offscreen, releaseMs: 100 } },
+    "no releaseMs": { ...base, offscreen: { ...base.offscreen, releaseMs: null } },
+  };
+  for (const [name, n] of Object.entries(cases)) {
+    const s = summariseCancel(one(n));
+    assert.equal(s.verdict, "NOT_VERIFIED", name);
+    assert.equal(s.counts.invalidTiming, 1, name);
+  }
+  // a definite violation elsewhere is still a FAIL, and never released is still a FAIL
+  assert.equal(summariseCancel(one(rec({ destroyed: null }))).verdict, "FAIL");
+  assert.equal(summariseCancel(one(rec({ ack: 251 }))).verdict, "FAIL");
+});
+
+test("release bounds at 100 navigations: all proven PASS; one straddle NOT_VERIFIED; one definite late FAIL wins; counts and maxima exact", () => {
+  const all = (f) => ({
+    outcome: "complete",
+    plan: { ...PARAMS, navigations: 100 },
+    provenance: { cancel: true },
+    navs: Array.from({ length: 100 }, (_, i) => f(i + 1)),
+  });
+  const ok = (nav) => rec({ nav, sent: 1000, obs: 1500, destroyed: 10_000 + nav });
+  const pass = summariseCancel(all(ok));
+  assert.equal(pass.verdict, "PASS");
+  assert.equal(pass.counts.cancelled, 100);
+  assert.equal(pass.release.provenUpperBoundMaxMs, 9100);
+  assert.equal(pass.release.observedPollRelativeMaxMs, 8600);
+  const straddle = summariseCancel(all((n) => (n === 77 ? rec({ nav: n, destroyed: 31_200 }) : ok(n))));
+  assert.equal(straddle.verdict, "NOT_VERIFIED");
+  assert.equal(straddle.counts.cancelled, 99);
+  assert.equal(straddle.counts.releaseStraddling, 1);
+  const late = summariseCancel(
+    all((n) => (n === 77 ? rec({ nav: n, destroyed: 31_200 }) : n === 78 ? rec({ nav: n, destroyed: 40_000 }) : ok(n))),
+  );
+  assert.equal(late.verdict, "FAIL");
+  assert.equal(late.counts.releasedLate, 1);
+  assert.equal(late.counts.releaseStraddling, 1);
+  assert.equal(late.counts.cancelled, 98);
 });
