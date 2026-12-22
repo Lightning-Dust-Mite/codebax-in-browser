@@ -85,7 +85,8 @@ describe("language capability matrix (CIB-126)", () => {
 });
 
 // Exact parity (CIB-126): the reading copy and the policy section 8.2 current-state table must agree with the JSON, in both
-// directions. Pure string parsers so the negative cases below can mutate the real text and prove the guard fires.
+// directions. Pure string parsers read the whole table bodies (only the header and separator rows are skipped), so an unknown,
+// malformed or duplicated row is surfaced as a problem instead of being dropped. The negative cases mutate the real text.
 const cells = (line: string): string[] =>
   line
     .trim()
@@ -93,34 +94,48 @@ const cells = (line: string): string[] =>
     .replace(/\|$/, "")
     .split("|")
     .map((c) => c.trim());
-const section = (text: string, startRe: RegExp, stopRe: RegExp): string[] => {
-  const lines = text.split("\n");
-  const from = lines.findIndex((l) => startRe.test(l));
-  if (from < 0) return [];
-  const rest = lines.slice(from + 1);
-  const to = rest.findIndex((l) => stopRe.test(l));
-  return to < 0 ? rest : rest.slice(0, to);
-};
-const NAME_TO_ID: Record<string, string> = {
-  typescript: "typescript",
-  javascript: "javascript",
-  python: "python",
-  "any other": "other",
-  "every other language": "other",
-};
-const stateWord = (cell: string): string => cell.replace(/[*`]/g, "").split(/[\s(]/)[0] ?? "";
+const isSeparator = (c: string[]): boolean => c.length > 0 && c.every((x) => /^:?-{3,}:?$/.test(x));
 
-function mdRows(md: string): { id: string; language: string; status: string }[] {
-  return section(md, /^## Rows\s*$/, /^## /)
-    .filter((l) => /^\| `[^`]+` \|/.test(l))
-    .map((l) => {
-      const c = cells(l);
-      return { id: c[0]?.replace(/`/g, "") ?? "", language: c[1] ?? "", status: (c[5] ?? "").replace(/\*/g, "") };
-    });
+/** Lines of the first pipe table that starts after the first line matching `startRe` (blank lines before it are skipped). */
+function tableAfter(lines: string[], startRe: RegExp): string[] | undefined {
+  const from = lines.findIndex((l) => startRe.test(l));
+  if (from < 0) return undefined;
+  const out: string[] = [];
+  for (const l of lines.slice(from + 1)) {
+    if (l.trimStart().startsWith("|")) out.push(l);
+    else if (out.length > 0) break;
+    else if (/^#{1,6} /.test(l)) return undefined;
+  }
+  return out.length > 0 ? out : undefined;
+}
+/** Header cells and body rows of a pipe table; the separator row is skipped and nothing else is dropped. */
+function bodyRows(table: string[] | undefined, headerFirstCell: string): { header: boolean; body: string[][] } {
+  if (table === undefined) return { header: false, body: [] };
+  const rows = table.map(cells);
+  const header = rows[0]?.[0] === headerFirstCell;
+  return { header, body: rows.slice(1).filter((c) => !isSeparator(c)) };
+}
+
+type MdRow = { id: string; language: string; status: string };
+function mdRowTable(md: string): { rows: MdRow[]; problems: string[] } {
+  const problems: string[] = [];
+  const { header, body } = bodyRows(tableAfter(md.split("\n"), /^## Rows\s*$/), "Row id");
+  if (!header) problems.push("markdown rows table or its header is missing");
+  const rows: MdRow[] = [];
+  for (const c of body) {
+    const m = /^`([A-Z0-9][A-Z0-9-]*)`$/.exec(c[0] ?? "");
+    if (c.length !== 7 || m === null) {
+      problems.push(`malformed markdown row: ${c.join(" | ")}`);
+      continue;
+    }
+    rows.push({ id: m[1] as string, language: c[1] as string, status: (c[5] as string).replace(/\*/g, "") });
+  }
+  return { rows, problems };
 }
 function rowProblems(rows: Row[], md: string): string[] {
-  const out: string[] = [];
-  const m = mdRows(md);
+  const parsed = mdRowTable(md);
+  const out = [...parsed.problems];
+  const m = parsed.rows;
   for (const [name, ids] of [
     ["json", rows.map((r) => r.id)],
     ["markdown", m.map((r) => r.id)],
@@ -137,37 +152,65 @@ function rowProblems(rows: Row[], md: string): string[] {
   for (const x of m) if (!jsonIds.has(x.id)) out.push(`extra in markdown: ${x.id}`);
   return out;
 }
-function languageStates(lines: string[], stateCol: number): Map<string, string> & { dups: string[] } {
-  const out = Object.assign(new Map<string, string>(), { dups: [] as string[] });
-  for (const l of lines) {
-    const c = cells(l);
-    const first = (c[0] ?? "").replace(/`.*$/, "").replace(/\(.*$/, "").trim().toLowerCase();
-    const id = NAME_TO_ID[first];
-    if (id === undefined) continue;
-    if (out.has(id)) out.dups.push(id);
-    out.set(id, stateWord(c[stateCol] ?? ""));
+
+const NAME_TO_ID: Record<string, string> = {
+  typescript: "typescript",
+  javascript: "javascript",
+  python: "python",
+  "any other": "other",
+  "every other language": "other",
+};
+const stateWord = (cell: string): string => cell.replace(/[*`]/g, "").split(/[\s(]/)[0] ?? "";
+/** Every body row must name a known language and carry the exact cell count; unknown or malformed rows are problems. */
+function languageStates(
+  table: string[] | undefined,
+  where: string,
+  cellCount: number,
+): { states: Map<string, string>; problems: string[] } {
+  const states = new Map<string, string>();
+  const problems: string[] = [];
+  const { header, body } = bodyRows(table, "Language");
+  if (!header) problems.push(`${where}: language table or its header is missing`);
+  for (const c of body) {
+    const name = (c[0] ?? "").replace(/\(.*$/, "").trim().toLowerCase();
+    const id = NAME_TO_ID[name];
+    if (c.length !== cellCount || id === undefined) {
+      problems.push(`${where}: unknown or malformed language row: ${c.join(" | ")}`);
+      continue;
+    }
+    if (states.has(id)) problems.push(`${where}: duplicate language ${id}`);
+    states.set(id, stateWord(c[2] as string));
   }
-  return out;
+  return { states, problems };
 }
-const mdLanguageStates = (md: string) => languageStates(section(md, /^## Languages\s*$/, /^## /), 2);
-const policyLanguageStates = (policy: string) => languageStates(section(policy, /^\*\*Current states/, /^## /), 2);
+const mdLanguages = (md: string) => languageStates(tableAfter(md.split("\n"), /^## Languages\s*$/), "markdown", 3);
+/** Policy section 8.2: the "Current states" table inside "### 8.2 States", never a table from another section. */
+function policyLanguages(policy: string) {
+  const lines = policy.split("\n");
+  const from = lines.findIndex((l) => /^### 8\.2 States\s*$/.test(l));
+  const rest = from < 0 ? [] : lines.slice(from + 1);
+  const end = rest.findIndex((l) => /^#{1,3} /.test(l));
+  const sec = end < 0 ? rest : rest.slice(0, end);
+  const r = languageStates(tableAfter(sec, /^\*\*Current states/), "policy 8.2", 4);
+  if (from < 0) r.problems.push("policy 8.2: section '### 8.2 States' is missing");
+  return r;
+}
 function stateProblems(langs: Matrix["languages"], md: string, policy: string): string[] {
-  const out: string[] = [];
-  const m = mdLanguageStates(md);
-  const p = policyLanguageStates(policy);
-  const ids = new Set([...langs.map((l) => l.id), ...m.keys(), ...p.keys()]);
+  const m = mdLanguages(md);
+  const p = policyLanguages(policy);
+  const out = [...m.problems, ...p.problems];
+  const ids = new Set([...langs.map((l) => l.id), ...m.states.keys(), ...p.states.keys()]);
   for (const id of ids) {
     const j = langs.find((l) => l.id === id)?.state;
-    if (j === undefined || m.get(id) === undefined || p.get(id) === undefined)
-      out.push(`language ${id} missing: json ${j} markdown ${m.get(id)} policy ${p.get(id)}`);
-    else if (j !== m.get(id) || j !== p.get(id))
-      out.push(`state ${id}: json ${j} markdown ${m.get(id)} policy ${p.get(id)}`);
+    const ms = m.states.get(id);
+    const ps = p.states.get(id);
+    if (j === undefined || ms === undefined || ps === undefined)
+      out.push(`language ${id} missing: json ${j} markdown ${ms} policy ${ps}`);
+    else if (j !== ms || j !== ps) out.push(`state ${id}: json ${j} markdown ${ms} policy ${ps}`);
   }
   const jsonIds = langs.map((l) => l.id);
   for (const id of new Set(jsonIds.filter((x, i) => jsonIds.indexOf(x) !== i)))
     out.push(`duplicate json language ${id}`);
-  for (const id of m.dups) out.push(`duplicate markdown language ${id}`);
-  for (const id of p.dups) out.push(`duplicate policy language ${id}`);
   return out;
 }
 
@@ -179,11 +222,19 @@ describe("language capability matrix parity (CIB-126)", () => {
       .split("\n")
       .map((l) => (lineRe.test(l) ? l.replace(from, to) : l))
       .join("\n");
+  const afterLine = (text: string, lineRe: RegExp, add: string): string =>
+    text
+      .split("\n")
+      .flatMap((l) => (lineRe.test(l) ? [l, add] : [l]))
+      .join("\n");
+  const lineOf = (text: string, re: RegExp): string => text.split("\n").find((l) => re.test(l)) ?? "";
 
   it("parses every row and all four language states from the committed documents", () => {
-    expect(mdRows(md).length).toBe(matrix.rows.length);
-    expect([...mdLanguageStates(md).keys()].sort()).toEqual(["javascript", "other", "python", "typescript"]);
-    expect([...policyLanguageStates(policy).keys()].sort()).toEqual(["javascript", "other", "python", "typescript"]);
+    expect(mdRowTable(md).rows.length).toBe(matrix.rows.length);
+    for (const r of [mdLanguages(md), policyLanguages(policy)]) {
+      expect(r.problems).toEqual([]);
+      expect([...r.states.keys()].sort()).toEqual(["javascript", "other", "python", "typescript"]);
+    }
   });
   it("positive: JSON rows and markdown rows agree on id, language and status in both directions", () => {
     expect(rowProblems(matrix.rows, md)).toEqual([]);
@@ -201,10 +252,7 @@ describe("language capability matrix parity (CIB-126)", () => {
     expect(rowProblems(rows, md)).toEqual(["status PY-FIREFOX: json PASS vs markdown NOT_VERIFIED"]);
   });
   it("negative: a row only in the markdown, a row only in the JSON, and a language mismatch are caught", () => {
-    const extra = `${md}\n`.replace(
-      /(\| `ANY-SAFARI` \|[^\n]*\n)/,
-      "$1| `NEW-ROW` | python | x | any | any | **NOT_RUN** | none |\n",
-    );
+    const extra = afterLine(md, /^\| `ANY-SAFARI` \|/, "| `NEW-ROW` | python | x | any | any | **NOT_RUN** | none |");
     expect(rowProblems(matrix.rows, extra)).toEqual(["extra in markdown: NEW-ROW"]);
     expect(rowProblems([...matrix.rows, { ...(matrix.rows[0] as Row), id: "ONLY-JSON" }], md)).toEqual([
       "missing in markdown: ONLY-JSON",
@@ -212,13 +260,39 @@ describe("language capability matrix parity (CIB-126)", () => {
     const wrongLang = swapLine(md, /^\| `PY-FIREFOX` \|/, "| python |", "| typescript |");
     expect(rowProblems(matrix.rows, wrongLang)).toEqual(["language PY-FIREFOX: json python vs markdown typescript"]);
   });
+  it("negative: a row without backticks or with odd spacing is surfaced, not dropped", () => {
+    for (const row of [
+      "| NEW-ROW | python | x | any | any | **PASS** | none |",
+      "|`NEW-ROW`|python|x|any|any|**PASS**|none|",
+      "| `NEW-ROW` | python | x | any | **PASS** |",
+      "| `new-row` | python | x | any | any | **PASS** | none |",
+    ]) {
+      const bad = afterLine(md, /^\| `ANY-SAFARI` \|/, row);
+      const problems = rowProblems(matrix.rows, bad);
+      const spaced = row.startsWith("|`NEW-ROW`");
+      expect(problems, row).toEqual(
+        spaced ? ["extra in markdown: NEW-ROW"] : [`malformed markdown row: ${cells(row).join(" | ")}`],
+      );
+    }
+    const dupNoTicks = afterLine(md, /^\| `JS-ALL` \|/, lineOf(md, /^\| `JS-ALL` \|/).replace(/`/g, ""));
+    expect(rowProblems(matrix.rows, dupNoTicks)).toHaveLength(1);
+    expect(rowProblems(matrix.rows, dupNoTicks)[0]).toContain("malformed markdown row: JS-ALL");
+  });
   it("negative: duplicate row ids in the markdown or in the JSON are caught", () => {
-    const line = md.split("\n").find((l) => l.startsWith("| `JS-ALL` |")) ?? "";
+    const line = lineOf(md, /^\| `JS-ALL` \|/);
     expect(line).not.toBe("");
     expect(rowProblems(matrix.rows, md.replace(line, `${line}\n${line}`))).toEqual(["duplicate markdown row JS-ALL"]);
     expect(rowProblems([...matrix.rows, { ...(matrix.rows[0] as Row) }], md)).toEqual([
       `duplicate json row ${(matrix.rows[0] as Row).id}`,
     ]);
+  });
+  it("negative: a missing table header or table is surfaced", () => {
+    expect(rowProblems(matrix.rows, md.replace("| Row id |", "| Id |"))[0]).toBe(
+      "markdown rows table or its header is missing",
+    );
+    expect(stateProblems(matrix.languages, md, policy.replace("### 8.2 States", "### 8.2 Stages"))).toContain(
+      "policy 8.2: section '### 8.2 States' is missing",
+    );
   });
   it("negative: python EXPERIMENTAL changed to ROUTED in the JSON is caught against the markdown and policy", () => {
     const langs = matrix.languages.map((l) => (l.id === "python" ? { ...l, state: "ROUTED" } : l));
@@ -237,19 +311,40 @@ describe("language capability matrix parity (CIB-126)", () => {
       "state python: json EXPERIMENTAL markdown EXPERIMENTAL policy ROUTED",
     ]);
   });
-  it("negative: a missing or duplicated language line is caught", () => {
+  it("negative: an unknown language row (for example Rust ROUTED) in either table is surfaced", () => {
+    const mdRust = afterLine(md, /^\| Any other \|/, "| Rust | none | ROUTED |");
+    expect(stateProblems(matrix.languages, mdRust, policy)).toEqual([
+      "markdown: unknown or malformed language row: Rust | none | ROUTED",
+    ]);
+    const polRust = afterLine(policy, /^\| Every other language \|/, "| Rust (`.rs`) | none | ROUTED | x |");
+    expect(polRust).not.toBe(policy);
+    expect(stateProblems(matrix.languages, md, polRust)).toEqual([
+      "policy 8.2: unknown or malformed language row: Rust (`.rs`) | none | ROUTED | x",
+    ]);
+    const polShort = afterLine(policy, /^\| Every other language \|/, "| Rust | none | ROUTED |");
+    expect(stateProblems(matrix.languages, md, polShort)[0]).toContain("policy 8.2: unknown or malformed language row");
+  });
+  it("negative: a missing or duplicated language line is caught in both tables", () => {
     const mdNoJs = md
       .split("\n")
       .filter((l) => !l.startsWith("| JavaScript |"))
       .join("\n");
     expect(stateProblems(matrix.languages, mdNoJs, policy).join()).toContain("language javascript missing");
-    const dupLine = md.split("\n").find((l) => l.startsWith("| Python |")) ?? "";
-    expect(dupLine).not.toBe("");
-    expect(stateProblems(matrix.languages, md.replace(dupLine, `${dupLine}\n${dupLine}`), policy)).toEqual([
-      "duplicate markdown language python",
+    const mdDup = lineOf(md, /^\| Python \|/);
+    expect(mdDup).not.toBe("");
+    expect(stateProblems(matrix.languages, md.replace(mdDup, `${mdDup}\n${mdDup}`), policy)).toEqual([
+      "markdown: duplicate language python",
+    ]);
+    const polDup = lineOf(policy, /^\| Python \(/);
+    expect(stateProblems(matrix.languages, md, policy.replace(polDup, `${polDup}\n${polDup}`))).toEqual([
+      "policy 8.2: duplicate language python",
     ]);
     expect(
       stateProblems([...matrix.languages, matrix.languages[0] as Matrix["languages"][number]], md, policy),
     ).toEqual([`duplicate json language ${(matrix.languages[0] as Matrix["languages"][number]).id}`]);
+  });
+  it("binds the policy check to section 8.2: a Current states table elsewhere is not read", () => {
+    const moved = policy.replace("**Current states", "**Other table");
+    expect(stateProblems(matrix.languages, md, moved)).toContain("policy 8.2: language table or its header is missing");
   });
 });
