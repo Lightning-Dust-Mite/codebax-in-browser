@@ -574,6 +574,25 @@ class VerificationLanesAreRegistered(Base):
             text, _ = dispatch.expand(f, self.env)
             self.existing.add(text)
 
+    def test_the_cancel_arm_workload_is_dormant_even_with_every_prerequisite_met_and_an_empty_queue(self) -> None:
+        wid = "v2-product-path-session-cancel"
+        self.provide(wid)
+        synced = {"version_sync": {"MVP1.1": dispatch.VersionSync("MVP1.0", True)}}
+        w = self.by_id[wid]
+        self.assertEqual(w["requires_decisions"], [])
+        self.assertTrue(w["unavailable_reason"].startswith("DORMANT"))
+        self.assertIn("--cancel", w["argv"])
+        # the same entry without the field is eligible: so every other prerequisite really is met and only the field holds it back
+        bare = {**self.reg, "workloads": [{k: v for k, v in w.items() if k != "unavailable_reason"}]}
+        self.assertTrue(discover(bare, self.ctx(current_version="MVP1.0", **synced))[0].eligible)
+        verdict = self.verdicts(current_version="MVP1.0", **synced)[wid]
+        self.assertFalse(verdict.eligible)
+        self.assertTrue(any(r.startswith("unavailable: DORMANT") for r in verdict.reasons), verdict.reasons)
+        report = sync(self.reg, self.ctx(current_version="MVP1.0", **synced), self.store, apply=True)
+        self.assertNotIn(wid, report.registered + report.to_register)
+        self.assertIn(wid, report.excluded)
+        self.assertNotIn(wid, self.lane_jobs())
+
     def test_every_new_entry_validates_with_no_warning_and_has_a_shell_free_argv_and_done_check(self) -> None:
         raw = json.loads(SEED.read_text(encoding="utf-8"))
         v = validate_registry(raw)
