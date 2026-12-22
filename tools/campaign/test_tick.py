@@ -253,6 +253,18 @@ class HostCacheWiring(unittest.TestCase):
 
 
 class RegistrationAndRunner(TickBase):
+    def test_a_dormant_workload_is_never_registered_or_run_by_a_tick_with_every_prerequisite_met_and_an_empty_queue(self) -> None:
+        dormant = workload("cancel-arm", unavailable_reason="DORMANT: reviewed activation pending")
+        control = workload("control-arm")  # identical but without the field: the prerequisites really are met
+        res, _ = self.go(registry_of(control))
+        self.assertEqual(res.registered, ["control-arm"])
+        self.assertEqual(list(self.jobs()), ["control-arm"])
+        res2, _ = self.go(registry_of(dormant, workload("other", unavailable_reason="x")))
+        self.assertEqual(res2.registered, [])
+        self.assertNotIn("cancel-arm", self.jobs())
+        self.assertNotIn("cancel-arm", res2.to_register)
+        self.assertEqual(self.spawned.count(["cancel-arm"]), 0)
+
     def test_eligible_absent_workloads_are_registered_once_and_the_runner_is_started(self) -> None:
         reg = registry_of(workload("sim"), workload("needs-chrome", requires_env=["CHROME_BIN"]))
         res, _ = self.go(reg)
