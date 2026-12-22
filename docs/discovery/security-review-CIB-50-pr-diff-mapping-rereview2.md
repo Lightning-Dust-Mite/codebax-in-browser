@@ -33,4 +33,3 @@ OpenAI Codex via ChatGPT Work Mode, independent static documentation review, del
 - F5b: the section 6.1 charging sentence omits both `pulls/<n>` reads. Charge both plus up to four, and distinguish 6 spent before a denied seventh from 7 spent if the closing response fails; 7 + 16 x 3 = 55 holds.
 
 Response: the amended section 3.3.1, 6.1, 6.2, 8, 9 and 12 of the ADR (documentation only, same PR). No endpoint call, no cap change, no ADR acceptance, no J or N decision. Re-review of the new head: NOT_RUN.
-
