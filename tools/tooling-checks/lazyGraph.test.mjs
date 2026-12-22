@@ -121,3 +121,62 @@ test("missing Python worker and manifest scripts give NOT_VERIFIED, not PASS", (
   const s = status(a);
   for (const id of ["A1", "A2", "A3", "A4", "A5", "A7", "A9"]) assert.equal(s[id], "NOT_VERIFIED", id);
 });
+
+// Declared-root completeness: a root the manifest names but the build lacks must never let a check report PASS.
+const withoutFile = (p) => {
+  const a = baseline();
+  a.delete(p);
+  return a;
+};
+const manifestWith = (a, m) => a.set("manifest.json", enc(JSON.stringify(m)));
+
+test("absent declared content script: A1, A2, A4 are NOT_VERIFIED naming the root, never PASS", () => {
+  const r = measure(withoutFile("content-scripts/content.js"));
+  const by = Object.fromEntries(r.results.map((x) => [x.id, x]));
+  for (const id of ["A1", "A2", "A4"]) {
+    assert.equal(by[id].status, "NOT_VERIFIED", id);
+    assert.match(by[id].note, /content-scripts\/content\.js/, id);
+  }
+  assert.equal(by.A3.status, "PASS");
+});
+
+test("absent declared service worker: A3, A4 are NOT_VERIFIED naming the root, never PASS", () => {
+  const r = measure(withoutFile("background.js"));
+  const by = Object.fromEntries(r.results.map((x) => [x.id, x]));
+  for (const id of ["A3", "A4"]) {
+    assert.equal(by[id].status, "NOT_VERIFIED", id);
+    assert.match(by[id].note, /background\.js/, id);
+  }
+  assert.equal(by.A1.status, "PASS");
+});
+
+test("mixed roots: a real offender in a present content script still FAILs while another root is missing", () => {
+  const a = baseline();
+  manifestWith(a, {
+    background: { service_worker: "background.js" },
+    content_scripts: [{ js: ["content-scripts/content.js", "content-scripts/gone.js"] }],
+  });
+  a.set("content-scripts/content.js", enc(imp("../chunks/offscreen-1.js")));
+  const s = status(a);
+  assert.equal(s.A1, "FAIL");
+  assert.equal(s.A2, "FAIL");
+});
+
+test("mixed roots: clean present root plus a missing one is NOT_VERIFIED, not PASS", () => {
+  const a = baseline();
+  manifestWith(a, {
+    background: { service_worker: "background.js" },
+    content_scripts: [{ js: ["content-scripts/content.js", "content-scripts/gone.js"] }],
+  });
+  const by = Object.fromEntries(measure(a).results.map((x) => [x.id, x]));
+  assert.equal(by.A1.status, "NOT_VERIFIED");
+  assert.match(by.A1.note, /gone\.js/);
+});
+
+test("mixed roots: offender reached from the service worker FAILs A3 and A4 while a content root is missing", () => {
+  const a = withoutFile("content-scripts/content.js");
+  a.set("background.js", enc(imp("./chunks/offscreen-1.js") + imp("./pyWorker.js")));
+  const s = status(a);
+  assert.equal(s.A3, "FAIL");
+  assert.equal(s.A4, "FAIL");
+});

@@ -72,7 +72,11 @@ export function entryPoints(assets) {
   const content = (manifest.content_scripts ?? []).flatMap((c) => c.js ?? []);
   const background = [manifest.background?.service_worker].filter(Boolean);
   const pages = [...assets.keys()].filter((p) => p.endsWith(".html"));
-  return { content, background, pages };
+  const missing = {
+    content: content.filter((r) => !assets.has(r)),
+    background: background.filter((r) => !assets.has(r)),
+  };
+  return { content, background, pages, missing };
 }
 
 function closure(edges, roots, kinds) {
@@ -109,7 +113,7 @@ const row = (assets, p) => ({
 /** Checks return PASS or FAIL with the offending paths; a check whose subject is missing is NOT_VERIFIED, never PASS. */
 export function measure(assets) {
   const edges = buildGraph(assets);
-  const { content, background, pages } = entryPoints(assets);
+  const { content, background, pages, missing } = entryPoints(assets);
   const analyzer = (p) => roleOf(p, assets) !== "other";
   const staticOnly = ["static"];
   const pageLoad = closure(edges, content, staticOnly); // what a visited page pulls in without any lazy edge
@@ -125,29 +129,39 @@ export function measure(assets) {
   };
   const noneOf = (set, pred) => [...set].filter(pred);
   const verdict = (offenders) => ({ status: offenders.length === 0 ? "PASS" : "FAIL", offenders });
+  // Offenders found in the roots that are present stay FAIL. With none found, a declared root absent from the build means the
+  // graph is incomplete, so the result is NOT_VERIFIED naming each absent root, never PASS.
+  const verdictOver = (offenders, absent) =>
+    offenders.length > 0 || absent.length === 0
+      ? verdict(offenders)
+      : { status: "NOT_VERIFIED", note: `declared root absent from build: ${absent.join(", ")}` };
 
   check("A1", "page-load graph (content scripts, static edges) holds no analyzer file", () => {
     if (content.length === 0) return { status: "NOT_VERIFIED", note: "manifest names no content script" };
-    return verdict(noneOf(pageLoad, analyzer));
+    return verdictOver(noneOf(pageLoad, analyzer), missing.content);
   });
   check(
     "A2",
     "page-load graph, even following lazy edges, reaches no TypeScript compiler or Python engine file",
     () => {
       if (content.length === 0) return { status: "NOT_VERIFIED", note: "manifest names no content script" };
-      return verdict(
+      return verdictOver(
         noneOf(pageLoadAll, (p) => ["typescript", "python-engine", "python-worker"].includes(roleOf(p, assets))),
+        missing.content,
       );
     },
   );
   check("A3", "service-worker initial graph (static edges) holds no analyzer file", () => {
     if (background.length === 0) return { status: "NOT_VERIFIED", note: "manifest names no service worker" };
-    return verdict(noneOf(swInitial, analyzer));
+    return verdictOver(noneOf(swInitial, analyzer), missing.background);
   });
   check("A4", "Python worker and engine files are not on any statically reachable initial path", () => {
     const present = [PY_WORKER, ...engineFiles].filter((p) => assets.has(p));
     if (!assets.has(PY_WORKER)) return { status: "NOT_VERIFIED", note: `${PY_WORKER} absent from build` };
-    return verdict(present.filter((p) => extInitial.has(p)));
+    return verdictOver(
+      present.filter((p) => extInitial.has(p)),
+      [...missing.content, ...missing.background],
+    );
   });
   check("A5", "Python worker file is reached only through a lazy (Worker) edge, from exactly one file", () => {
     if (!assets.has(PY_WORKER)) return { status: "NOT_VERIFIED", note: `${PY_WORKER} absent from build` };
