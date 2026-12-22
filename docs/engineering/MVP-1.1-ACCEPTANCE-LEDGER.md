@@ -10,18 +10,20 @@ Status: DRAFT written 2026-12-18 against `origin/mvp-1.1` at `3cab3ffb3131e6a626
 - "Hosted PR checks" means `gh pr checks N` as reported on 2026-12-18; every cited PR was verified with `gh pr view N --json baseRefName,mergedAt` (base `mvp-1.1`, merged) except where the row says otherwise. Checks are PR-head runs, not required-CI on the `mvp-1.1` head, and the exact head sha of each run was not pinned.
 - Every DEFERRED, NOT_RUN and BLOCKED row has an owner and a trigger. Owner letters (A, B, C, F, I, M) are those that `founder-test/FOUNDER-PACKET-2026-12-12b.md` sections 2f and 2h assign to the ticket. Where the packet assigns none, the row says `owner: PROPOSED <role>`; a proposal is not an assignment. Packet letters used: A Python engine (C4), B Gate B v3/v4, C protected-edit authorisation, F ADR-0021 Option A, I ADR-0018 F1-F5, M CIB-41 held-back partition.
 - Queue snapshot dates are 2026-12-11 and 2026-12-17; ticket status may have moved since.
+- Live Jira read, 2026-12-22 (Intel CIB host, read-only): `project = CIB AND statusCategory != Done` paginated to `isLast` = 139 distinct non-Done keys (100 + 39). The Jira Fix versions field is absent on CIB issues (CIB-18 is the open admin task), so every `fixVersions` value is empty; versions below are read from the issue summary prefix, the version label and the description. The acceptance text of CIB-41, 42, 43, 53, 152, 122, 123 and 124 was read from Jira that day and is summarised in the rows 41-7, 42-8, 43-5, 53-3 and 122-1 to 124-1.
+- Executed on mvp-1.1 head `048df344` (2026-12-22, `apps/extension`, `npx wxt prepare` then `npx vitest run`): the whole suite passed, 217 files passed and 1 skipped, 6792 tests passed, 5 skipped, 6 todo; the focused run `vitest run src/store src/analyzer/swAnalysis.recovery.test.ts` passed 18 files, 298 tests; `node --test tools/chrome-e2e/recoveryKill.test.mjs` passed 20 of 20 (includes the #783 signal-cleanup tests). `node --test tools/tooling-checks/*.test.mjs` passed 38 of 41 in this clone and failed the 3 seeded `tsc` tests ("clean control must pass") because `tools/bench`, `tools/pyright-browser` and `tools/scorer` have no installed dependencies in this clone (an offline `pnpm install` is refused by the supply-chain metadata check); that is an environment gap, not a product finding, and those 3 tests stay NOT_VERIFIED here (the hosted lane installs them). Unit layer only.
 
 ## Summary
 
 | Area | State |
 |---|---|
 | CIB-41 compatibility | pinned list PASS (document layer); accuracy, performance, browser part NOT_RUN; Python DEFERRED |
-| CIB-42 recovery and quota | real-browser kill, SW/offscreen runs NOT_RUN; unit-level tests merged, NOT_VERIFIED here |
+| CIB-42 recovery and quota | unit-level put-phase, SW-boundary and quota/LRU tests PASS (executed 2026-12-22 on `048df344`); real-browser kill, SW/offscreen runs, cancel 250 ms and the 30 s / 100-cycle release check NOT_RUN |
 | CIB-43 private repositories | decision BLOCKED on owner F; in-product label NOT_RUN |
 | CIB-44 adapter regression and canary | first live canary run PASS (n = 1), browser soft-nav NOT_VERIFIED; workflow wiring BLOCKED on owner C |
 | CIB-152 / CIB-53 Firefox | Firefox 161.0.1 headless recovery PASS (n = 3), idle unload NOT_VERIFIED, hold below about 10 s FAIL; full support NOT_VERIFIED; CIB-53 BLOCKED on CIB-152 |
 | CIB-119, 120, 121 language foundations | deliverables PASS by reading; experiments DEFERRED; ADR-0018 acceptance DEFERRED (owner I) |
-| CIB-122, 123, 124 | recorded as MVP2.0 in the queue; version assignment NOT_VERIFIED against live Jira |
+| CIB-122, 123, 124 | MVP2.0 confirmed from live Jira (summary prefix and label `mvp2-0`; Fix versions field absent, CIB-18); not 1.1 scope; acceptance not started (BLOCKED on CIB-120) |
 | CIB-125 | BLOCKED (owner B) |
 | CIB-126 | seed matrix delivered; live per-language lanes NOT_RUN |
 | 1.0 gates re-run on a 1.1 head (section 3) | NOT_RUN |
@@ -30,7 +32,7 @@ Status: DRAFT written 2026-12-18 against `origin/mvp-1.1` at `3cab3ffb3131e6a626
 
 ## 1. Scope note
 
-The request for this ledger names CIB-41, 42, 43, 44, 53, 119 to 126 and 152. The queue records CIB-122, 123 and 124 as version 2.0 (`[MVP2.0]` titles, waiting on CIB-120; CIB-122 also on CIB-48). They are listed in section 2.9 so they are not silently dropped; whether they count toward 1.1 is NOT_VERIFIED against live Jira. `VERSION-DAG.md` names CIB-45 as the 1.1 acceptance task and says it "re-runs every MVP1.0 gate on the 1.1 candidate", so 1.1 acceptance cannot pass before 1.0 acceptance evidence exists.
+The request for this ledger names CIB-41, 42, 43, 44, 53, 119 to 126 and 152. The queue records CIB-122, 123 and 124 as version 2.0 (`[MVP2.0]` titles, waiting on CIB-120; CIB-122 also on CIB-48). They are listed in section 2.9 so they are not silently dropped; live Jira (2026-12-22) labels them `mvp2-0` with an `[MVP2.0]` title, so they do not count toward 1.1. `VERSION-DAG.md` names CIB-45 as the 1.1 acceptance task and says it "re-runs every MVP1.0 gate on the 1.1 candidate", so 1.1 acceptance cannot pass before 1.0 acceptance evidence exists.
 
 ## 2. Ledger
 
@@ -38,7 +40,7 @@ Columns: id, criterion, state, evidence, what is missing, owner and trigger (req
 
 ### 2.1 CIB-41 real-world compatibility (queue: BLOCKED_BY_DECISION)
 
-Acceptance numbers below are the ones the repository documents cite (`CIB-41-COMPAT-CORPUS.md`, `CIB-41-COMPAT-RULE.md`). Acceptance 3 and 5 and the full text are not in the repository.
+Acceptance numbers below are the ones the repository documents cite (`CIB-41-COMPAT-CORPUS.md`, `CIB-41-COMPAT-RULE.md`). The full Jira acceptance (1) to (6) was read from live Jira on 2026-12-22 and is mapped in row 41-7.
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
@@ -48,7 +50,7 @@ Acceptance numbers below are the ones the repository documents cite (`CIB-41-COM
 | 41-4 | Browser part of acc. 6 | NOT_RUN | `CIB-41-COMPAT-CORPUS.md` line 4 | A real-browser run | owner: PROPOSED engineering lead. Trigger: 41-2 runner exists and heavy admission |
 | 41-5 | Python src layouts, namespace packages and `.pyi` stubs covered | DEFERRED | `CIB-41-COMPAT-RULE.md` section 3 ("DEFERRED, not done here"); queue: "Python not covered" | Separate frozen sample and the same hash rule | owner: PROPOSED engineering lead. Trigger: Python engine decision (packet 2f A) and a frozen Python research sample |
 | 41-6 | tsc differential and import-resolution oracles for relative tsconfig, `configDir`, project references | NOT_VERIFIED | Merged with tests: #348, #352, #366, #351 (support envelope `TS-PROJECT-SHAPE-SUPPORT.md`); hosted PR checks pass. `TS-PROJECT-SHAPE-SUPPORT.md` row G6 reads PARTIAL | Executed run on a 1.1 head; the unsupported shapes and gaps in the envelope | none (engineering follow-up) |
-| 41-7 | Acceptance 3, 5 and any other acceptance text | NOT_VERIFIED against live Jira | Not in the repository | Live Jira read | none |
+| 41-7 | Acceptance 3, 5, 6 (live Jira read 2026-12-22: (3) per-repo support envelope documented, unsupported shapes surfaced and never silently wrong; (5) maintainability: typed, tested, no new untyped tooling; (6) independent review and real-browser verification) | NOT_VERIFIED | (3) maps to `TS-PROJECT-SHAPE-SUPPORT.md` (document layer, row G6 PARTIAL) and row 41-6; (5) the extension unit suite passed on `048df344` (6792 tests) but no check for "no new untyped tooling" is named, so only the test half is evidenced; (6) the browser half is row 41-4 (NOT_RUN); independent reviews exist per PR but were not audited for this ledger | An executed envelope check, a named untyped-tooling check, the real-browser run | none |
 
 ### 2.2 CIB-42 interrupted-work recovery and cache quota/LRU (queue: BLOCKED_BY_DECISION; 2026-12-17 audit: approval label stale, kill-harness worker dispatched)
 
@@ -56,14 +58,15 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 42-1 | Kill at every put phase leaves no partial snapshot served as complete (unit, fake IndexedDB) | NOT_VERIFIED | #353 (`shardStore.killPhases.test.ts`), hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
-| 42-2 | Kill and cancel of the SW analysis path at every boundary (unit) | NOT_VERIFIED | #498, hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
-| 42-3 | Quota-retry LRU order and in-use protection (unit) | NOT_VERIFIED | #521, hosted PR checks pass; not executed for this ledger | An executed run on a 1.1 head | none |
-| 42-4 | User-configurable cache limit | NOT_VERIFIED | #346 (title only; its acceptance clause is not in the repository) | Acceptance text; executed run | none |
+| 42-1 | Kill at every put phase leaves no partial snapshot served as complete (unit, fake IndexedDB) | PASS (unit layer) | #353 (`shardStore.killPhases.test.ts`); executed 2026-12-22 on `048df344`: `vitest run src/store src/analyzer/swAnalysis.recovery.test.ts`, 18 files, 298 tests passed | The real-browser layer (42-5) | none |
+| 42-2 | Kill and cancel of the SW analysis path at every boundary (unit) | PASS (unit layer) | #498 (`swAnalysis.recovery.test.ts`); executed 2026-12-22 on `048df344`, same run as 42-1 | The real-browser layer (42-5, 42-7) | none |
+| 42-3 | Quota-retry LRU order and in-use protection (unit) | PASS (unit layer) | #521 (`src/store`); executed 2026-12-22 on `048df344`, same run as 42-1 | The real-browser layer (42-6) | none |
+| 42-4 | User-configurable cache limit with visible usage (acc. 2, live Jira read 2026-12-22: "quota/LRU limits user-configurable with visible usage") | NOT_VERIFIED | #346; `budgetSetting.test.ts` and `configuredStore.test.ts` passed on `048df344` (they are in the 298-test run), but no test is mapped to "visible usage" in the options UI | A test or real-browser check of the visible usage | none |
 | 42-5 | Real-browser service-worker terminate and offscreen close at every boundary (acc. 1, 5) | NOT_RUN | Store-level harness `tools/chrome-e2e/recoveryKillRun.mjs`, `recoveryKillLib.mjs`, `recoveryKill.test.mjs` is on origin/mvp-1.1 (commit `ffb1100c`; the harness header reports SW terminate, offscreen close and analyzer boundaries NOT_RUN); no run of it is cited here; design in `CIB-42-real-browser-kill-harness.md` | SW terminate and offscreen close need a built extension; the store-level browser-kill harness has no recorded run | owner: PROPOSED engineering lead. Trigger: heavy admission (`memory-admission.py check --weight heavy`) plus a built extension for the SW and offscreen kills, and a heavy-lane run of the store-level harness. The queue's stale test-only-hook approval label is covered by the 2026-12-12 routine-engineering authorisation |
 | 42-6 | Real-Chromium quota exceeded and eviction | NOT_VERIFIED | Harness merged #487 (ticket CIB-30); its run is recorded against the 1.0 ledger (CIB-30 row), not re-run on a 1.1 head here | A re-run on a 1.1 head (section 3) | none |
 | 42-7 | Cancel acknowledgement within 250 ms at each boundary in a real browser (acc. 4) | NOT_RUN | Unit level only (#498); the proposal requires a real-browser check | Run with 42-5 | owner: PROPOSED engineering lead. Trigger: as 42-5 (built extension and heavy admission; the 250 ms check needs the analyzer boundaries) |
-| 42-8 | Acceptance text not in the repository beyond the numbers above | NOT_VERIFIED against live Jira | | Live Jira read | none |
+| 42-8 | Acceptance text (live Jira read 2026-12-22): (1) kill-at-every-phase, no corrupt or partial index served; (2) configurable limits with visible usage; (3) resource release <= 30 s and no monotonic memory growth over 100 navigation cycles, re-using the CIB-20 harness; (4) cancel ack <= 250 ms; (5) typed, tested, independently reviewed, real-browser verified | PASS (text read) | Mapping: (1) rows 42-1, 42-2, 42-3, 42-5, 42-6; (2) row 42-4; (3) NEW row 42-9 (no row existed: a verified gap); (4) row 42-7; (5) row 42-5 and review per PR. The leaked temp bundle on signal recorded against the kill harness is fixed in #783 (unit-tested; no browser run) | Rows 42-4, 42-5, 42-6, 42-7, 42-9 still open | none |
+| 42-9 | Resource release <= 30 s after completion or cancel and no monotonic memory growth over 100 navigation cycles (acc. 3, re-uses the CIB-20 harness) | NOT_RUN | CIB-20 V2 is NOT_VERIFIED in the queue; `docs/discovery/RESULTS.md` records only a coarse offscreen release over about 30 s (n=2), not a 100-cycle run | A 100-cycle run on the CIB-20 harness | owner: PROPOSED engineering lead. Trigger: CIB-20 harness extended and heavy admission |
 
 ### 2.3 CIB-43 private repository access (queue: BLOCKED_BY_DECISION)
 
@@ -73,7 +76,7 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 | 43-2 | Independent security review before ACCEPTED (acc. 5) | NOT_VERIFIED | #522, `docs/discovery/security-review-CIB-43-private-repository-access.md`: reviewer is an AI agent (AI-advisory); Option A recorded PASS, Options B, C blocked (P11, offscreen isolation); the review text itself is not in the repository | Human or equivalent review of the record | none |
 | 43-3 | Decision accepted: private repositories unsupported (Option A) | BLOCKED | ADR-0021 PROPOSED; queue: owner must accept Option A, add the SW/offscreen exposure row and refresh the base SHA | The decision | owner: F (packet 2f). Trigger: owner accepts ADR-0021 Option A |
 | 43-4 | Private repositories explicitly labelled unsupported in the UI and docs (outcome clause) | NOT_RUN | Queue: small code ticket not yet created; review: whether a private-specific message exists today is NOT_VERIFIED | Code ticket and implementation (packet 2m lists "'not found or private' state" as the next package) | owner: F for the decision; implementation owner: PROPOSED engineering lead. Trigger: 43-3 decided |
-| 43-5 | Acceptance 3, 4 and other acceptance text | NOT_VERIFIED against live Jira | Only acc. 1, 2, 5 are cited in the ADR | Live Jira read | none |
+| 43-5 | Acceptance 3 and 4 (live Jira read 2026-12-22: (3) tests with negative controls for leakage, a network isolation probe showing no request outside the approved read paths; (4) if private access is supported, revocation and cache purge verified in a real browser against a throwaway private repo owned by the founder, with explicit consent for that test) | NOT_VERIFIED | (3) no test is mapped to a private-repository leakage probe in this ledger; the existing network-allowlist gates (CIB-32) are not claimed as that probe; (4) not applicable while Option A (unsupported) is undecided, and it would need the founder's explicit consent and a throwaway repo, neither of which exists | A leakage probe mapped to ADR-0021; owner consent only if a private option is chosen | owner: F (decision), then consent for the real-browser test |
 
 ### 2.4 CIB-44 GitHub adapter regression tests and DOM-change canary (queue: BLOCKED_EXTERNAL, C5)
 
@@ -103,7 +106,8 @@ Acceptance numbers are those cited in `docs/engineering/proposals/CIB-42-real-br
 | 152-7 | Firefox desktop fully supported (full semantic navigation, feature parity) | NOT_VERIFIED | `docs/architecture/browser-support.md` row `firefox-desktop-supported` | 152-3, 152-4, 152-5 | none |
 | 53-1 | Production Firefox runtime consumes CIB-152 | BLOCKED | Queue: waits on CIB-152; #350 only | CIB-152 runtime accepted | owner: C and PROPOSED host owner (dependency CIB-152). Trigger: 152-3 to 152-5 resolved |
 | 53-2 | Full semantic navigation on Firefox | NOT_VERIFIED | `browser-support.md` | 53-1 | none |
-| 53-3 | Acceptance text of CIB-152 and CIB-53 | NOT_VERIFIED against live Jira | Not in the repository | Live Jira read | none |
+| 53-3 | Acceptance text of CIB-152 and CIB-53 (live Jira read 2026-12-22): CIB-53 was revised on 2026-12-07 to MVP 1.1 (label `mvp-1-1`; its preserved history still says "Fix Version: MVP 3.0"); its AC needs an installed actual Firefox desktop extension to pass Python/TS definitions, usages, hover, immutable commit, partial/stale handling, history, keyboard/accessibility, themes, security/privacy and cache/reclamation, to run the CIB-109 golden journeys and the CIB-110 measured accuracy/performance gates, and not to equate Playwright Firefox page tests with extension runtime; CIB-152 (label `mvp-1-1`) says no browser may be called supported until full-feature parity and real-browser verification pass | PASS (text read) | Mapping: parity and journey rows 152-3 to 152-5, 152-7 and 53-1, 53-2; NEW row 53-4 for the CIB-110 gates (no row existed); the CIB-62/63/66 and CIB-106 dependencies are tracked in the queue | Rows 152-4, 152-7, 53-1, 53-2, 53-4 still open | none |
+| 53-4 | CIB-110 measured accuracy and performance gates run on the Firefox runtime (CIB-53 AC) | NOT_RUN | CIB-110 is To Do and depends on CIB-109 and CIB-152 (queue) | The Firefox runtime (CIB-152) and the CIB-110 gate runner | owner: PROPOSED host owner. Trigger: 152-3 to 152-5 resolved |
 
 Note: #326 (CIB-152 spike E1 evidence and ADR-0008 result) has base `mvp-1.0`, not `mvp-1.1`; it is cited here only as the origin of the ADR-0008 Firefox result and reaches 1.1 by sync. It is not 1.1-authored evidence.
 
@@ -152,9 +156,9 @@ Clauses follow `docs/engineering/evidence/CIB-119/README.md` ("Results against t
 
 | Id | Criterion | State | Evidence | Missing | Owner and trigger |
 |---|---|---|---|---|---|
-| 122-1 | Multi-language SCIP interoperability | NOT_VERIFIED against live Jira | Queue: `[MVP2.0]`, no evidence, "After provider contract and SCIP benchmark" | Version assignment and acceptance text | none |
-| 123-1 | Analyzer supply chain and untrusted toolchain isolation | NOT_VERIFIED against live Jira | Queue: `[MVP2.0]`, no evidence | Same | none |
-| 124-1 | Polyglot repository indexing and routing | NOT_VERIFIED against live Jira | Queue: `[MVP2.0]`, no evidence | Same | none |
+| 122-1 | Multi-language SCIP interoperability (live Jira 2026-12-22: `[MVP2.0]`, label `mvp2-0`, parent CIB-118; AC: SCIP import/export roundtrip across TS/Python and two candidate native analyzers, wrong-language/toolchain/config negatives, malformed or oversized index rejection, sharded lookup benchmark, provenance) | NOT_RUN | Version is MVP2.0, so not 1.1 scope. The Fix versions field is absent on CIB issues (CIB-18); the description's "existing actual Fix Version assigned" is therefore not machine-verifiable here. No evidence exists; queue: waits on CIB-120 and CIB-48 | The work itself, after the provider contract | none |
+| 123-1 | Analyzer supply chain and untrusted toolchain isolation (live Jira 2026-12-22: `[MVP2.0]`, label `mvp2-0`, parent CIB-118; AC: threat model and executable negative tests for exfiltration, traversal, malicious config, resource exhaustion, cross-repo access; no untrusted build scripts in ordinary indexing) | NOT_RUN | Version is MVP2.0, not 1.1 scope; no evidence exists; same Fix-versions caveat as 122-1 | The work itself | none |
+| 124-1 | Polyglot repository indexing and routing (live Jira 2026-12-22: `[MVP2.0]`, label `mvp2-0`, parent CIB-118; AC: fixtures with TS/JS/Python plus a candidate native language show correct same-name routing and no cross-language shard contamination) | NOT_RUN | Version is MVP2.0, not 1.1 scope; no evidence exists; same Fix-versions caveat as 122-1 | The work itself | none |
 | 122-4 | Start of work on CIB-122 to 124 | BLOCKED | Queue: waits on CIB-120 provider contract | CIB-120 deliverable | owner: I (packet 2f lists CIB-122 to 124 under ADR-0018 F1 to F5). Trigger: ADR-0018 decisions |
 
 ### 2.10 CIB-125 per-language semantic ground truth and statistical framework (queue: BLOCKED_BY_DECISION, depends on CIB-58, blocked by C3 and C6)
