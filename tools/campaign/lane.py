@@ -40,6 +40,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Protocol
 
+import host_guard
 from campaign_resume import ADMISSION_MIN_INTERVAL_S, default_admission_command, parse_check
 
 HOME_ENV = "CODEBAX_LANE_HOME"
@@ -57,6 +58,7 @@ POLL_S = 5.0  # child wait granularity
 IDLE_S = 60.0  # sleep when nothing can run yet
 ADMISSION_TIMEOUT_S = 60.0
 EXIT_LOCKED = 75
+EXIT_NOT_ACKNOWLEDGED = 74  # `run` refused: this machine is not the one the lane state is bound to (host_guard)
 PS = "/bin/ps"  # absolute: PATH is not trusted (the admission command, inherited from campaign_resume, runs `python3` from PATH)
 JOB_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # also a file name under <home>/logs: no separator, no "..", no leading dot
 UNKNOWN_START = "?"  # `ps` could not be run: the process identity is unknown, which counts as ALIVE (never as gone)
@@ -564,7 +566,7 @@ def _state_word(j: Job, identity: Callable[[int], str | None]) -> str:
     return j.status
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, host_check: host_guard.HostCheck | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="lane.py",
         description="Fair time-sliced heavy lane for the campaign (foreground; no daemon).",
@@ -682,6 +684,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"slices {j.slices} vrt {j.vruntime:.1f}m waited {j.waited} fails {j.failures} est {est} last {_fmt_time(j.last_end)}"
             )
         return 0
+    check = host_check or host_guard.HostGuard(home)  # the runner starts host-local processes: it must know which machine it is on
+    first = check("process", None)
+    if not first.ok:
+        print(f"lane: {host_guard.NOT_ACKNOWLEDGED}: {first.reason}; no job is started", file=sys.stderr)
+        return EXIT_NOT_ACKNOWLEDGED
     stop = StopFlag()
     signal.signal(signal.SIGTERM, stop.handle)
     signal.signal(signal.SIGINT, stop.handle)
@@ -689,7 +696,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         home,
         clock=clock,
         launcher=PopenLauncher(),
-        admit=system_admission,
+        admit=host_guard.guarded_admission(system_admission, check),
         identity=process_start,
         probe=system_probe,
         stop=stop,

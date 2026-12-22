@@ -1,15 +1,21 @@
 """Tests of the campaign tick (CIB-57): injected `gh`, process table, runner spawn and filesystem; a tmp campaign and a tmp lane home.
 Nothing here reaches the network, starts a process or touches ~/.cache or ~/lightning-dust-mite."""
 
+import contextlib
+import io
 import json
+import os
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import host_guard
 import lane
 import reclaim as reclaim_mod
+import stop_gate
 import tick
+import workload_executor as wx
 from dispatch import Paths
 from test_dispatch import LDM, NOW, Base, registry_of, workload
 
@@ -49,6 +55,8 @@ class TickBase(Base):
         slots: int = 3,
         admit: Any = None,
         reclaim: Any = None,
+        free_bytes: Any = None,
+        host_check: Any = None,
     ) -> tuple[tick.TickResult, Paths]:
         paths = self.paths(registry)
 
@@ -73,6 +81,8 @@ class TickBase(Base):
             spawn=spawn,
             admit=admit,
             reclaim=reclaim,
+            free_bytes=free_bytes,
+            host_check=host_check,
         )
         return res, paths
 
@@ -371,6 +381,159 @@ class NothingExecutable(TickBase):
         )  # fmt: skip
         self.assertEqual(rc, 0)
         self.assertEqual(LDM, "/srv/ldm")  # the injected host, not the real one
+
+
+DENY = lambda kind, resource=None: host_guard.Verdict(  # noqa: E731
+    False, host_guard.NOT_ACKNOWLEDGED, kind, resource, "unit test refusal"
+)
+
+
+class HostGate(TickBase):
+    """CIB-57: an unacknowledged host reads and reconciles but never registers jobs, reclaims disk, asks admission or starts the runner."""
+
+    def reclaim_spy(self) -> tuple[list[Any], Any]:
+        calls: list[Any] = []
+
+        def rec(**kw: Any) -> dict[str, Any]:
+            calls.append(kw)
+            return {"ran": True}
+
+        return calls, rec
+
+    def test_registration_runner_reclaim_and_admission_are_all_refused_and_reported(self) -> None:
+        reg = registry_of(workload("sim"), workload("later"))
+        calls, rec = self.reclaim_spy()
+        asked: list[str] = []
+
+        def admit(weight: str) -> tuple[str, str]:
+            asked.append(weight)
+            return "REFUSE", DISK_ONLY
+
+        self.go(registry_of(workload("sim")), host_check=host_guard.allow_all)  # an earlier, acknowledged tick left a job behind
+        self.spawned.clear()
+        res, _ = self.go(
+            reg, host_check=DENY, admit=admit, reclaim=rec, free_bytes=lambda: 10 * reclaim_mod.GIB
+        )  # a second tick on the wrong machine
+        self.assertEqual((res.registered, self.spawned, calls, asked, res.reclaim), ([], [], [], [], {}))
+        self.assertEqual(list(self.jobs()), ["sim"])  # "later" was not registered
+        self.assertEqual(set(res.host), {"launcher_registry", "disk", "process"})
+        self.assertEqual(sum("NOT_ACKNOWLEDGED" in w for w in res.warnings), 4)  # registration, disk, process (runner, claim recovery)
+        self.assertIn("NOT_ACKNOWLEDGED", res.runner["action"])
+
+    def test_claim_recovery_judges_local_pids_so_an_unacknowledged_host_leaves_claims_and_failures_untouched(self) -> None:
+        import campaign_resume
+        import dispatch
+
+        dispatch.claim(self.camp, ["T1"], NOW)
+        campaign_resume.register_job(self.camp, "T1", pid=os.getpid(), command="worker")
+        job = self.camp / ".claude" / "jobs" / "T1.json"
+        rec = json.loads(job.read_text(encoding="utf-8"))
+        rec["pid"], rec["started"] = os.getpid() + 7_000_000, NOW + 1  # a pid no process on THIS host has, started after the claim
+        job.write_text(json.dumps(rec), encoding="utf-8")
+        reg = registry_of(workload("sim", weight="light"))
+        res, _ = self.go(reg, host_check=DENY)
+        st = dispatch.read_state(dispatch.state_path(self.camp))
+        self.assertEqual((res.recovered_claims, sorted(st.claims), st.failures, st.flagged), ([], ["T1"], {}, {}))
+        self.assertTrue(any("claim recovery skipped" in w for w in res.warnings))
+        res, _ = self.go(reg, dry=True, host_check=lambda k, r=None: self.fail("a dry run recovers nothing and needs no acknowledgement"))
+        self.assertEqual(res.recovered_claims, [])
+        res, _ = self.go(reg, host_check=host_guard.allow_all)  # the acknowledged machine does recover it
+        self.assertEqual([r["verdict"] for r in res.recovered_claims], ["LOST_MARKER"])
+
+    def test_the_read_only_reconcile_still_runs(self) -> None:
+        self.write("DISPATCH-QUEUE.json", [{"id": "T1", "status": "EXECUTABLE_NOW", "weight": "light"}])
+        res, _ = self.go(registry_of(workload("sim")), host_check=DENY)
+        self.assertEqual([a["task"] for a in res.next_actions], ["T1"])  # the coordinator still learns what is open
+
+    def test_an_acknowledged_host_changes_nothing_and_forwards_the_check_to_reclaim(self) -> None:
+        calls, rec = self.reclaim_spy()
+        res, _ = self.go(
+            registry_of(workload("sim")), host_check=host_guard.allow_all, reclaim=rec, free_bytes=lambda: 10 * reclaim_mod.GIB,
+            admit=lambda w: ("ADMIT", ""),
+        )  # fmt: skip
+        self.assertEqual((res.registered, len(self.spawned), len(calls)), (["sim"], 1, 1))
+        self.assertIs(calls[0]["host_check"], host_guard.allow_all)
+
+    def test_a_dry_run_never_asks_the_guard(self) -> None:
+        self.go(registry_of(workload("sim")), dry=True, host_check=lambda k, r=None: self.fail("dry run needs no acknowledgement"))
+
+    def test_main_builds_the_real_guard_only_when_enabled_and_prints_the_verdicts(self) -> None:
+        paths = self.paths(registry_of(workload("sim")))
+        argv = ["--campaign", str(self.camp), "--registry", str(paths.registry), "--lane-home", str(self.lane_home)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            tick.main(argv, env=self.env, now=NOW, gh=lambda: [], identity=self.identity, spawn=lambda *_: 1, host_check=DENY)
+        shown = json.loads(out.getvalue())
+        self.assertEqual(shown["registered"], [])
+        self.assertEqual(shown["host"]["launcher_registry"]["status"], "NOT_ACKNOWLEDGED")
+
+
+class ExecutorWiring(TickBase):
+    """CIB-57: a workload executor's attention state, in-flight state and watcher re-arm are visible to (and acted on by) the tick."""
+
+    def executor(self, name: str, state: str, attention: dict[str, Any] | None = None) -> wx.Paths:
+        paths = wx.Paths.of(self.lane_home, name)
+        paths.home.mkdir(parents=True, exist_ok=True)
+        paths.meta.write_text(
+            json.dumps(
+                {"spec": f"/specs/{name}.json", "registry": "r", "campaign": str(self.camp), "repo": "r", "lane_home": str(self.lane_home)}
+            ),
+            encoding="utf-8",
+        )
+        with wx.locked_state(paths) as st:
+            st.state, st.attention = state, attention
+        return paths
+
+    def test_an_expired_deadline_is_a_next_action_naming_the_renew_command_until_it_is_renewed(self) -> None:
+        paths = self.executor("ab", wx.ST_DEADLINE, {"kind": "deadline", "note": "3/6 runs", "marker": "m"})
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        [act] = [a for a in res.next_actions if a["action"] == "executor_attention"]
+        self.assertEqual((act["workload"], act["kind"]), ("ab", "deadline"))
+        self.assertIn("workload_executor.py renew --spec /specs/ab.json", act["steps"])
+        self.assertTrue(res.executable)
+        with wx.locked_state(paths) as st:
+            st.attention, st.state = None, wx.ST_IDLE
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        self.assertEqual([a for a in res.next_actions if a["action"] == "executor_attention"], [])
+
+    def test_the_stop_gate_refuses_with_a_readable_label_for_the_attention_action(self) -> None:
+        self.executor("ab", wx.ST_DEADLINE, {"kind": "deadline", "note": "n", "marker": "m"})
+        res, _ = self.go(registry_of(workload("sim", weight="light")), dry=True)
+        d = stop_gate.classify(res, None)
+        self.assertEqual((d.allow, d.kind, d.eligible), (False, "eligible", ["executor_attention ab (deadline)"]))
+
+    def test_a_running_executor_is_in_flight_with_a_classified_row(self) -> None:
+        self.executor("ab", wx.ST_RUNNING)
+        res, _ = self.go(registry_of(), dry=True)
+        row = next(r for r in res.matrix if r.kind == "executor")
+        self.assertEqual((row.owner, row.executable, bool(row.prerequisites)), ("in_flight", False, True))
+        d = stop_gate.classify(res, None)
+        self.assertEqual((d.allow, d.kind, d.in_flight), (False, "in_flight", ["executor ab (RUNNING)"]))
+
+    def test_an_unreadable_state_file_is_an_attention_action_not_a_silent_skip(self) -> None:
+        paths = self.executor("ab", wx.ST_RUNNING)
+        paths.state.write_text("{ not json", encoding="utf-8")
+        res, _ = self.go(registry_of(), dry=True)
+        [act] = [a for a in res.next_actions if a["action"] == "executor_attention"]
+        self.assertEqual((act["workload"], act["kind"]), ("ab", "unreadable_state"))
+        self.assertEqual(stop_gate.classify(res, None).kind, "eligible")
+
+    def test_a_finished_executor_adds_no_row_and_no_action(self) -> None:
+        self.executor("ab", wx.ST_DONE)
+        res, _ = self.go(registry_of(), dry=True)
+        self.assertEqual([r for r in res.matrix if r.kind == "executor"], [])
+        self.assertEqual(stop_gate.classify(res, None).kind, "nothing_eligible")
+
+    def test_a_lost_watcher_is_started_again_by_a_real_tick_but_not_by_a_dry_run_or_on_the_wrong_host(self) -> None:
+        self.executor("ab", wx.ST_RUNNING)
+        reg = registry_of(workload("sim", weight="light"))
+        self.go(reg, dry=True)
+        self.assertEqual(self.spawned, [])
+        res, _ = self.go(reg, host_check=DENY)
+        self.assertEqual((res.watchers_rearmed, self.spawned), ([], []))
+        res, _ = self.go(reg)
+        self.assertEqual(res.watchers_rearmed, ["ab"])
+        self.assertEqual(self.spawned[-1][-3:], ["--spec", "/specs/ab.json", "--keep-running"])
 
 
 if __name__ == "__main__":
