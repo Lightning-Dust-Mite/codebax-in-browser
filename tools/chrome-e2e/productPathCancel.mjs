@@ -59,6 +59,16 @@ const indexReplyContradicts = (nav) => {
 const errorPresent = (e) => e !== undefined && e !== null && e !== "";
 const navErrorPresent = (nav) => errorPresent(nav?.error);
 
+/** terminal.earliestMs is the harness's lower bound on when the job could have finished. productPathLib emits it only when it is a finite
+ * number in 0..tMs (never after the observation itself), and omits it otherwise, so an absent field (undefined: every legacy fixture and
+ * every run without a usable bound) is compatible, while a present value outside that range or of another type is contradictory evidence. */
+const earliestMsInvalid = (terminal) => {
+  if (terminal === undefined || terminal === null || typeof terminal !== "object") return false;
+  const e = terminal.earliestMs;
+  if (e === undefined) return false;
+  return typeof e !== "number" || !Number.isFinite(e) || e < 0 || e > terminal.tMs;
+};
+
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. A record that would count as a
  * proven cancellation but whose indexReply contradicts a started job, or that carries a harness error, is a gap (NOT_VERIFIED, invalid
  * evidence), never a pass; every measured violation and every other gap keeps its verdict. */
@@ -87,6 +97,14 @@ export function classifyNav(nav, limits) {
       invalid: true,
       why: `nav error ${describe(nav.error)} contradicts a record that carries a cancel, a terminal status and a release`,
     };
+  if (r.cls === "cancelled" && earliestMsInvalid(nav?.terminal)) {
+    const t = nav.terminal;
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `terminal earliestMs ${describe(t.earliestMs)} is not a finite number within 0..${describe(t.tMs)} (the observation), so the record contradicts itself`,
+    };
+  }
   return r;
 }
 
