@@ -312,6 +312,12 @@ export function summariseCancel(session, params = {}) {
   }
   if (session?.outcome !== "complete") gaps.push(`session outcome ${describe(session?.outcome)}, not complete`);
   if (session?.provenance?.cancel !== true) gaps.push("not a cancel-arm session (provenance.cancel is not true)");
+  else {
+    // productPathLib refuses cancel together with control or extensionIdle and sends no index request in those modes, so a record that
+    // claims both is contradictory evidence. The lib records each mode flag as `=== true`, so only an exact true counts here.
+    const modes = ["control", "extensionIdle"].filter((k) => session.provenance[k] === true);
+    if (modes.length > 0) gaps.push(`contradictory mode provenance: cancel is true together with ${modes.join(" and ")} (the harness refuses that combination and sends no index request in those modes)`);
+  }
   const verdict = violations.length > 0 ? "FAIL" : gaps.length > 0 ? "NOT_VERIFIED" : "PASS";
   const cap = (xs) => (xs.length > 10 ? [...xs.slice(0, 10), `... and ${xs.length - 10} more`] : xs);
   return {
