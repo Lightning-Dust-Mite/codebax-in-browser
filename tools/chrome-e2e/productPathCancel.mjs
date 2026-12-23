@@ -80,7 +80,8 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   // sentMs + ackLatencyMs (0.001 ms for float noise only); and a document cannot be destroyed before it was created. Session times are
   // relative to the session origin, which is taken before the first navigation begins and before any document can be attributed, so a
   // document created (hence destroyed) before the origin, a negative createdMs, cannot have happened in this session. A recorded lifetime
-  // must also equal destroyed minus created (1 ms for rounding), because offscreenOf derives it from exactly those two times. A record
+  // must also equal destroyed minus created (1 ms for rounding), because offscreenOf derives it from exactly those two times, and
+  // it can never be negative whatever the rounding tolerance (with equal endpoints a lifetime of -1 is still within 1 ms of 0). A record
   // that cannot all be true is a gap (NOT_VERIFIED), never a pass and never a measured violation. Negative releaseMs is NOT checked here:
   // it is legitimate (the document was destroyed before the 500 ms poll first saw the terminal status).
   const lifetime = o.lifetimeMs;
@@ -90,7 +91,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     finite(created) &&
     finite(destroyed) &&
     created <= destroyed &&
-    (!finite(lifetime) || Math.abs(lifetime - (destroyed - created)) > 1);
+    (!finite(lifetime) || lifetime < 0 || Math.abs(lifetime - (destroyed - created)) > 1);
   if (
     !finite(sent) ||
     sent < 0 ||
