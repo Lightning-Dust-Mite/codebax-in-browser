@@ -1061,3 +1061,76 @@ test("duplicate ids: a late-release violation with an unusable latency counts on
     assert.equal(s.counts.releasedLate + s.counts.ackTimeout, 1);
   }
 });
+
+// Mode provenance (CIB-42): productPathLib refuses cancel together with control or extensionIdle and sends no index request in those modes, so
+// a session that records cancel:true plus either flag is contradictory evidence. It must be NOT_VERIFIED (never PASS), a measured FAIL keeps its
+// precedence, and the sparse legacy shape (provenance without the mode flags, or the flags false) stays valid.
+const withProvenance = (n, provenance) => ({ ...session(n), provenance });
+const MODE_CONFLICTS = [
+  ["control", { cancel: true, control: true }],
+  ["extensionIdle", { cancel: true, extensionIdle: true }],
+  ["control and extensionIdle", { cancel: true, control: true, extensionIdle: true }],
+  ["control with the other flags explicit", { cancel: true, control: true, extensionIdle: false, sampleStorage: false }],
+  ["extensionIdle with sampleStorage", { cancel: true, control: false, extensionIdle: true, sampleStorage: true }],
+];
+
+test("REPRODUCTION: cancel:true with control or extensionIdle is NOT_VERIFIED, not PASS", () => {
+  for (const [name, p] of MODE_CONFLICTS) {
+    const s = summariseCancel(withProvenance(nav(), p));
+    assert.equal(s.verdict, "NOT_VERIFIED", name);
+    assert.ok(
+      s.reasons.some((x) => /contradict/.test(x) && /control|extensionIdle/.test(x)),
+      `${name}: ${s.reasons.join(" | ")}`,
+    );
+  }
+});
+
+test("mode provenance: the reason names the conflicting flag(s) exactly", () => {
+  const a = summariseCancel(withProvenance(nav(), { cancel: true, control: true })).reasons.join(" | ");
+  const b = summariseCancel(withProvenance(nav(), { cancel: true, extensionIdle: true })).reasons.join(" | ");
+  const c = summariseCancel(withProvenance(nav(), { cancel: true, control: true, extensionIdle: true })).reasons.join(" | ");
+  assert.match(a, /control/);
+  assert.doesNotMatch(a, /extensionIdle/);
+  assert.match(b, /extensionIdle/);
+  assert.doesNotMatch(b, /control/);
+  assert.match(c, /control/);
+  assert.match(c, /extensionIdle/);
+});
+
+test("mode provenance: a measured FAIL keeps precedence over the contradictory mode", () => {
+  const lateAck = nav({ cancel: { sentMs: 1000, ackLatencyMs: 400, outcome: "acked" }, terminal: { phase: "cancelled", tMs: 1500 } });
+  for (const [name, p] of MODE_CONFLICTS) {
+    assert.equal(summariseCancel(withProvenance(lateAck, p)).verdict, "FAIL", name);
+  }
+});
+
+test("mode provenance: valid sparse and legacy provenance stays PASS", () => {
+  const ok = [
+    { cancel: true },
+    { cancel: true, control: false },
+    { cancel: true, extensionIdle: false },
+    { cancel: true, control: false, extensionIdle: false, sampleStorage: false },
+    { cancel: true, control: false, extensionIdle: false, sampleStorage: true },
+    { cancel: true, sampleStorage: true },
+  ];
+  for (const p of ok) assert.equal(summariseCancel(withProvenance(nav(), p)).verdict, "PASS", JSON.stringify(p));
+});
+
+test("mode provenance: only an exact true counts as a mode flag (the lib records === true), so loose values do not add a conflict", () => {
+  for (const v of ["true", 1, "yes", null, undefined, {}, []]) {
+    assert.equal(summariseCancel(withProvenance(nav(), { cancel: true, control: v })).verdict, "PASS", `control ${String(v)}`);
+    assert.equal(summariseCancel(withProvenance(nav(), { cancel: true, extensionIdle: v })).verdict, "PASS", `extensionIdle ${String(v)}`);
+  }
+});
+
+test("mode provenance: not-a-cancel-arm stays a gap with or without mode flags and is never PASS", () => {
+  for (const p of [{}, { control: true }, { extensionIdle: true }, { cancel: false, control: true }, { cancel: "true" }, undefined, null]) {
+    assert.notEqual(summariseCancel(withProvenance(nav(), p)).verdict, "PASS", JSON.stringify(p));
+  }
+});
+
+test("mode provenance: a hostile provenance never throws", () => {
+  for (const p of [[], "x", 7, true]) {
+    assert.doesNotThrow(() => summariseCancel(withProvenance(nav(), p)));
+  }
+});
