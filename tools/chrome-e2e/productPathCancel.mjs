@@ -40,8 +40,33 @@ const isMeasuredNonRelease = (o) => {
   return createdOk && !present(o.destroyedMs) && !present(o.releaseMs) && !present(o.lifetimeMs);
 };
 
-/** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. */
-export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
+/** True when the record explicitly says the index request was not started (refused, skipped, any other status, or a non-object reply).
+ * runSession builds `cancel` and `terminal` only after a started reply, so such a record cannot be a real cancellation. A missing
+ * indexReply, or one with no status, is not a contradiction (older and hand-built records omit it). Pure; never coerces. */
+const indexReplyContradicts = (nav) => {
+  const ir = nav?.indexReply;
+  if (ir === undefined || ir === null) return false;
+  if (typeof ir !== "object") return true;
+  return ir.status !== undefined && ir.status !== null && ir.status !== "started";
+};
+
+/** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. A record that would count as a
+ * proven cancellation but whose indexReply contradicts a started job is a gap (NOT_VERIFIED, invalid evidence), never a pass; every
+ * measured violation and every other gap keeps its verdict. */
+export function classifyNav(nav, limits) {
+  const r = classifyNavRecord(nav, limits);
+  if (r.cls === "cancelled" && indexReplyContradicts(nav)) {
+    const ir = nav.indexReply;
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `index reply ${typeof ir === "object" ? describe(ir.status) : describe(ir)} contradicts a started job, yet the record carries a cancel and a terminal status`,
+    };
+  }
+  return r;
+}
+
+function classifyNavRecord(nav, { ackLimitMs, releaseLimitMs }) {
   const ackLimitOk = validLimit(ackLimitMs);
   const releaseLimitOk = validLimit(releaseLimitMs);
   const c = nav?.cancel;
