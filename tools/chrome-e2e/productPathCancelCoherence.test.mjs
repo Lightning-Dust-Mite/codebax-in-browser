@@ -602,3 +602,89 @@ test("invalid and out-of-range ids stay excluded; a gap-only duplicate does not 
   assert.equal(gapDup.counts.cancelled, 0); // the id is counted once, by its worst record (the gap)
   assert.equal(gapDup.counts.invalidTiming, 1);
 });
+
+// An acked job that ends complete, partial or failed contradicts cancellation whatever the ack-latency record says; an unusable latency
+// is a gap only when no such terminal contradiction was observed. Offline fixtures only.
+const BAD_LATENCIES = [null, undefined, "50", -1, Number.NaN, Number.POSITIVE_INFINITY, {}, { toString: null }];
+const ackedWith = (lat, phase) => ({
+  nav: 1,
+  cancel: { outcome: "acked", ackLatencyMs: lat },
+  terminal: phase === undefined ? undefined : { phase },
+});
+
+test("REPRODUCTION: acked, missing or invalid latency, job ended complete/partial/failed is a measured FAIL, not a gap", () => {
+  for (const lat of BAD_LATENCIES)
+    for (const phase of ["complete", "partial", "failed"]) {
+      const r = classifyNav(ackedWith(lat, phase), LIMITS);
+      assert.equal(r.cls, "violation", `${String(typeof lat)} ${phase}`);
+      assert.match(
+        r.why,
+        new RegExp(`acked but the job ended ${phase}, not cancelled \\(ack latency .* is also unusable\\)`),
+      );
+      const s = summariseCancel(session(ackedWith(lat, phase)));
+      assert.equal(s.verdict, "FAIL");
+      assert.equal(s.counts.endedNotCancelled, 1);
+      assert.equal(s.counts.invalidTiming, 0);
+      assert.equal(s.counts.ackLate, 0);
+    }
+});
+
+test("an unusable latency with a cancelled, missing or unrecognised terminal stays NOT_VERIFIED", () => {
+  for (const lat of BAD_LATENCIES)
+    for (const phase of ["cancelled", undefined, "weird", "running"]) {
+      const r = classifyNav(ackedWith(lat, phase), LIMITS);
+      assert.equal(r.cls, "gap");
+      assert.equal(r.invalid, true);
+      assert.match(r.why, /^invalid ack latency /);
+      const s = summariseCancel(session(ackedWith(lat, phase)));
+      assert.equal(s.verdict, "NOT_VERIFIED");
+      assert.equal(s.counts.invalidTiming, 1);
+      assert.equal(s.counts.endedNotCancelled, 0);
+    }
+});
+
+test("a valid late ack keeps its priority over a terminal contradiction and is still counted as late", () => {
+  for (const phase of ["complete", "partial", "failed", "cancelled", undefined]) {
+    const r = classifyNav(ackedWith(900, phase), LIMITS);
+    assert.equal(r.cls, "violation");
+    assert.equal(r.late, true);
+    assert.match(r.why, /ack took 900 ms, above 250 ms/);
+  }
+  const s = summariseCancel(session(ackedWith(900, "complete")));
+  assert.equal(s.counts.ackLate, 1);
+  assert.equal(s.counts.endedNotCancelled, 0);
+});
+
+test("a valid in-limit ack with a contradicting terminal is unchanged (ended not cancelled, no unusable-latency note)", () => {
+  const r = classifyNav(ackedWith(50, "failed"), LIMITS);
+  assert.equal(r.cls, "violation");
+  assert.equal(r.why, "acked but the job ended failed, not cancelled");
+});
+
+test("ack-timeout and not-running keep their own verdicts whatever the terminal says", () => {
+  const timeout = { nav: 1, cancel: { outcome: "ack-timeout", ackLatencyMs: null }, terminal: { phase: "complete" } };
+  assert.equal(classifyNav(timeout, LIMITS).cls, "violation");
+  assert.match(classifyNav(timeout, LIMITS).why, /ack-timeout/);
+  const notRunning = {
+    nav: 1,
+    cancel: { outcome: "not-running", ackLatencyMs: null },
+    terminal: { phase: "complete" },
+  };
+  assert.equal(classifyNav(notRunning, LIMITS).cls, "gap");
+  assert.equal(classifyNav(notRunning, LIMITS).completedFirst, true);
+});
+
+test("duplicate ids: a terminal-contradiction violation with unusable latency counts once and beats a gap, in either order", () => {
+  const gapRec = ackedWith(null, "cancelled");
+  const failRec = ackedWith(null, "complete");
+  for (const navs of [
+    [gapRec, failRec],
+    [failRec, gapRec],
+  ]) {
+    const s = summariseCancel({ ...session(gapRec), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.endedNotCancelled, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.duplicate, 1);
+  }
+});
