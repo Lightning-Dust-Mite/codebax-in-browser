@@ -3,7 +3,7 @@ import test from "node:test";
 import { createProbeRegistry } from "./seededProbe.mjs";
 
 // In-memory only: a mocked fs with inodes records every call. No real file is created, written or removed.
-function mockFs(existing = {}) {
+function mockFs(existing = {}, { shortBy = 0, failFstat = false } = {}) {
   let nextIno = 100;
   const paths = new Map(); // path -> ino
   const content = new Map(); // ino -> string
@@ -39,6 +39,7 @@ function mockFs(existing = {}) {
       return fd;
     },
     fstatSync(fd) {
+      if (failFstat) throw Object.assign(new Error("EIO"), { code: "EIO" });
       return { dev: 1, ino: fds.get(fd) };
     },
     lstatSync(file) {
@@ -51,9 +52,15 @@ function mockFs(existing = {}) {
       calls.push(["ftruncate", fd]);
       content.set(fds.get(fd), "");
     },
-    writeSync(fd, text) {
+    writeSync(fd, text, _position, _encoding) {
       calls.push(["write", fd]);
+      const bytes = Buffer.byteLength(text, "utf8");
+      if (shortBy) {
+        content.set(fds.get(fd), text.slice(0, Math.max(0, text.length - shortBy)));
+        return Math.max(0, bytes - shortBy);
+      }
       content.set(fds.get(fd), text);
+      return bytes;
     },
     closeSync(fd) {
       calls.push(["close", fd]);
@@ -191,4 +198,41 @@ test("a non-EEXIST open failure is rethrown unchanged and nothing is tracked", (
   assert.throws(() => reg.claim(PROBE), boom);
   assert.deepEqual(reg.owned(), []);
   reg.releaseAll();
+});
+
+test("a short write fails before any tool can run and names the byte counts", () => {
+  const fs = mockFs({}, { shortBy: 3 });
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  assert.throws(() => reg.write(PROBE, "debugger;\n"), /short write to probe .* wrote 7 of 10 bytes/);
+});
+
+test("a complete multibyte write is accepted by comparing UTF-8 byte length, not character count", () => {
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  const text = "export const s = '\u00e9\u4e2d\ud83d\ude00';\n";
+  assert.ok(Buffer.byteLength(text, "utf8") > text.length);
+  reg.write(PROBE, text);
+  assert.equal(fs.text(PROBE), text);
+});
+
+test("a short write on a multibyte body is still rejected", () => {
+  const fs = mockFs({}, { shortBy: 1 });
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  assert.throws(() => reg.write(PROBE, "\u4e2d\u6587\n"), /short write/);
+});
+
+test("if the claimed file cannot be identified the descriptor is closed, the path is left alone and nothing is tracked", () => {
+  const fs = mockFs({}, { failFstat: true });
+  const reg = createProbeRegistry(fs);
+  assert.throws(() => reg.claim(PROBE), /EIO/);
+  assert.deepEqual(reg.owned(), []);
+  assert.equal(fs.openFds(), 0, "descriptor closed");
+  assert.equal(count(fs, "rm"), 0, "unidentified path never removed");
+  assert.equal(reg.release(PROBE), false);
+  reg.releaseAll();
+  assert.equal(count(fs, "rm"), 0);
+  assert.ok(fs.has(PROBE), "the created file is left for its owner");
 });
