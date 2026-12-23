@@ -1158,3 +1158,105 @@ test("mode provenance: a hostile provenance never throws", () => {
     assert.doesNotThrow(() => summariseCancel(withProvenance(nav(), p)));
   }
 });
+
+// Nav-level error evidence (CIB-42): the harness attaches nav.error only when that navigation went wrong (an index request that did not
+// start, or no terminal status within the timeout). A record that also carries a cancel, a terminal status and a release is therefore
+// contradictory evidence: it must be NOT_VERIFIED, never PASS. A measured violation keeps its FAIL, and a record with no error (the
+// shape of every clean run and of the sparse legacy fixtures) is unchanged.
+const NO_TERMINAL = "no terminal status within the timeout";
+const withError = (error, over = {}) => ({ ...nav(over), error });
+
+test("REPRODUCTION: an otherwise valid acked, cancelled and released nav that also says it had no terminal status is NOT_VERIFIED, not PASS", () => {
+  assert.equal(summariseCancel(session(nav())).verdict, "PASS");
+  const n = withError(NO_TERMINAL);
+  const r = classifyNav(n, LIMITS);
+  assert.equal(r.cls, "gap");
+  assert.equal(r.invalid, true);
+  const s = summariseCancel(session(n));
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.invalidTiming, 1);
+  assert.equal(s.counts.cancelled, 0);
+  assert.ok(
+    s.reasons.some((x) => /error/.test(x) && x.includes(NO_TERMINAL)),
+    s.reasons.join(" | "),
+  );
+});
+
+test("nav error: any present error value on a would-be proven cancellation is a gap", () => {
+  for (const e of [NO_TERMINAL, "index request refused: busy", "x", " ", true, 1, 0, {}, [], Object.create(null)]) {
+    const s = summariseCancel(session(withError(e)));
+    assert.equal(s.verdict, "NOT_VERIFIED", describeForTest(e));
+    assert.equal(s.counts.invalidTiming, 1, describeForTest(e));
+  }
+});
+const describeForTest = (e) => (typeof e === "object" && e !== null ? "object" : String(e));
+
+test("nav error: an absent error stays a pass (undefined, null and the empty string are not evidence)", () => {
+  for (const e of [undefined, null, ""]) {
+    assert.equal(summariseCancel(session(withError(e))).verdict, "PASS", describeForTest(e));
+  }
+  assert.equal(summariseCancel(session(nav())).verdict, "PASS");
+});
+
+test("nav error: a measured FAIL keeps its precedence over the contradictory error", () => {
+  const lateAck = withError(NO_TERMINAL, { cancel: { sentMs: 1000, ackLatencyMs: 400, outcome: "acked" } });
+  assert.equal(summariseCancel(session(lateAck)).verdict, "FAIL");
+  const neverReleased = withError(NO_TERMINAL, {
+    offscreen: { createdMs: 400, released: false, lifetimeMs: undefined, destroyedMs: undefined, releaseMs: undefined },
+  });
+  assert.equal(classifyNav(neverReleased, LIMITS).cls, "violation");
+  assert.equal(summariseCancel(session(neverReleased)).verdict, "FAIL");
+  const lateRelease = withError(NO_TERMINAL, {
+    terminal: { phase: "cancelled", tMs: 1500 },
+    offscreen: { createdMs: 400, destroyedMs: 31501, releaseMs: 30001, lifetimeMs: 31101, released: true },
+  });
+  assert.equal(classifyNav(lateRelease, LIMITS).cls, "violation");
+  assert.equal(summariseCancel(session(lateRelease)).verdict, "FAIL");
+});
+
+test("nav error: an error does not change a record that is already a measured violation or another gap", () => {
+  const ended = withError(NO_TERMINAL, { terminal: { phase: "complete", tMs: 1500 } });
+  assert.equal(classifyNav(ended, LIMITS).cls, "violation");
+  const e = summariseCancel(session(ended));
+  assert.equal(e.verdict, "FAIL");
+  assert.equal(e.counts.endedNotCancelled, 1);
+  assert.equal(e.counts.invalidTiming, 0);
+  const incoherent = withError(NO_TERMINAL, {
+    offscreen: { createdMs: 1800, destroyedMs: 1600, releaseMs: 100, lifetimeMs: -200 },
+  });
+  const plain = nav({ offscreen: { createdMs: 1800, destroyedMs: 1600, releaseMs: 100, lifetimeMs: -200 } });
+  assert.equal(classifyNav(incoherent, LIMITS).why, classifyNav(plain, LIMITS).why);
+  const g = summariseCancel(session(incoherent));
+  assert.equal(g.verdict, "NOT_VERIFIED");
+  assert.equal(g.counts.invalidTiming, 1);
+});
+
+test("nav error: only the record that carries the error is demoted; a clean sibling stays a proven cancellation", () => {
+  const two = {
+    ...session(nav()),
+    plan: { navigations: 2, releaseLimitMs: 30_000 },
+    navs: [nav(), { ...withError(NO_TERMINAL), nav: 2 }],
+  };
+  const s = summariseCancel(two);
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.cancelled, 1);
+  assert.equal(s.counts.invalidTiming, 1);
+  assert.ok(s.reasons.some((x) => x.startsWith("nav 2:")));
+  assert.equal(summariseCancel({ ...two, navs: [nav(), { ...nav(), nav: 2 }] }).verdict, "PASS");
+});
+
+test("nav error: a hostile error value never throws", () => {
+  for (const e of [
+    { toString: null },
+    {
+      toString() {
+        throw new Error("boom");
+      },
+    },
+    Object.create(null),
+    Symbol.iterator,
+    () => 1,
+  ]) {
+    assert.doesNotThrow(() => summariseCancel(session(withError(e))));
+  }
+});
