@@ -13,9 +13,14 @@ export const CANCEL_LABEL =
 
 const TERMINAL_OTHER = new Set(["complete", "partial", "failed"]);
 
-/** A usable threshold is a finite non-negative number. Anything else (a string, NaN, null, a negative) makes every comparison against it
- * false, so it must never be allowed to prove a pass: a check that needs it is a gap (NOT_VERIFIED). */
+/** A usable threshold is a finite non-negative number. Anything else is not used to judge: a string, NaN, an object or a negative would
+ * either make a comparison silently false (so a late release or ack could pass) or compare as nonsense, so a check that needs it is a gap
+ * (NOT_VERIFIED). Nullish values never get here: the caller falls back to the default first, and 0 is a valid limit. */
 const validLimit = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+/** Names an unusable limit for a reason string WITHOUT coercing it: String() on an object with a null or throwing toString would throw
+ * before any verdict and hide a measured violation. Numbers print as themselves (NaN, Infinity, -5 are safe); everything else by type. */
+const describeLimit = (x) =>
+  typeof x === "number" ? String(x) : x === null ? "null" : Array.isArray(x) ? "array" : `${typeof x} value`;
 
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. */
 export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
@@ -94,7 +99,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     return {
       cls: "gap",
       invalid: true,
-      why: `invalid release limit ${String(releaseLimitMs)}: release cannot be judged`,
+      why: `invalid release limit (${describeLimit(releaseLimitMs)}): release cannot be judged`,
       ...bounds,
     };
   if (lowerMs > releaseLimitMs)
@@ -115,7 +120,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     return {
       cls: "gap",
       invalid: true,
-      why: `invalid ack limit ${String(ackLimitMs)}: ack latency cannot be judged`,
+      why: `invalid ack limit (${describeLimit(ackLimitMs)}): ack latency cannot be judged`,
       ...bounds,
     };
   return { cls: "cancelled", ...bounds };
@@ -153,8 +158,8 @@ export function summariseCancel(session, params = {}) {
   };
   const violations = [];
   const gaps = [];
-  if (!validLimit(ackLimitMs)) gaps.push(`invalid ack limit ${String(ackLimitMs)}`);
-  if (!validLimit(releaseLimitMs)) gaps.push(`invalid release limit ${String(releaseLimitMs)}`);
+  if (!validLimit(ackLimitMs)) gaps.push(`invalid ack limit (${describeLimit(ackLimitMs)})`);
+  if (!validLimit(releaseLimitMs)) gaps.push(`invalid release limit (${describeLimit(releaseLimitMs)})`);
   let observedMax = null;
   let upperMax = null;
   const plannedOk = Number.isInteger(expected) && expected >= 1;
