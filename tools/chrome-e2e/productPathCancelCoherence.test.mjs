@@ -1070,7 +1070,10 @@ const MODE_CONFLICTS = [
   ["control", { cancel: true, control: true }],
   ["extensionIdle", { cancel: true, extensionIdle: true }],
   ["control and extensionIdle", { cancel: true, control: true, extensionIdle: true }],
-  ["control with the other flags explicit", { cancel: true, control: true, extensionIdle: false, sampleStorage: false }],
+  [
+    "control with the other flags explicit",
+    { cancel: true, control: true, extensionIdle: false, sampleStorage: false },
+  ],
   ["extensionIdle with sampleStorage", { cancel: true, control: false, extensionIdle: true, sampleStorage: true }],
 ];
 
@@ -1088,7 +1091,9 @@ test("REPRODUCTION: cancel:true with control or extensionIdle is NOT_VERIFIED, n
 test("mode provenance: the reason names the conflicting flag(s) exactly", () => {
   const a = summariseCancel(withProvenance(nav(), { cancel: true, control: true })).reasons.join(" | ");
   const b = summariseCancel(withProvenance(nav(), { cancel: true, extensionIdle: true })).reasons.join(" | ");
-  const c = summariseCancel(withProvenance(nav(), { cancel: true, control: true, extensionIdle: true })).reasons.join(" | ");
+  const c = summariseCancel(withProvenance(nav(), { cancel: true, control: true, extensionIdle: true })).reasons.join(
+    " | ",
+  );
   assert.match(a, /control/);
   assert.doesNotMatch(a, /extensionIdle/);
   assert.match(b, /extensionIdle/);
@@ -1098,7 +1103,10 @@ test("mode provenance: the reason names the conflicting flag(s) exactly", () => 
 });
 
 test("mode provenance: a measured FAIL keeps precedence over the contradictory mode", () => {
-  const lateAck = nav({ cancel: { sentMs: 1000, ackLatencyMs: 400, outcome: "acked" }, terminal: { phase: "cancelled", tMs: 1500 } });
+  const lateAck = nav({
+    cancel: { sentMs: 1000, ackLatencyMs: 400, outcome: "acked" },
+    terminal: { phase: "cancelled", tMs: 1500 },
+  });
   for (const [name, p] of MODE_CONFLICTS) {
     assert.equal(summariseCancel(withProvenance(lateAck, p)).verdict, "FAIL", name);
   }
@@ -1118,13 +1126,29 @@ test("mode provenance: valid sparse and legacy provenance stays PASS", () => {
 
 test("mode provenance: only an exact true counts as a mode flag (the lib records === true), so loose values do not add a conflict", () => {
   for (const v of ["true", 1, "yes", null, undefined, {}, []]) {
-    assert.equal(summariseCancel(withProvenance(nav(), { cancel: true, control: v })).verdict, "PASS", `control ${String(v)}`);
-    assert.equal(summariseCancel(withProvenance(nav(), { cancel: true, extensionIdle: v })).verdict, "PASS", `extensionIdle ${String(v)}`);
+    assert.equal(
+      summariseCancel(withProvenance(nav(), { cancel: true, control: v })).verdict,
+      "PASS",
+      `control ${String(v)}`,
+    );
+    assert.equal(
+      summariseCancel(withProvenance(nav(), { cancel: true, extensionIdle: v })).verdict,
+      "PASS",
+      `extensionIdle ${String(v)}`,
+    );
   }
 });
 
 test("mode provenance: not-a-cancel-arm stays a gap with or without mode flags and is never PASS", () => {
-  for (const p of [{}, { control: true }, { extensionIdle: true }, { cancel: false, control: true }, { cancel: "true" }, undefined, null]) {
+  for (const p of [
+    {},
+    { control: true },
+    { extensionIdle: true },
+    { cancel: false, control: true },
+    { cancel: "true" },
+    undefined,
+    null,
+  ]) {
     assert.notEqual(summariseCancel(withProvenance(nav(), p)).verdict, "PASS", JSON.stringify(p));
   }
 });
