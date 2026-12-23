@@ -1,11 +1,12 @@
 // node --test tools/chrome-e2e/readyMarker.test.mjs: deterministic proofs of the readiness-marker protocol (CIB-42 signal test).
 // Pure fakes only: no real files, processes, signals or timers.
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { awaitMarker, parseMarker } from "./readyMarker.mjs";
+import { awaitMarker, parseMarker, raceWithTimeout, trackChild } from "./readyMarker.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = "/var/folders/xw/T/cbx-kill-bundle-FSBqb5";
@@ -136,11 +137,225 @@ test("the loop always terminates: every scripted failure shape ends within timeo
   }
 });
 
-test("the signal test uses the protocol: atomic marker write, bounded wait, and a guard that never leaves its child running", () => {
+// ---- deadline semantics: monotonic clock, clamped sleeps, no late success ----
+
+test("a 3 ms timeout against a 25 ms poll sleeps only the 3 ms left and never past the deadline", async () => {
+  const c = clock();
+  const slept = [];
+  const sleep = async (ms) => {
+    slept.push(ms);
+    await c.sleep(ms);
+  };
+  const r = await awaitMarker({
+    read: () => (c.t >= 25 ? COMPLETE : undefined),
+    childExit: () => null,
+    now: c.now,
+    sleep,
+    timeoutMs: 3,
+    pollMs: 25,
+  });
+  assert.deepEqual(r, { ok: false, reason: "timeout", last: "absent" });
+  assert.deepEqual(slept, [3]);
+  assert.equal(c.t, 3);
+});
+
+test("a marker that appears exactly at the deadline is accepted; one a tick later is not", async () => {
+  const at = clock();
+  const ok = await awaitMarker({
+    read: () => (at.t >= 3 ? COMPLETE : undefined),
+    childExit: () => null,
+    now: at.now,
+    sleep: at.sleep,
+    timeoutMs: 3,
+    pollMs: 25,
+  });
+  assert.deepEqual(ok, { ok: true, value: BUNDLE });
+  const after = clock();
+  const late = await awaitMarker({
+    read: () => (after.t >= 4 ? COMPLETE : undefined),
+    childExit: () => null,
+    now: after.now,
+    sleep: after.sleep,
+    timeoutMs: 3,
+    pollMs: 25,
+  });
+  assert.deepEqual(late, { ok: false, reason: "timeout", last: "absent" });
+});
+
+test("a late success is a timeout: a sleep that overshoots the deadline is not followed by a read that accepts the marker", async () => {
+  const c = clock();
+  let reads = 0;
+  const jitter = async (ms) => {
+    await c.sleep(ms + 20); // the scheduler wakes 20 ms late
+  };
+  const r = await awaitMarker({
+    read: () => {
+      reads += 1;
+      return c.t >= 10 ? COMPLETE : undefined;
+    },
+    childExit: () => null,
+    now: c.now,
+    sleep: jitter,
+    timeoutMs: 3,
+    pollMs: 25,
+  });
+  assert.deepEqual(r, { ok: false, reason: "timeout", last: "absent" });
+  assert.equal(reads, 1);
+});
+
+test("the deadline is measured on the injected clock only: wall time moving backwards or forwards changes nothing", async () => {
+  const realNow = Date.now;
+  try {
+    Date.now = () => 0; // a frozen wall clock must not matter
+    const c = clock();
+    const r = await run(c, [undefined], [null], { timeoutMs: 100, pollMs: 25 });
+    assert.deepEqual(r, { ok: false, reason: "timeout", last: "absent" });
+    Date.now = () => Number.MAX_SAFE_INTEGER; // nor a wall clock jumping forward
+    const c2 = clock();
+    assert.deepEqual(await run(c2, [undefined, COMPLETE], [null], { timeoutMs: 100, pollMs: 25 }), {
+      ok: true,
+      value: BUNDLE,
+    });
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test("invalid timing configuration is refused up front, not run unbounded", async () => {
+  for (const opts of [
+    { timeoutMs: -1 },
+    { timeoutMs: Number.NaN },
+    { pollMs: 0 },
+    { pollMs: -5 },
+    { pollMs: Number.POSITIVE_INFINITY },
+  ]) {
+    const c = clock();
+    const r = await run(c, [undefined], [null], opts);
+    assert.deepEqual(r, { ok: false, reason: "bad-config", last: "absent" }, JSON.stringify(opts));
+    assert.equal(c.reads, 0);
+  }
+});
+
+// ---- child tracking: spawn failure and immediate exit ----
+
+/** A fake child: an EventEmitter with a stderr stream, no process at all. */
+const fakeChild = () => Object.assign(new EventEmitter(), { stderr: new EventEmitter() });
+
+test("a spawn failure (an 'error' event, no 'exit') is a terminal state, not an unhandled error", async () => {
+  const child = fakeChild();
+  const tracked = trackChild(child);
+  assert.equal(child.listenerCount("error"), 1);
+  assert.equal(tracked.state(), null);
+  assert.doesNotThrow(() => child.emit("error", Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" })));
+  assert.deepEqual(tracked.state(), { error: "spawn ENOENT" });
+  assert.deepEqual(await tracked.exited, { error: "spawn ENOENT" });
+  const c = clock();
+  const r = await awaitMarker({
+    read: () => undefined,
+    childExit: tracked.state,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 10_000,
+  });
+  assert.deepEqual(r, { ok: false, reason: "child-exited", last: "absent", exit: { error: "spawn ENOENT" } });
+  assert.equal(c.sleeps, 0);
+});
+
+test("an exit is recorded once as { code, signal }; a later error or exit does not replace the first terminal state", async () => {
+  const child = fakeChild();
+  const tracked = trackChild(child);
+  child.emit("exit", 143, null);
+  child.emit("error", new Error("late"));
+  assert.deepEqual(tracked.state(), { code: 143, signal: null });
+  assert.deepEqual(await tracked.exited, { code: 143, signal: null });
+  const killed = trackChild(Object.assign(new EventEmitter(), { stderr: null }));
+  assert.equal(killed.state(), null);
+});
+
+test("an immediate exit before any marker is reported at once, with the child's stderr captured", async () => {
+  const child = fakeChild();
+  const tracked = trackChild(child);
+  child.stderr.emit("data", "Error: boom\n");
+  child.emit("exit", 1, null);
+  const c = clock();
+  const r = await awaitMarker({
+    read: () => undefined,
+    childExit: tracked.state,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 10_000,
+  });
+  assert.deepEqual(r, { ok: false, reason: "child-exited", last: "absent", exit: { code: 1, signal: null } });
+  assert.equal(c.sleeps, 0);
+  assert.equal(tracked.stderr(), "Error: boom\n");
+});
+
+test("an immediate exit after a complete marker still yields the marker", async () => {
+  const child = fakeChild();
+  const tracked = trackChild(child);
+  child.emit("exit", 0, null);
+  const c = clock();
+  const r = await awaitMarker({ read: () => COMPLETE, childExit: tracked.state, now: c.now, sleep: c.sleep });
+  assert.deepEqual(r, { ok: true, value: BUNDLE });
+});
+
+// ---- the timeout timer must not outlive the race ----
+
+/** Fake timers: nothing really waits; the test fires or clears the timer by hand. */
+const fakeTimers = () => {
+  const t = { handles: [], cleared: [] };
+  t.setTimeout = (fn, ms) => {
+    const handle = {
+      fn,
+      ms,
+      unrefd: false,
+      unref() {
+        this.unrefd = true;
+        return this;
+      },
+    };
+    t.handles.push(handle);
+    return handle;
+  };
+  t.clearTimeout = (handle) => t.cleared.push(handle);
+  return t;
+};
+
+test("a promise that settles first clears the timeout timer, which is unref'd (no 10 s hold on the runner)", async () => {
+  const t = fakeTimers();
+  const r = await raceWithTimeout(Promise.resolve({ c: 0 }), 10_000, t);
+  assert.deepEqual(r, { timedOut: false, value: { c: 0 } });
+  assert.equal(t.handles.length, 1);
+  assert.equal(t.handles[0].ms, 10_000);
+  assert.equal(t.handles[0].unrefd, true);
+  assert.deepEqual(t.cleared, [t.handles[0]]);
+});
+
+test("when the timer fires first the race reports a timeout and still clears it", async () => {
+  const t = fakeTimers();
+  const never = new Promise(() => {});
+  const pending = raceWithTimeout(never, 10_000, t);
+  t.handles[0].fn();
+  assert.deepEqual(await pending, { timedOut: true });
+  assert.deepEqual(t.cleared, [t.handles[0]]);
+});
+
+test("a rejection propagates and the timer is still cleared", async () => {
+  const t = fakeTimers();
+  await assert.rejects(raceWithTimeout(Promise.reject(new Error("nope")), 10_000, t), /nope/);
+  assert.equal(t.cleared.length, 1);
+});
+
+test("the signal test uses the protocol: atomic marker write, bounded monotonic wait, tracked child, cleared timers and a guard that never leaves its child running", () => {
   const src = readFileSync(path.join(here, "recoveryKill.test.mjs"), "utf8");
   assert.match(src, /from "\.\/readyMarker\.mjs"/);
   assert.match(src, /awaitMarker\(/);
+  assert.match(src, /trackChild\(child\)/);
+  assert.match(src, /raceWithTimeout\(/);
+  assert.match(src, /performance\.now/);
   assert.match(src, /renameSync\(/);
   assert.doesNotMatch(src, /while \(!existsSync\(marker\)/);
+  assert.doesNotMatch(src, /Promise\.race\(\[exited/);
+  assert.doesNotMatch(src, /now: Date\.now/);
   assert.match(src, /finally \{[\s\S]*child\.kill\("SIGKILL"\)/);
 });

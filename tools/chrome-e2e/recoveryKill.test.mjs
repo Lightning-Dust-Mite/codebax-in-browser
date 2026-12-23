@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { awaitMarker } from "./readyMarker.mjs";
+import { awaitMarker, raceWithTimeout, trackChild } from "./readyMarker.mjs";
 import {
   accountingProblems,
   cleanupTracked,
@@ -355,17 +355,8 @@ setInterval(() => {}, 1000);
 `,
     );
     const child = spawn(process.execPath, [script], { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (d) => {
-      stderr += d;
-    });
-    let exit = null;
-    const exited = new Promise((resolve) =>
-      child.once("exit", (c, s) => {
-        exit = { c, s };
-        resolve({ c, s });
-      }),
-    );
+    // trackChild also listens for 'error': a failed spawn may never emit 'exit' and would otherwise be an unhandled error.
+    const tracked = trackChild(child);
     try {
       const ready = await awaitMarker({
         read: () => {
@@ -376,22 +367,23 @@ setInterval(() => {}, 1000);
             throw error;
           }
         },
-        childExit: () => exit,
-        now: Date.now,
+        childExit: tracked.state,
+        now: () => performance.now(),
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         timeoutMs: 10_000,
       });
-      assert.ok(ready.ok, `the child announced readiness: ${JSON.stringify(ready)} ${stderr}`);
+      assert.ok(ready.ok, `the child announced readiness: ${JSON.stringify(ready)} ${tracked.stderr()}`);
       const bundle = ready.value;
       assert.ok(existsSync(bundle), "the child created and tracked its temp dir");
       child.kill(sig);
-      const result = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 10_000))]);
-      assert.notEqual(result, "timeout", "the child exits after the signal");
-      assert.equal(result.c, code);
+      const raced = await raceWithTimeout(tracked.exited, 10_000);
+      assert.equal(raced.timedOut, false, "the child exits after the signal");
+      assert.equal(raced.value.error, undefined, "the child did not fail to run");
+      assert.equal(raced.value.code, code);
       assert.equal(existsSync(bundle), false, "the tracked temp dir is gone after " + sig);
     } finally {
       // Whatever failed above, this test never leaves its own interval child running.
-      if (exit === null) child.kill("SIGKILL");
+      if (tracked.state() === null) child.kill("SIGKILL");
     }
     rmSync(work, { recursive: true, force: true });
   }
