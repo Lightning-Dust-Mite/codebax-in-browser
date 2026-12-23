@@ -1260,3 +1260,72 @@ test("nav error: a hostile error value never throws", () => {
     assert.doesNotThrow(() => summariseCancel(session(withError(e))));
   }
 });
+
+test("REPRODUCTION: a session that reports outcome complete but carries an error is NOT_VERIFIED, not PASS", () => {
+  // productPathLib sets a session-level error only on an interrupted snapshot (outcome aborted) or a thrown failure (outcome error); a
+  // complete session never has one, so "complete" together with an error is contradictory evidence.
+  const s = { ...session(nav()), error: "session in progress or interrupted" };
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.equal(r.reasons.length, 1);
+  assert.match(
+    r.reasons[0],
+    /session error .*session in progress or interrupted.* contradicts a session that reports outcome complete/,
+  );
+  // honest counts: the navigation itself is still the proven cancellation it is, nothing is invented or hidden
+  assert.equal(r.counts.cancelled, 1);
+  assert.equal(r.counts.navigations, 1);
+  assert.equal(r.counts.missing, 0);
+  assert.equal(r.counts.invalidTiming, 0);
+});
+
+test("a clean session stays PASS whatever shape an absent session error takes", () => {
+  assert.equal(summariseCancel(session(nav())).verdict, "PASS");
+  for (const error of [undefined, null, ""]) {
+    const r = summariseCancel({ ...session(nav()), error });
+    assert.equal(r.verdict, "PASS", JSON.stringify(error));
+    assert.deepEqual(r.reasons, []);
+  }
+});
+
+test("any present session error beside outcome complete is a gap, whatever its type", () => {
+  for (const error of ["x", " ", "interrupted", { message: "x" }, ["x"], 0, false, 7]) {
+    const r = summariseCancel({ ...session(nav()), error });
+    assert.equal(r.verdict, "NOT_VERIFIED", JSON.stringify(error));
+    assert.ok(
+      r.reasons.some((x) => x.startsWith("session error ")),
+      JSON.stringify(error),
+    );
+  }
+});
+
+test("sessions that are not complete keep exactly their existing reasons (no duplicate session-error gap)", () => {
+  for (const [outcome, error] of [
+    ["aborted", "session in progress or interrupted"],
+    ["error", "boom"],
+    ["aborted", undefined],
+  ]) {
+    const r = summariseCancel({ ...session(nav()), outcome, ...(error === undefined ? {} : { error }) });
+    assert.equal(r.verdict, "NOT_VERIFIED");
+    assert.match(r.reasons[0], new RegExp(`^session outcome .*${outcome}.*, not complete$`));
+    assert.equal(r.reasons.length, 1);
+    assert.ok(!r.reasons[0].startsWith("session error"));
+  }
+});
+
+test("a measured violation keeps FAIL precedence over a session-error gap, and the counts stay honest", () => {
+  const late = nav({ cancel: { ackLatencyMs: 900 } });
+  const r = summariseCancel({ ...session(late), error: "session in progress or interrupted" });
+  assert.equal(r.verdict, "FAIL");
+  assert.equal(r.counts.ackLate, 1);
+  assert.equal(r.counts.cancelled, 0);
+  assert.match(r.reasons[0], /^nav 1: ack took 900 ms/);
+  assert.ok(r.reasons.some((x) => x.startsWith("session error ")));
+  // and a session error does not change the other gap reasons: a missing record is still reported with its count
+  const two = { ...session(nav()), plan: { navigations: 2, releaseLimitMs: 30_000 }, error: "boom" };
+  const m = summariseCancel(two);
+  assert.equal(m.verdict, "NOT_VERIFIED");
+  assert.equal(m.counts.missing, 1);
+  assert.ok(m.reasons.some((x) => /1 of 2 planned navigations have no valid record/.test(x)));
+  assert.ok(m.reasons.some((x) => x.startsWith("session error ")));
+});
