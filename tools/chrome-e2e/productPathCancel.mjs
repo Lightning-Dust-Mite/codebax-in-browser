@@ -207,7 +207,11 @@ export function summariseCancel(session, params = {}) {
   let upperMax = null;
   const plannedOk = Number.isInteger(expected) && expected >= 1;
   if (!plannedOk) gaps.push(`invalid planned navigation count ${describe(expected)}`);
-  const seen = new Set();
+  // Out-of-range ids are excluded and reported. Every other record is classified and grouped by navigation id, and each id is counted once, by
+  // its worst record (violation over gap over cancelled; the earliest wins a tie). A repeated id is still a gap of its own (exact-once
+  // coverage), but it can neither hide a measured violation nor be counted twice, and the verdict does not depend on the order of the records.
+  const rank = { violation: 2, gap: 1, cancelled: 0 };
+  const byId = new Map();
   for (const n of navs) {
     const id = n?.nav;
     if (!plannedOk || !Number.isInteger(id) || id < 1 || id > expected) {
@@ -215,13 +219,17 @@ export function summariseCancel(session, params = {}) {
       gaps.push(`navigation id ${describe(id)} is not an integer in 1..${describe(expected)}`);
       continue;
     }
-    if (seen.has(id)) {
+    const r = classifyNav(n, { ackLimitMs, releaseLimitMs });
+    const prior = byId.get(id);
+    if (prior === undefined) byId.set(id, { n, r });
+    else {
       counts.duplicate += 1;
       gaps.push(`navigation ${id} appears more than once`);
-      continue;
+      if (rank[r.cls] > rank[prior.r.cls]) byId.set(id, { n, r });
     }
-    seen.add(id);
-    const r = classifyNav(n, { ackLimitMs, releaseLimitMs });
+  }
+  const seen = new Set(byId.keys());
+  for (const [id, { n, r }] of byId) {
     const lat = n?.cancel?.ackLatencyMs;
     if (typeof lat === "number" && Number.isFinite(lat) && lat >= 0)
       counts.maxAckLatencyMs = counts.maxAckLatencyMs === null ? lat : Math.max(counts.maxAckLatencyMs, lat);
