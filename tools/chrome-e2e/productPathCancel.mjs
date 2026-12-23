@@ -60,12 +60,31 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   const o = nav.offscreen ?? {};
   if (o.createdMs === null || o.createdMs === undefined)
     return { cls: "gap", why: "no offscreen document observed, so release was not measured" };
-  if (o.released !== true)
+  // offscreenOf always emits a boolean `released` (allDestroyed && releaseMs !== null). Anything else is a malformed record, not a measured
+  // non-release: a gap. A true never-released record has released === false with destroyedMs, releaseMs and lifetimeMs all null (not every
+  // document destroyed), and a createdMs inside this session (not before the origin); a record that says false yet carries destruction
+  // data, or whose document predates the session, contradicts itself and is a gap too.
+  if (typeof o.released !== "boolean")
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `invalid released flag (${describe(o.released)}): release cannot be judged`,
+    };
+  if (o.released === false) {
+    const present = (x) => x !== null && x !== undefined;
+    const createdOk = typeof o.createdMs === "number" && Number.isFinite(o.createdMs) && o.createdMs >= 0;
+    if (!createdOk || present(o.destroyedMs) || present(o.releaseMs) || present(o.lifetimeMs))
+      return {
+        cls: "gap",
+        invalid: true,
+        why: `inconsistent never-released evidence (created ${describe(o.createdMs)}, destroyed ${describe(o.destroyedMs)}, release ${describe(o.releaseMs)}, lifetime ${describe(o.lifetimeMs)})`,
+      };
     return {
       cls: "violation",
       why: "offscreen document created and never seen released after cancel",
       notReleased: true,
     };
+  }
   // The terminal status is only seen when a 500 ms poll returns, after the job really ended. The true terminal moment T lies between the
   // moment the cancel was SENT and the first OBSERVATION of the terminal status, so the true release R = destroyed - T is bounded:
   //   lower = destroyed - observation (the poll-relative figure releaseMs records; negative when destroyed before the poll saw it),
