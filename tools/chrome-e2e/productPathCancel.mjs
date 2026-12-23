@@ -77,8 +77,20 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   const destroyed = o.destroyedMs;
   const created = o.createdMs;
   // Time coherence: the status poll starts only after the acknowledgement, so the first terminal observation cannot precede
-  // sentMs + ackLatencyMs (0.001 ms for float noise only); and a document cannot be destroyed before it was created. A record that cannot
-  // all be true is a gap (NOT_VERIFIED), never a pass and never a measured violation.
+  // sentMs + ackLatencyMs (0.001 ms for float noise only); and a document cannot be destroyed before it was created. Session times are
+  // relative to the session origin, which is taken before the first navigation begins and before any document can be attributed, so a
+  // document created (hence destroyed) before the origin, a negative createdMs, cannot have happened in this session. A recorded lifetime
+  // must also equal destroyed minus created (1 ms for rounding), because offscreenOf derives it from exactly those two times. A record
+  // that cannot all be true is a gap (NOT_VERIFIED), never a pass and never a measured violation. Negative releaseMs is NOT checked here:
+  // it is legitimate (the document was destroyed before the 500 ms poll first saw the terminal status).
+  const lifetime = o.lifetimeMs;
+  const lifetimeBad =
+    lifetime !== undefined &&
+    lifetime !== null &&
+    finite(created) &&
+    finite(destroyed) &&
+    created <= destroyed &&
+    (!finite(lifetime) || Math.abs(lifetime - (destroyed - created)) > 1);
   if (
     !finite(sent) ||
     sent < 0 ||
@@ -87,12 +99,14 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     !finite(created) ||
     sent > seen ||
     seen < sent + c.ackLatencyMs - 0.001 ||
-    created > destroyed
+    created < 0 ||
+    created > destroyed ||
+    lifetimeBad
   )
     return {
       cls: "gap",
       invalid: true,
-      why: `invalid release evidence (cancel sent ${describe(sent)} acked after ${describe(c.ackLatencyMs)} ms, terminal observed ${describe(seen)}, offscreen created ${describe(created)}, destroyed ${describe(destroyed)})`,
+      why: `invalid release evidence (cancel sent ${describe(sent)} acked after ${describe(c.ackLatencyMs)} ms, terminal observed ${describe(seen)}, offscreen created ${describe(created)}, destroyed ${describe(destroyed)}${lifetimeBad ? `, lifetime ${describe(lifetime)}` : ""})`,
     };
   const lowerMs = destroyed - seen;
   const upperMs = destroyed - sent;
