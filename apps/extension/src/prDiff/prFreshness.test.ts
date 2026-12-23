@@ -19,7 +19,13 @@ const identity = (over: PrIdentity = {}): PrIdentity => ({
   baseSha: B1,
   ...over,
 });
-const compare = (over = {}) => ({ requestedBaseSha: B1, requestedHeadSha: H, mergeBaseSha: M, ...over });
+const compare = (over = {}) => ({
+  requestedBaseSha: B1,
+  requestedHeadSha: H,
+  echoedHeadSha: H,
+  mergeBaseSha: M,
+  ...over,
+});
 const rows = { headSha: H, mergeBaseSha: M };
 const run = (o: Partial<Parameters<typeof confirmFresh>[0]> = {}) =>
   confirmFresh({ hint: rows, first: identity(), compare: compare(), closing: identity(), ...o });

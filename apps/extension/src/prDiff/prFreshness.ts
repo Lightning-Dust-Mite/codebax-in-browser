@@ -16,8 +16,19 @@ export type PrIdentity = {
   baseSha?: unknown;
 };
 
-/** The compare call that was made and its answer: keyed on immutable SHAs, never on a branch name. */
-export type CompareAnswer = { requestedBaseSha?: unknown; requestedHeadSha?: unknown; mergeBaseSha?: unknown };
+/**
+ * The compare call that was made and its answer: keyed on immutable SHAs, never on a branch name. `requestedBaseSha` and `requestedHeadSha`
+ * are what the request asked for; they are never proof of what the response is about. The response proves its own head through one named
+ * source (ADR-0023 sections 3.3 and 6.2): `echoedHeadSha`, the echo of the requested head where the response carries one, otherwise
+ * `lastCommitSha`, the SHA of the last `commits[]` element (used only when there is no echo).
+ */
+export type CompareAnswer = {
+  requestedBaseSha?: unknown;
+  requestedHeadSha?: unknown;
+  mergeBaseSha?: unknown;
+  echoedHeadSha?: unknown;
+  lastCommitSha?: unknown;
+};
 
 export type FreshnessRefusal = PairRefusal | "bad-identity" | "not-open" | "fork" | "compare-unkeyed";
 
@@ -97,6 +108,13 @@ export function confirmFresh(args: {
     return refuse("compare-unkeyed");
   if (!SHA40.test(compare.requestedBaseSha) || !SHA40.test(compare.requestedHeadSha)) return refuse("compare-unkeyed");
   if (compare.requestedBaseSha !== first.baseSha || compare.requestedHeadSha !== first.headSha) return refuse("stale");
+  // The response must prove its own head: the echo where it carries one (even a malformed one is not replaced by the last element), else
+  // the last commits[] element. Nothing from the request stands in for it. No proof, or a different head, is stale; a malformed value is a
+  // bad SHA. A cut or empty commit list has no valid last element and so no proof.
+  const proof = compare.echoedHeadSha !== undefined ? compare.echoedHeadSha : compare.lastCommitSha;
+  if (proof === undefined) return refuse("stale");
+  if (typeof proof !== "string" || !SHA40.test(proof)) return refuse("bad-sha");
+  if (proof !== first.headSha) return refuse("stale");
   // From here the freshly confirmed pair is judged exactly like any confirmation: the rendered rows' hints must equal it.
   return confirmPair(hint, { headSha: first.headSha, mergeBaseSha: compare.mergeBaseSha });
 }
