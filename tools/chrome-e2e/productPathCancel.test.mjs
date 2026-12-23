@@ -299,7 +299,11 @@ test("timings: a negative or non-finite ack latency and a non-finite release are
     ).verdict,
     "PASS",
   );
-  assert.equal(summariseCancel(withOff({ released: false, releaseMs: null })).verdict, "FAIL");
+  // a never-released record as the driver emits it (offscreenOf): not every document destroyed, so no destruction time, release time or lifetime
+  assert.equal(
+    summariseCancel(withOff({ released: false, destroyedMs: null, releaseMs: null, lifetimeMs: null })).verdict,
+    "FAIL",
+  );
 });
 
 test("a measured violation is not hidden by a missing terminal status: acked at 251 ms with no terminal is FAIL, at 250 ms NOT_VERIFIED", async () => {
