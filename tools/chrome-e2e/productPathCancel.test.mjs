@@ -292,7 +292,13 @@ test("timings: a negative or non-finite ack latency and a non-finite release are
     assert.equal(summariseCancel(withOff({ released: true, releaseMs: bad })).verdict, "NOT_VERIFIED", String(bad));
   // destroyed 50 ms before the poll saw the terminal status: negative, meaningful, within the limit
   const seen = r.navs[0].terminal.tMs;
-  assert.equal(summariseCancel(withOff({ released: true, destroyedMs: seen - 50, releaseMs: -50 })).verdict, "PASS");
+  const created = r.navs[0].offscreen.createdMs;
+  assert.equal(
+    summariseCancel(
+      withOff({ released: true, destroyedMs: seen - 50, releaseMs: -50, lifetimeMs: seen - 50 - created }),
+    ).verdict,
+    "PASS",
+  );
   assert.equal(summariseCancel(withOff({ released: false, releaseMs: null })).verdict, "FAIL");
 });
 
