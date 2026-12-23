@@ -31,6 +31,15 @@ const describe = (x) =>
       : `${typeof x} value`
     : String(x);
 
+/** True only for a self-consistent never-released record: `released` is the boolean false, the document was created inside the session
+ * (finite, not before the origin) and no destruction, release or lifetime data is present. Pure; reads nothing else. */
+const isMeasuredNonRelease = (o) => {
+  if (o === null || typeof o !== "object" || o.released !== false) return false;
+  const present = (x) => x !== null && x !== undefined;
+  const createdOk = typeof o.createdMs === "number" && Number.isFinite(o.createdMs) && o.createdMs >= 0;
+  return createdOk && !present(o.destroyedMs) && !present(o.releaseMs) && !present(o.lifetimeMs);
+};
+
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. */
 export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   const ackLimitOk = validLimit(ackLimitMs);
@@ -53,7 +62,9 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   // that was acked and then ended complete, partial or failed contradicts cancellation whatever the latency record says, so an unusable
   // latency is a gap only when no such terminal contradiction was observed.
   const latencyBad = typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0;
-  if (latencyBad && !TERMINAL_OTHER.has(phase))
+  // A measured non-release (a cancelled job whose offscreen document was created and never released) does not use the ack latency
+  // either, so an unusable latency does not turn it into a gap. Anything short of that exact, self-consistent record stays a gap.
+  if (latencyBad && !TERMINAL_OTHER.has(phase) && !(phase === "cancelled" && isMeasuredNonRelease(nav.offscreen)))
     return { cls: "gap", invalid: true, why: `invalid ack latency ${describe(c.ackLatencyMs)}` };
   if (!latencyBad && ackLimitOk && c.ackLatencyMs > ackLimitMs)
     return { cls: "violation", why: `ack took ${c.ackLatencyMs} ms, above ${ackLimitMs} ms`, late: true };
@@ -78,9 +89,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
       why: `invalid released flag (${describe(o.released)}): release cannot be judged`,
     };
   if (o.released === false) {
-    const present = (x) => x !== null && x !== undefined;
-    const createdOk = typeof o.createdMs === "number" && Number.isFinite(o.createdMs) && o.createdMs >= 0;
-    if (!createdOk || present(o.destroyedMs) || present(o.releaseMs) || present(o.lifetimeMs))
+    if (!isMeasuredNonRelease(o))
       return {
         cls: "gap",
         invalid: true,
@@ -88,7 +97,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
       };
     return {
       cls: "violation",
-      why: "offscreen document created and never seen released after cancel",
+      why: `offscreen document created and never seen released after cancel${latencyBad ? ` (ack latency ${describe(c.ackLatencyMs)} is also unusable)` : ""}`,
       notReleased: true,
     };
   }
