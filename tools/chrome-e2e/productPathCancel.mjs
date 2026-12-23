@@ -49,12 +49,19 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
     };
   if (c.outcome !== "acked")
     return { cls: "gap", why: `cancel outcome ${describe(c.outcome)}: no acknowledgement observed` };
-  // Measured violations first: a known late ack is a FAIL even when the terminal status was never seen (a gap must not hide it).
-  if (typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0)
+  // Measured violations first: a known late ack is a FAIL even when the terminal status was never seen (a gap must not hide it). A job
+  // that was acked and then ended complete, partial or failed contradicts cancellation whatever the latency record says, so an unusable
+  // latency is a gap only when no such terminal contradiction was observed.
+  const latencyBad = typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0;
+  if (latencyBad && !TERMINAL_OTHER.has(phase))
     return { cls: "gap", invalid: true, why: `invalid ack latency ${describe(c.ackLatencyMs)}` };
-  if (ackLimitOk && c.ackLatencyMs > ackLimitMs)
+  if (!latencyBad && ackLimitOk && c.ackLatencyMs > ackLimitMs)
     return { cls: "violation", why: `ack took ${c.ackLatencyMs} ms, above ${ackLimitMs} ms`, late: true };
-  if (TERMINAL_OTHER.has(phase)) return { cls: "violation", why: `acked but the job ended ${phase}, not cancelled` };
+  if (TERMINAL_OTHER.has(phase))
+    return {
+      cls: "violation",
+      why: `acked but the job ended ${phase}, not cancelled${latencyBad ? ` (ack latency ${describe(c.ackLatencyMs)} is also unusable)` : ""}`,
+    };
   if (phase === null) return { cls: "gap", why: "acked but no terminal status observed" };
   if (phase !== "cancelled") return { cls: "gap", why: `acked, unrecognised terminal phase ${describe(phase)}` };
   const o = nav.offscreen ?? {};
