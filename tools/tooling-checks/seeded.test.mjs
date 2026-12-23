@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { ROOT } from "./lib.mjs";
+import { createProbeRegistry } from "./seededProbe.mjs";
 
 // Seeded-error checks (CIB-38 acceptance: "CI fails on a seeded lint/type error in tools"). They prove the tool configuration
 // rejects a seeded error in each maintained tools/ directory locally; they do not prove that the hosted CI step runs it.
 
-// Probe files are written into the real tree (the configs only apply there). They are removed in `finally`, and also on exit and
-// on SIGINT/SIGTERM. Residual risk: SIGKILL or a power loss can leave an untracked seeded*Probe.* file behind.
-const probes = new Set();
-const cleanup = () => {
-  for (const p of probes) rmSync(p, { force: true });
-};
+// Probe files are written into the real tree (the configs only apply there). Each path is claimed exclusively (O_EXCL) before it is
+// tracked, so a pre-existing file makes the test fail without being written or removed. Writes go through the claimed descriptor
+// and every tool run is bracketed by an identity check, so a file that replaces a probe is never written, read as a verdict or
+// removed. Claimed probes are removed in `finally`, and also on exit and on SIGINT/SIGTERM. Residual risks: SIGKILL or a power
+// loss can leave an untracked seeded*Probe.* file behind (the next run then fails on the claim and the leftover must be removed
+// by its owner); the identity check and the removal are separate system calls (see seededProbe.mjs).
+const probes = createProbeRegistry();
+const cleanup = () => probes.releaseAll();
 process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM"])
   process.on(sig, () => {
@@ -43,21 +46,29 @@ test("the Biome include list keeps every maintained tools directory", () => {
   for (const t of expected) assert.ok(biomeDirs.includes(`tools/${t}`), `biome.json no longer includes tools/${t}`);
 });
 
-const lint = (file) => spawnSync(biome, ["check", "--error-on-warnings", file], { cwd: ROOT, encoding: "utf8" });
+// Every tool run is bracketed by identity checks so a verdict is never read from a file that replaced the claimed probe.
+const bracketed = (file, run) => {
+  probes.verify(file);
+  const result = run();
+  probes.verify(file);
+  return result;
+};
+const lint = (file) =>
+  bracketed(file, () => spawnSync(biome, ["check", "--error-on-warnings", file], { cwd: ROOT, encoding: "utf8" }));
 
 for (const dir of biomeDirs) {
   test(`biome rejects a seeded lint error and accepts a clean control in ${dir}`, { skip: needsTools }, () => {
     const probe = path.join(ROOT, dir, "seededLintProbe.mjs");
-    probes.add(probe);
+    probes.claim(probe);
     try {
-      writeFileSync(probe, "export const a = 1;\n");
+      probes.write(probe, "export const a = 1;\n");
       assert.equal(lint(probe).status, 0, "clean control must pass");
-      writeFileSync(probe, "debugger;\nexport const a = 1;\n");
+      probes.write(probe, "debugger;\nexport const a = 1;\n");
       const r = lint(probe);
       assert.notEqual(r.status, 0, "seeded `debugger` must fail");
       assert.match(r.stdout + r.stderr, /noDebugger/);
     } finally {
-      rmSync(probe, { force: true });
+      probes.release(probe);
     }
   });
 }
@@ -66,18 +77,18 @@ const typedPackages = ["tools/bench/src", "tools/pyright-browser/src", "tools/sc
 for (const dir of typedPackages) {
   test(`tsc rejects a seeded type error in ${dir}`, { skip: needsTools }, () => {
     const probe = path.join(ROOT, dir, "seededTypeProbe.ts");
-    probes.add(probe);
+    probes.claim(probe);
     const pkg = path.join(ROOT, dir.replace(/\/src$/, ""));
-    const check = () => spawnSync(tsc, ["--noEmit"], { cwd: pkg, encoding: "utf8" });
+    const check = () => bracketed(probe, () => spawnSync(tsc, ["--noEmit"], { cwd: pkg, encoding: "utf8" }));
     try {
-      writeFileSync(probe, "export const n: number = 1;\n");
+      probes.write(probe, "export const n: number = 1;\n");
       assert.equal(check().status, 0, "clean control must pass");
-      writeFileSync(probe, 'export const n: number = "not a number";\n');
+      probes.write(probe, 'export const n: number = "not a number";\n');
       const r = check();
       assert.notEqual(r.status, 0, "seeded type error must fail");
       assert.match(r.stdout, /seededTypeProbe\.ts/);
     } finally {
-      rmSync(probe, { force: true });
+      probes.release(probe);
     }
   });
 }
