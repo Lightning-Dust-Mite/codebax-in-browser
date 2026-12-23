@@ -180,6 +180,100 @@ describe("confirmFresh: identity shape and endpoints (review of #811)", () => {
   });
 });
 
+describe("confirmFresh: the compare response must prove its own head (ADR-0023 sections 3.3 and 6.2)", () => {
+  // The head SHA is read from the compare RESPONSE: the echo of the requested head where it carries one, otherwise the last commits[]
+  // element. The request SHAs are inputs, never proof: a response that proves nothing is refused even when the request was keyed right.
+  const noProof = { echoedHeadSha: undefined, lastCommitSha: undefined };
+  const PROOF_FIELDS = ["echoedHeadSha", "lastCommitSha"] as const;
+  const OK = { ok: true, pair: { mergeBaseSha: M, headSha: H } };
+
+  it("control: the echoed head equals the confirmed head", () => {
+    expect(run({ compare: compare({ echoedHeadSha: H }) })).toEqual(OK);
+  });
+  it("control: with no echo, the last commits[] element equals the confirmed head", () => {
+    expect(run({ compare: compare({ ...noProof, lastCommitSha: H }) })).toEqual(OK);
+  });
+  it("a response that carries no head proof is stale, even though the request was keyed on the right head (the request SHA is never the proof)", () => {
+    const c = compare(noProof);
+    expect(c.requestedHeadSha).toBe(H);
+    expect(run({ compare: c })).toEqual({ ok: false, reason: "stale" });
+    expect(run({ compare: compare({ ...noProof, lastCommitSha: H }) })).toEqual(OK);
+  });
+  it("an empty or truncated commit list with no echo has no valid head proof: stale", () => {
+    expect(run({ compare: compare(noProof) })).toEqual({ ok: false, reason: "stale" }); // empty commits[]: no last element
+    expect(run({ compare: compare({ ...noProof, lastCommitSha: OLD_H }) })).toEqual({ ok: false, reason: "stale" }); // cut before the head
+  });
+  it.each(PROOF_FIELDS)(
+    "a valid %s that is not the confirmed head is stale (the head moved or the list is cut)",
+    (f) => {
+      const base = f === "echoedHeadSha" ? {} : noProof;
+      expect(run({ compare: compare({ ...base, [f]: OLD_H }) })).toEqual({ ok: false, reason: "stale" });
+      expect(run({ compare: compare({ ...base, [f]: B1 }) })).toEqual({ ok: false, reason: "stale" });
+      expect(run({ compare: compare({ ...base, [f]: M }) })).toEqual({ ok: false, reason: "stale" });
+    },
+  );
+  const BAD: [string, unknown][] = [
+    ["abbreviated", H.slice(0, 7)],
+    ["upper-case", H.toUpperCase()],
+    ["empty string", ""],
+    ["non-hex", "g".repeat(40)],
+    ["padded with a space", ` ${H}`],
+    ["number", 7],
+    ["null", null],
+    ["array holding the head", [H]],
+    ["object whose toString returns the head", { toString: () => H }],
+  ];
+  it.each(BAD)("a malformed echo (%s) is refused", (_n, v) => {
+    expect(run({ compare: compare({ echoedHeadSha: v }) })).toEqual({ ok: false, reason: "bad-sha" });
+  });
+  it.each(BAD)("a malformed last commits[] element with no echo (%s) is refused", (_n, v) => {
+    expect(run({ compare: compare({ ...noProof, lastCommitSha: v }) })).toEqual({ ok: false, reason: "bad-sha" });
+  });
+  it("a malformed echo is refused, not replaced by a valid last element", () => {
+    expect(run({ compare: compare({ echoedHeadSha: "xyz", lastCommitSha: H }) })).toEqual({
+      ok: false,
+      reason: "bad-sha",
+    });
+  });
+  it("the echo is the proof where present: a mismatching echo is stale even when the last element matches", () => {
+    expect(run({ compare: compare({ echoedHeadSha: OLD_H, lastCommitSha: H }) })).toEqual({
+      ok: false,
+      reason: "stale",
+    });
+  });
+  it("the echo is the proof where present: the last element is not consulted when the echo matches", () => {
+    expect(run({ compare: compare({ echoedHeadSha: H, lastCommitSha: OLD_H }) })).toEqual(OK);
+  });
+  it("mutation check: flipping any one hex digit of the response head is refused", () => {
+    for (let i = 0; i < 40; i++) {
+      const flipped = `${H.slice(0, i)}${H[i] === "b" ? "a" : "b"}${H.slice(i + 1)}`;
+      expect(run({ compare: compare({ echoedHeadSha: flipped }) }), `echo digit ${i}`).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+      expect(run({ compare: compare({ ...noProof, lastCommitSha: flipped }) }), `last digit ${i}`).toEqual({
+        ok: false,
+        reason: "stale",
+      });
+    }
+  });
+  it("the request keying is still checked first: an unkeyed compare with no proof is compare-unkeyed", () => {
+    expect(run({ compare: compare({ ...noProof, requestedBaseSha: "main" }) })).toEqual({
+      ok: false,
+      reason: "compare-unkeyed",
+    });
+    expect(run({ compare: compare({ ...noProof, requestedBaseSha: B2 }) })).toEqual({ ok: false, reason: "stale" });
+  });
+  it("the response head is checked before the merge base: a bad merge base with a missing proof is still stale", () => {
+    expect(run({ compare: compare({ ...noProof, mergeBaseSha: "xyz" }) })).toEqual({ ok: false, reason: "stale" });
+    expect(run({ compare: compare({ mergeBaseSha: "xyz" }) })).toEqual({ ok: false, reason: "bad-sha" });
+  });
+  it("a proof never rescues a refusal that does not depend on it", () => {
+    expect(run({ closing: undefined })).toEqual({ ok: false, reason: "unconfirmed" });
+    expect(run({ closing: identity({ baseSha: B2 }) })).toEqual({ ok: false, reason: "stale" });
+  });
+});
+
 describe("callsSpent: per-call charging of one resolution (ADR-0023 section 6.1)", () => {
   const full = { headConfirmations: 4, openingRead: true, compare: true, closingReadMade: true };
   it("a cold resolution costs up to 7; a further navigation costs 3", () => {
