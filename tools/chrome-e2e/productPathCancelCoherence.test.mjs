@@ -155,3 +155,56 @@ test("measured violations keep precedence over an unusable limit that does not d
   const ended = nav({ terminal: { phase: "complete" } });
   assert.equal(summariseCancel(withLimit(ended, "invalid"), { ackLimitMs: "x" }).verdict, "FAIL");
 });
+
+// An unusable limit is named by type, never coerced: String() on an object with a null or throwing toString would throw a TypeError before
+// any verdict and hide a measured violation.
+const hostile = [
+  ["toString null", { toString: null }],
+  [
+    "throwing toString and valueOf",
+    {
+      toString: () => {
+        throw new Error("no");
+      },
+      valueOf: () => {
+        throw new Error("no");
+      },
+    },
+  ],
+  ["null-prototype object", Object.create(null)],
+  ["symbol", Symbol("limit")],
+  ["bigint", 5n],
+  ["function", () => 1],
+];
+
+test("REPRODUCTION: a non-coercible limit object is NOT_VERIFIED, not a TypeError", () => {
+  for (const [name, bad] of hostile) {
+    const viaPlan = summariseCancel(withLimit(slow, bad));
+    assert.equal(viaPlan.verdict, "NOT_VERIFIED", `plan ${name}`);
+    assert.equal(summariseCancel(session(slow), { releaseLimitMs: bad }).verdict, "NOT_VERIFIED", `override ${name}`);
+    assert.equal(summariseCancel(session(lateAck), { ackLimitMs: bad }).verdict, "NOT_VERIFIED", `ack ${name}`);
+    assert.equal(classifyNav(slow, { ackLimitMs: 250, releaseLimitMs: bad }).cls, "gap", `direct ${name}`);
+    assert.ok(
+      viaPlan.reasons.some((r) => r.includes("invalid release limit")),
+      name,
+    );
+  }
+});
+
+test("a non-coercible limit does not hide an independent measured violation", () => {
+  const timeout = nav({ cancel: { outcome: "ack-timeout" } });
+  const ended = nav({ terminal: { phase: "complete" } });
+  for (const [name, bad] of hostile) {
+    assert.equal(summariseCancel(withLimit(timeout, bad), { ackLimitMs: bad }).verdict, "FAIL", name);
+    assert.equal(summariseCancel(withLimit(ended, bad), { ackLimitMs: bad }).verdict, "FAIL", name);
+    assert.equal(summariseCancel(withLimit(slow, 30_000), { ackLimitMs: bad }).verdict, "FAIL", `release ${name}`);
+    assert.equal(summariseCancel(withLimit(lateAck, bad)).verdict, "FAIL", `late ack ${name}`);
+  }
+});
+
+test("nullish limits still fall back to the defaults and zero stays a valid limit", () => {
+  assert.equal(summariseCancel(withLimit(slow, null)).limits.releaseLimitMs, 30_000);
+  assert.equal(summariseCancel(withLimit(slow, undefined)).verdict, "FAIL");
+  assert.equal(summariseCancel(session(nav()), { ackLimitMs: undefined }).limits.ackLimitMs, 250);
+  assert.equal(summariseCancel(withLimit(nav(), 0)).limits.releaseLimitMs, 0);
+});
