@@ -688,3 +688,110 @@ test("duplicate ids: a terminal-contradiction violation with unusable latency co
     assert.equal(s.counts.duplicate, 1);
   }
 });
+
+// A measured non-release (a cancelled job whose offscreen document was created and never released) does not depend on the ack latency, so an
+// unusable latency must not turn it into a gap. Only the exact self-consistent never-released record qualifies; offline fixtures only.
+const NEVER = { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false };
+const cancelledWith = (lat, offscreen, phase = "cancelled") => ({
+  nav: 1,
+  cancel: { sentMs: 1000, outcome: "acked", ackLatencyMs: lat },
+  terminal: phase === null ? undefined : { phase, tMs: 1500 }, // null = no terminal status observed
+  offscreen,
+});
+const BAD_LAT = [null, undefined, "50", -1, Number.NaN, Number.POSITIVE_INFINITY, {}, [], { toString: null }];
+
+test("REPRODUCTION: unusable ack latency + cancelled + coherent never-released record is a measured FAIL, not a gap", () => {
+  for (const lat of BAD_LAT) {
+    const r = classifyNav(cancelledWith(lat, NEVER), LIMITS);
+    assert.equal(r.cls, "violation");
+    assert.equal(r.notReleased, true);
+    assert.match(r.why, /never seen released after cancel \(ack latency .* is also unusable\)/);
+    const s = summariseCancel(session(cancelledWith(lat, NEVER)));
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.notReleased, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.ackLate, 0);
+  }
+});
+
+test("unusable latency with malformed, missing or inconsistent release data stays a gap (no coercion, no invented violation)", () => {
+  const bad = [
+    ["released is the string 'false'", { ...NEVER, released: "false" }],
+    ["released is 0", { ...NEVER, released: 0 }],
+    ["released missing", { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null }],
+    ["destroyedMs present", { ...NEVER, destroyedMs: 1600 }],
+    ["releaseMs present", { ...NEVER, releaseMs: 100 }],
+    ["lifetimeMs present", { ...NEVER, lifetimeMs: 1200 }],
+    ["createdMs negative", { ...NEVER, createdMs: -5 }],
+    ["createdMs NaN", { ...NEVER, createdMs: Number.NaN }],
+    ["createdMs a string", { ...NEVER, createdMs: "400" }],
+    ["createdMs null (no document observed)", { ...NEVER, createdMs: null }],
+    ["createdMs missing", { destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false }],
+    ["a released document", { createdMs: 400, destroyedMs: 1600, releaseMs: 100, lifetimeMs: 1200, released: true }],
+    ["no offscreen record", undefined],
+    ["offscreen is a string", "none"],
+  ];
+  for (const [label, off] of bad)
+    for (const lat of [null, Number.NaN, -1]) {
+      const n = cancelledWith(lat, off);
+      const r = classifyNav(n, LIMITS);
+      assert.equal(r.cls, "gap", `${label} / ${String(lat)}`);
+      assert.equal(r.invalid, true, label);
+      assert.match(r.why, /^invalid ack latency /, label);
+      const s = summariseCancel(session(n));
+      assert.equal(s.verdict, "NOT_VERIFIED", label);
+      assert.equal(s.counts.notReleased, 0, label);
+      assert.equal(s.counts.invalidTiming, 1, label);
+    }
+});
+
+test("an unusable latency with a never-released record but no cancelled terminal stays a gap", () => {
+  for (const phase of [null, "weird", "running"]) {
+    const r = classifyNav(cancelledWith(null, NEVER, phase), LIMITS);
+    assert.equal(r.cls, "gap");
+    assert.equal(r.invalid, true);
+    assert.match(r.why, /^invalid ack latency /);
+  }
+});
+
+test("terminal contradiction still outranks a never-released record whatever the latency", () => {
+  for (const phase of ["complete", "partial", "failed"])
+    for (const lat of [null, 50]) {
+      const r = classifyNav(cancelledWith(lat, NEVER, phase), LIMITS);
+      assert.equal(r.cls, "violation");
+      assert.match(r.why, new RegExp(`acked but the job ended ${phase}, not cancelled`));
+      assert.equal(r.notReleased, undefined);
+    }
+});
+
+test("a valid late ack keeps its priority over a never-released record and is counted as late, once", () => {
+  const n = cancelledWith(900, NEVER);
+  const r = classifyNav(n, LIMITS);
+  assert.equal(r.cls, "violation");
+  assert.equal(r.late, true);
+  const s = summariseCancel(session(n));
+  assert.equal(s.counts.ackLate, 1);
+  assert.equal(s.counts.notReleased, 0);
+});
+
+test("a valid in-limit ack with a never-released record is unchanged (no unusable-latency note)", () => {
+  const r = classifyNav(cancelledWith(50, NEVER), LIMITS);
+  assert.equal(r.cls, "violation");
+  assert.equal(r.notReleased, true);
+  assert.equal(r.why, "offscreen document created and never seen released after cancel");
+});
+
+test("duplicate ids: an unusable-latency never-released violation counts once and beats a gap, in either order", () => {
+  const gapRec = cancelledWith(null, { ...NEVER, destroyedMs: 1600 }); // malformed release data: stays a gap
+  const failRec = cancelledWith(null, NEVER);
+  for (const navs of [
+    [gapRec, failRec],
+    [failRec, gapRec],
+  ]) {
+    const s = summariseCancel({ ...session(gapRec), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.notReleased, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.duplicate, 1);
+  }
+});
