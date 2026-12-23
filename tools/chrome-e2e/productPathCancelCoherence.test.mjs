@@ -488,11 +488,117 @@ test("valid released:true evidence, thresholds and measured-violation precedence
   const two = (a, b) => ({ ...session(a), plan: { navigations: 2, releaseLimitMs: 30_000 }, navs: [a, b] });
   assert.equal(summariseCancel(two(malformed, timeout)).verdict, "FAIL"); // an independent definite FAIL still wins over the gap
   assert.equal(summariseCancel(two(malformed, never)).verdict, "FAIL"); // so does a true never-released record
-  assert.equal(summariseCancel(two(malformed, nav())).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(two(malformed, { ...nav(), nav: 2 })).verdict, "NOT_VERIFIED"); // a valid sibling with its own id 2: the gap is the malformed flag alone
   const lateAck = nav({
     cancel: { ackLatencyMs: 900 },
     terminal: { tMs: 2000 },
     offscreen: { destroyedMs: 2100, releaseMs: 100, lifetimeMs: 1700, released: "no" },
   });
   assert.equal(summariseCancel(session(lateAck)).verdict, "FAIL"); // a late ack is judged before the offscreen record
+});
+
+// Duplicate navigation ids. Every record with an in-range id is classified and each id is counted once, by its worst record (violation over
+// gap over cancelled, earliest wins a tie), so a repeated id is still its own gap (exact-once coverage) but can neither hide a measured
+// violation nor be counted twice, and the verdict does not depend on the order of the records.
+const withId = (n, id) => ({ ...n, nav: id });
+const dupSession = (navs, planned) => ({
+  ...session(navs[0]),
+  plan: { navigations: planned, releaseLimitMs: 30_000 },
+  navs,
+});
+const cancelledRec = (id = 1) => withId(nav(), id);
+const timeoutRec = (id = 1) => withId(nav({ cancel: { outcome: "ack-timeout" } }), id);
+const invalidRec = (id = 1) => withId(off({ createdMs: 1800 }), id); // created after destroyed: a gap
+
+test("REPRODUCTION: a duplicate id with a measured ack-timeout is FAIL in either order", () => {
+  for (const [name, navs] of [
+    ["valid then timeout", [cancelledRec(), timeoutRec()]],
+    ["timeout then valid", [timeoutRec(), cancelledRec()]],
+  ]) {
+    const s = summariseCancel(dupSession(navs, 1));
+    assert.equal(s.verdict, "FAIL", name);
+    assert.equal(s.counts.ackTimeout, 1, name);
+    assert.equal(s.counts.cancelled, 0, name);
+    assert.equal(s.counts.duplicate, 1, name);
+    assert.equal(s.counts.missing, 0, name);
+    assert.ok(
+      s.reasons.some((r) => r.includes("ack-timeout")),
+      name,
+    );
+    assert.ok(s.reasons.includes("navigation 1 appears more than once"), name);
+  }
+});
+
+test("both orders give identical verdict, counts and reasons for every pairing of cancelled, gap and violation", () => {
+  const kinds = { cancelled: cancelledRec, gap: invalidRec, violation: timeoutRec };
+  const verdictOf = {
+    "cancelled+cancelled": "NOT_VERIFIED",
+    "cancelled+gap": "NOT_VERIFIED",
+    "cancelled+violation": "FAIL",
+    "gap+gap": "NOT_VERIFIED",
+    "gap+violation": "FAIL",
+    "violation+violation": "FAIL",
+  };
+  for (const a of Object.keys(kinds))
+    for (const b of Object.keys(kinds)) {
+      const fwd = summariseCancel(dupSession([kinds[a](), kinds[b]()], 1));
+      const rev = summariseCancel(dupSession([kinds[b](), kinds[a]()], 1));
+      const key = [a, b].sort().join("+");
+      assert.equal(fwd.verdict, verdictOf[key], `${a},${b}`);
+      assert.equal(rev.verdict, fwd.verdict, `${a},${b} reversed`);
+      assert.deepEqual(rev.counts, fwd.counts, `${a},${b} counts`);
+      assert.deepEqual([...rev.reasons].sort(), [...fwd.reasons].sort(), `${a},${b} reasons`);
+    }
+});
+
+test("exact-once coverage: a duplicate is its own gap, counted once, never double counted", () => {
+  const dupOnly = summariseCancel(dupSession([cancelledRec(), cancelledRec()], 1));
+  assert.equal(dupOnly.verdict, "NOT_VERIFIED"); // duplicate-only is a gap, not a violation and not a pass
+  assert.equal(dupOnly.counts.cancelled, 1);
+  assert.equal(dupOnly.counts.duplicate, 1);
+  assert.equal(dupOnly.counts.navigations, 2);
+  const twoViolations = summariseCancel(dupSession([timeoutRec(), timeoutRec()], 1));
+  assert.equal(twoViolations.verdict, "FAIL");
+  assert.equal(twoViolations.counts.ackTimeout, 1); // one id, one violation
+  const triple = summariseCancel(dupSession([cancelledRec(), timeoutRec(), cancelledRec()], 1));
+  assert.equal(triple.verdict, "FAIL");
+  assert.equal(triple.counts.duplicate, 2);
+  assert.equal(triple.counts.ackTimeout, 1);
+  assert.equal(triple.counts.cancelled, 0);
+});
+
+test("a valid sibling id 2 is unaffected and the full coverage of 1..2 still counts", () => {
+  for (const navs of [
+    [cancelledRec(1), timeoutRec(1), cancelledRec(2)],
+    [timeoutRec(1), cancelledRec(1), cancelledRec(2)],
+    [cancelledRec(2), timeoutRec(1), cancelledRec(1)],
+  ]) {
+    const s = summariseCancel(dupSession(navs, 2));
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.cancelled, 1); // id 2
+    assert.equal(s.counts.ackTimeout, 1); // id 1, once
+    assert.equal(s.counts.duplicate, 1);
+    assert.equal(s.counts.missing, 0);
+  }
+  const clean = summariseCancel(dupSession([cancelledRec(1), cancelledRec(2)], 2));
+  assert.equal(clean.verdict, "PASS");
+  assert.equal(clean.counts.cancelled, 2);
+  assert.equal(clean.counts.duplicate, 0);
+});
+
+test("invalid and out-of-range ids stay excluded; a gap-only duplicate does not hide or invent a violation", () => {
+  const oor = summariseCancel(dupSession([cancelledRec(1), withId(timeoutRec(), 2)], 1));
+  assert.equal(oor.verdict, "NOT_VERIFIED"); // id 2 is outside 1..1: excluded and reported, its timeout is not counted
+  assert.equal(oor.counts.outOfRange, 1);
+  assert.equal(oor.counts.ackTimeout, 0);
+  for (const bad of [0, 1.5, "1", null, undefined, { toString: null }]) {
+    const s = summariseCancel(dupSession([cancelledRec(1), withId(timeoutRec(), bad)], 1));
+    assert.equal(s.verdict, "NOT_VERIFIED", String(typeof bad === "object" ? "object" : bad));
+    assert.equal(s.counts.outOfRange, 1);
+    assert.equal(s.counts.ackTimeout, 0);
+  }
+  const gapDup = summariseCancel(dupSession([cancelledRec(), invalidRec()], 1));
+  assert.equal(gapDup.verdict, "NOT_VERIFIED");
+  assert.equal(gapDup.counts.cancelled, 0); // the id is counted once, by its worst record (the gap)
+  assert.equal(gapDup.counts.invalidTiming, 1);
 });
