@@ -99,3 +99,59 @@ test("measured violations keep precedence over a coherence gap, and a gap is nev
   const bad = nav({ offscreen: { createdMs: 1800, destroyedMs: 1600 } });
   assert.notEqual(summariseCancel(session(bad)).verdict, "FAIL");
 });
+
+// Threshold validity: a limit that is not a finite non-negative number makes every comparison against it false, so it must never let a
+// record pass. Measured violations that need no unusable limit keep their precedence.
+const slow = nav({ offscreen: { destroyedMs: 32_500, releaseMs: 31_000, lifetimeMs: 32_100 } }); // really 31 s after the terminal status
+const lateAck = nav({
+  cancel: { ackLatencyMs: 900 },
+  terminal: { tMs: 2000 },
+  offscreen: { destroyedMs: 2100, releaseMs: 100, lifetimeMs: 1700 },
+});
+const withLimit = (n, releaseLimitMs) => ({ ...session(n), plan: { navigations: 1, releaseLimitMs } });
+
+test("REPRODUCTION: an unusable plan releaseLimitMs is NOT_VERIFIED, not PASS", () => {
+  for (const bad of ["invalid", Number.NaN, -5, Number.POSITIVE_INFINITY, [], {}, true]) {
+    const s = summariseCancel(withLimit(slow, bad));
+    assert.equal(s.verdict, "NOT_VERIFIED", String(bad));
+    assert.equal(s.counts.cancelled, 0, String(bad));
+    assert.ok(
+      s.reasons.some((r) => r.includes("invalid release limit")),
+      String(bad),
+    );
+  }
+});
+
+test("an unusable releaseLimitMs override is NOT_VERIFIED too", () => {
+  assert.equal(summariseCancel(session(slow), { releaseLimitMs: "x" }).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(session(nav()), { releaseLimitMs: Number.NaN }).verdict, "NOT_VERIFIED");
+});
+
+test("an unusable ackLimitMs override cannot pass a late ack: NOT_VERIFIED", () => {
+  for (const bad of ["x", Number.NaN, -1, null]) {
+    const s = summariseCancel(session(lateAck), { ackLimitMs: bad });
+    // null falls back to the default and is judged normally; every other unusable value is a gap
+    assert.equal(s.verdict, bad === null ? "FAIL" : "NOT_VERIFIED", String(bad));
+  }
+  assert.equal(classifyNav(lateAck, { ackLimitMs: "x", releaseLimitMs: 30_000 }).cls, "gap");
+});
+
+test("valid thresholds are unchanged: default and plan limits still judge normally", () => {
+  assert.equal(summariseCancel(withLimit(slow, 30_000)).verdict, "FAIL");
+  assert.equal(summariseCancel(withLimit(slow, 60_000)).verdict, "PASS");
+  assert.equal(summariseCancel(session(lateAck)).verdict, "FAIL");
+  assert.equal(summariseCancel(session(nav()), { ackLimitMs: 250 }).verdict, "PASS");
+  assert.equal(summariseCancel(session(nav()), { ackLimitMs: 0 }).verdict, "FAIL"); // 0 is a valid limit: a 50 ms ack is measurably late
+});
+
+test("measured violations keep precedence over an unusable limit that does not decide them", () => {
+  // release really 31 s late against a valid release limit, ack limit unusable: still FAIL
+  assert.equal(summariseCancel(withLimit(slow, 30_000), { ackLimitMs: "x" }).verdict, "FAIL");
+  // late ack against a valid ack limit, release limit unusable: the late ack is the violation
+  assert.equal(summariseCancel(withLimit(lateAck, "invalid")).verdict, "FAIL");
+  // ack-timeout and job-ended-not-cancelled need neither limit
+  const timeout = nav({ cancel: { outcome: "ack-timeout" } });
+  assert.equal(summariseCancel(withLimit(timeout, "invalid"), { ackLimitMs: "x" }).verdict, "FAIL");
+  const ended = nav({ terminal: { phase: "complete" } });
+  assert.equal(summariseCancel(withLimit(ended, "invalid"), { ackLimitMs: "x" }).verdict, "FAIL");
+});
