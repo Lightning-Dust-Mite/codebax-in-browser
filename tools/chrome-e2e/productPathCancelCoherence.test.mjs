@@ -410,3 +410,89 @@ test("a negative lifetime is invalid evidence, never a measured violation: a def
     "FAIL",
   );
 });
+
+// The `released` flag. offscreenOf always emits a boolean (allDestroyed && releaseMs !== null). A missing, null or non-boolean flag is a
+// malformed record, not a measured non-release, so it is a gap; a true never-released record is released === false with destroyedMs, releaseMs
+// and lifetimeMs all null and a createdMs inside this session, and stays a measured FAIL. A record that says false yet carries destruction data,
+// or whose document predates the session, contradicts itself and is a gap.
+const driverNever = { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false };
+const withoutReleased = () => {
+  const n = nav();
+  n.offscreen.released = undefined;
+  delete n.offscreen.released;
+  return n;
+};
+
+test("REPRODUCTION: a missing, null or non-boolean released flag with intact evidence is NOT_VERIFIED, not a measured FAIL", () => {
+  const cases = [
+    ["omitted", withoutReleased()],
+    ...[null, undefined, "true", "false", 1, 0, {}, []].map((v) => [String(v), off({ released: v })]),
+  ];
+  for (const [name, n] of cases) {
+    const r = classifyNav(n, LIMITS);
+    assert.equal(r.cls, "gap", name);
+    assert.equal(r.invalid, true, name);
+    assert.match(r.why, /invalid released flag/, name);
+    const s = summariseCancel(session(n));
+    assert.equal(s.verdict, "NOT_VERIFIED", name);
+    assert.equal(s.counts.notReleased, 0, name);
+    assert.equal(s.counts.invalidTiming, 1, name);
+  }
+});
+
+test("a true never-released record in the driver shape stays a measured FAIL", () => {
+  const n = off(driverNever);
+  const r = classifyNav(n, LIMITS);
+  assert.equal(r.cls, "violation");
+  assert.equal(r.notReleased, true);
+  assert.equal(r.why, "offscreen document created and never seen released after cancel");
+  const s = summariseCancel(session(n));
+  assert.equal(s.verdict, "FAIL");
+  assert.equal(s.counts.notReleased, 1);
+  assert.equal(classifyNav(off({ ...driverNever, createdMs: 0 }), LIMITS).cls, "violation"); // createdMs 0 is inside the session
+  const undef = off({ ...driverNever, destroyedMs: undefined, releaseMs: undefined, lifetimeMs: undefined });
+  assert.equal(classifyNav(undef, LIMITS).cls, "violation"); // absent keys are as good as null
+});
+
+test("released:false with a pre-session creation, destruction data or a hostile createdMs is inconsistent evidence (a gap)", () => {
+  for (const [name, over] of [
+    ["created -1", { ...driverNever, createdMs: -1 }],
+    ["created -0.001", { ...driverNever, createdMs: -0.001 }],
+    ["destroyedMs present", { ...driverNever, destroyedMs: 1600 }],
+    ["releaseMs present", { ...driverNever, releaseMs: 100 }],
+    ["lifetimeMs present", { ...driverNever, lifetimeMs: 1200 }],
+    ["released:false but the coherent release data intact", { released: false }],
+    ["createdMs hostile", { ...driverNever, createdMs: { toString: null } }],
+    ["createdMs string", { ...driverNever, createdMs: "400" }],
+    ["createdMs NaN", { ...driverNever, createdMs: Number.NaN }],
+  ]) {
+    const r = classifyNav(off(over), LIMITS);
+    assert.equal(r.cls, "gap", name);
+    assert.equal(r.invalid, true, name);
+    assert.match(r.why, /inconsistent never-released evidence/, name);
+    assert.equal(summariseCancel(session(off(over))).verdict, "NOT_VERIFIED", name);
+  }
+  assert.equal(classifyNav(off({ ...driverNever, createdMs: null }), LIMITS).cls, "gap"); // no document observed: unchanged
+  assert.equal(
+    classifyNav(off({ ...driverNever, createdMs: null }), LIMITS).why,
+    "no offscreen document observed, so release was not measured",
+  );
+});
+
+test("valid released:true evidence, thresholds and measured-violation precedence are unchanged", () => {
+  assert.equal(classifyNav(nav(), LIMITS).cls, "cancelled");
+  assert.equal(summariseCancel(session(nav())).verdict, "PASS");
+  const malformed = off({ released: "yes" });
+  const timeout = { ...nav({ cancel: { outcome: "ack-timeout" } }), nav: 2 };
+  const never = { ...off(driverNever), nav: 2 };
+  const two = (a, b) => ({ ...session(a), plan: { navigations: 2, releaseLimitMs: 30_000 }, navs: [a, b] });
+  assert.equal(summariseCancel(two(malformed, timeout)).verdict, "FAIL"); // an independent definite FAIL still wins over the gap
+  assert.equal(summariseCancel(two(malformed, never)).verdict, "FAIL"); // so does a true never-released record
+  assert.equal(summariseCancel(two(malformed, nav())).verdict, "NOT_VERIFIED");
+  const lateAck = nav({
+    cancel: { ackLatencyMs: 900 },
+    terminal: { tMs: 2000 },
+    offscreen: { destroyedMs: 2100, releaseMs: 100, lifetimeMs: 1700, released: "no" },
+  });
+  assert.equal(summariseCancel(session(lateAck)).verdict, "FAIL"); // a late ack is judged before the offscreen record
+});
