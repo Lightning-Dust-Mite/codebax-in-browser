@@ -910,3 +910,154 @@ test("duplicate ids: the contradicted record counts once as a gap and a measured
     assert.equal(s.counts.duplicate, 1);
   }
 });
+
+// A release proven late by its lower bound (destroyed minus the first terminal observation) does not use the ack latency, so an unusable
+// latency must not hide it. Only independently coherent release evidence qualifies; everything else stays a gap, and nothing is coerced
+// or passed. Offline fixtures only.
+const lateRel = (lat, over = {}) => {
+  const o = { sent: 1000, seen: 1500, destroyed: 31_501, created: 400, ...over };
+  return {
+    nav: 1,
+    cancel: { sentMs: o.sent, ackLatencyMs: lat, outcome: "acked" },
+    terminal: { phase: "cancelled", tMs: o.seen },
+    offscreen: {
+      createdMs: o.created,
+      destroyedMs: o.destroyed,
+      releaseMs: over.releaseMs ?? o.destroyed - o.seen,
+      lifetimeMs: over.lifetimeMs ?? o.destroyed - o.created,
+      released: true,
+    },
+  };
+};
+const LAT_BAD = [null, undefined, "50", "999999", -1, Number.NaN, Number.POSITIVE_INFINITY, {}, [], { toString: null }];
+
+test("REPRODUCTION: unusable ack latency + coherent release proven late (lower bound 30001 ms) is a measured FAIL, not a gap", () => {
+  for (const lat of LAT_BAD) {
+    const n = lateRel(lat);
+    const r = classifyNav(n, LIMITS);
+    assert.equal(r.cls, "violation");
+    assert.equal(r.lateRelease, true);
+    assert.equal(r.lowerMs, 30_001);
+    assert.match(
+      r.why,
+      /released at least 30001 ms after the terminal status, above 30000 ms \(ack latency .* is also unusable\)/,
+    );
+    const s = summariseCancel(session(n));
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.releasedLate, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.ackLate, 0);
+  }
+});
+
+test("a valid latency gives the same release verdict (control), with no unusable-latency note", () => {
+  const r = classifyNav(lateRel(50), LIMITS);
+  assert.equal(r.cls, "violation");
+  assert.equal(r.lateRelease, true);
+  assert.equal(r.why, "offscreen released at least 30001 ms after the terminal status, above 30000 ms");
+});
+
+test("limit equality, straddle and in-limit releases with an unusable latency stay gaps, never a pass", () => {
+  const cases = [
+    ["lower bound equals the limit", lateRel(null, { destroyed: 31_500 })],
+    ["lower bound below the limit", lateRel(null, { destroyed: 31_499 })],
+    ["straddles the limit", lateRel(null, { destroyed: 31_200 })],
+    ["clearly in limit", lateRel(null, { destroyed: 1600 })],
+  ];
+  for (const [label, n] of cases) {
+    const r = classifyNav(n, LIMITS);
+    assert.equal(r.cls, "gap", label);
+    assert.equal(r.invalid, true, label);
+    assert.match(r.why, /^invalid ack latency /, label);
+    const s = summariseCancel(session(n));
+    assert.equal(s.verdict, "NOT_VERIFIED", label);
+    assert.equal(s.counts.releasedLate, 0, label);
+    assert.equal(s.counts.invalidTiming, 1, label);
+  }
+});
+
+test("inconsistent or malformed release evidence with an unusable latency is not measured: it stays a gap", () => {
+  const bad = [
+    ["releaseMs does not match destroyed minus the observation", lateRel(null, { releaseMs: 5 })],
+    ["releaseMs missing", { ...lateRel(null), offscreen: { ...lateRel(null).offscreen, releaseMs: undefined } }],
+    ["cancel sent after the terminal observation", lateRel(null, { sent: 1600 })],
+    ["negative sentMs", lateRel(null, { sent: -5 })],
+    ["document created after destroyed", lateRel(null, { created: 40_000 })],
+    ["negative createdMs", lateRel(null, { created: -5 })],
+    ["lifetime does not match destroyed minus created", lateRel(null, { lifetimeMs: 7 })],
+    ["negative lifetime", lateRel(null, { lifetimeMs: -1 })],
+    ["terminal observation not finite", lateRel(null, { seen: Number.NaN })],
+    ["destroyedMs not finite", lateRel(null, { destroyed: Number.POSITIVE_INFINITY })],
+    ["destroyedMs a string", lateRel(null, { destroyed: "31501" })],
+    ["released flag not boolean", { ...lateRel(null), offscreen: { ...lateRel(null).offscreen, released: "true" } }],
+  ];
+  for (const [label, n] of bad) {
+    const r = classifyNav(n, LIMITS);
+    assert.equal(r.cls, "gap", label);
+    assert.match(r.why, /^invalid ack latency /, label);
+    assert.equal(summariseCancel(session(n)).verdict, "NOT_VERIFIED", label);
+  }
+});
+
+test("an unusable release limit cannot turn the record into a violation or a pass", () => {
+  for (const lim of [Number.NaN, -1, "30000", {}]) {
+    const r = classifyNav(lateRel(null), { ackLimitMs: 250, releaseLimitMs: lim });
+    assert.equal(r.cls, "gap");
+    assert.match(r.why, /^invalid ack latency /);
+  }
+});
+
+test("priorities are unchanged: a valid late ack, a terminal contradiction and a never-released record still win as before", () => {
+  const lateAck = classifyNav(lateRel(900), LIMITS);
+  assert.equal(lateAck.cls, "violation");
+  assert.equal(lateAck.late, true);
+  const ended = { ...lateRel(null), terminal: { phase: "failed", tMs: 1500 } };
+  assert.match(classifyNav(ended, LIMITS).why, /acked but the job ended failed, not cancelled/);
+  const never = {
+    ...lateRel(null),
+    offscreen: { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false },
+  };
+  assert.equal(classifyNav(never, LIMITS).notReleased, true);
+});
+
+test("never throws and never coerces a hostile latency", () => {
+  const hostile = [
+    { toString: null },
+    {
+      toString() {
+        throw new Error("boom");
+      },
+    },
+    {
+      valueOf() {
+        throw new Error("boom");
+      },
+    },
+  ];
+  for (const lat of hostile) assert.doesNotThrow(() => classifyNav(lateRel(lat), LIMITS));
+});
+
+test("duplicate ids: a late-release violation with an unusable latency counts once and beats a gap, in either order", () => {
+  const fail = lateRel(null);
+  const gap = lateRel(null, { destroyed: 1600 });
+  for (const navs of [
+    [fail, gap],
+    [gap, fail],
+  ]) {
+    const s = summariseCancel({ ...session(fail), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.releasedLate, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.duplicate, 1);
+  }
+  const timeout = { nav: 1, cancel: { outcome: "ack-timeout" }, terminal: { phase: "cancelled", tMs: 1500 } };
+  for (const navs of [
+    [fail, timeout],
+    [timeout, fail],
+  ]) {
+    const s = summariseCancel({ ...session(fail), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.duplicate, 1);
+    assert.equal(s.counts.releasedLate + s.counts.ackTimeout, 1);
+  }
+});
