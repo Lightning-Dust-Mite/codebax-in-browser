@@ -53,9 +53,17 @@ const indexReplyContradicts = (nav) => {
   return ir.status !== undefined && ir.status !== null && ir.status !== "started";
 };
 
+/** True when the harness attached an error to this navigation record. It does that only when the navigation went wrong (an index request
+ * that did not start, or no terminal status within the timeout), so an error beside a cancel, a terminal status and a release is
+ * contradictory evidence. undefined, null and the empty string mean no error (every clean run and the sparse legacy fixtures). */
+const navErrorPresent = (nav) => {
+  const e = nav?.error;
+  return e !== undefined && e !== null && e !== "";
+};
+
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. A record that would count as a
- * proven cancellation but whose indexReply contradicts a started job is a gap (NOT_VERIFIED, invalid evidence), never a pass; every
- * measured violation and every other gap keeps its verdict. */
+ * proven cancellation but whose indexReply contradicts a started job, or that carries a harness error, is a gap (NOT_VERIFIED, invalid
+ * evidence), never a pass; every measured violation and every other gap keeps its verdict. */
 export function classifyNav(nav, limits) {
   const r = classifyNavRecord(nav, limits);
   // A cancelled job with an unusable ack latency can only be judged by measured violations that do not use the latency (a never-released
@@ -75,6 +83,12 @@ export function classifyNav(nav, limits) {
       why: `index reply ${typeof ir === "object" ? describe(ir.status) : describe(ir)} contradicts a started job, yet the record carries a cancel and a terminal status`,
     };
   }
+  if (r.cls === "cancelled" && navErrorPresent(nav))
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `nav error ${describe(nav.error)} contradicts a record that carries a cancel, a terminal status and a release`,
+    };
   return r;
 }
 
