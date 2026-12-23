@@ -795,3 +795,118 @@ test("duplicate ids: an unusable-latency never-released violation counts once an
     assert.equal(s.counts.duplicate, 1);
   }
 });
+
+// runSession builds `cancel` and `terminal` only after a started index reply, so a record that carries them next to an explicit
+// non-started indexReply is impossible provenance: it must not earn a PASS. A missing indexReply (older and hand-built records) and a
+// genuine started reply are unchanged, and every measured violation and every other gap keeps its verdict. Offline fixtures only.
+const withIR = (n, indexReply) => ({ ...n, indexReply });
+const NOT_STARTED = [
+  ["refused", { status: "refused", reason: "busy" }],
+  ["skipped", { status: "skipped", reason: "control: no extension loaded, no index request sent" }],
+  ["an unknown status string", { status: "weird" }],
+  ["a numeric status", { status: 5 }],
+  ["an object status", { status: { toString: null } }],
+  ["a string reply", "refused"],
+  ["a numeric reply", 7],
+];
+
+test("REPRODUCTION: a valid cancel record with an explicit non-started indexReply is NOT_VERIFIED, not PASS", () => {
+  for (const [label, ir] of NOT_STARTED) {
+    const n = withIR(nav(), ir);
+    const r = classifyNav(n, LIMITS);
+    assert.equal(r.cls, "gap", label);
+    assert.equal(r.invalid, true, label);
+    assert.match(r.why, /contradicts a started job, yet the record carries a cancel and a terminal status/, label);
+    const s = summariseCancel(session(n));
+    assert.equal(s.verdict, "NOT_VERIFIED", label);
+    assert.equal(s.counts.cancelled, 0, label);
+    assert.equal(s.counts.invalidTiming, 1, label);
+  }
+});
+
+test("controls: a started reply, a missing reply, an empty reply and null or undefined status still PASS", () => {
+  for (const ir of [{ status: "started" }, undefined, null, {}, { status: undefined }, { status: null }, []]) {
+    const n = withIR(nav(), ir);
+    assert.equal(classifyNav(n, LIMITS).cls, "cancelled", JSON.stringify(ir));
+    assert.equal(summariseCancel(session(n)).verdict, "PASS", JSON.stringify(ir));
+  }
+});
+
+test("a measured violation keeps its verdict whatever the indexReply says", () => {
+  const refused = { status: "refused", reason: "busy" };
+  const cases = [
+    ["ack-timeout", nav({ cancel: { outcome: "ack-timeout" } })],
+    ["late ack", nav({ cancel: { ackLatencyMs: 900 } })],
+    ["ended complete", nav({ terminal: { phase: "complete" } })],
+    [
+      "never released",
+      nav({ offscreen: { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false } }),
+    ],
+  ];
+  for (const [label, n] of cases) {
+    const plain = classifyNav(n, LIMITS);
+    const withRefused = classifyNav(withIR(n, refused), LIMITS);
+    assert.equal(plain.cls, "violation", label);
+    assert.deepEqual(withRefused, plain, label);
+    assert.equal(summariseCancel(session(withIR(n, refused))).verdict, "FAIL", label);
+  }
+});
+
+test("other gaps keep their own reason and are not relabelled by the indexReply", () => {
+  const refused = { status: "refused", reason: "busy" };
+  const gapRecs = [
+    nav({ cancel: { ackLatencyMs: null } }),
+    nav({ terminal: { phase: "weird" } }),
+    nav({ offscreen: { createdMs: 1800 } }),
+  ];
+  for (const n of gapRecs) {
+    const plain = classifyNav(n, LIMITS);
+    assert.equal(plain.cls, "gap");
+    assert.deepEqual(classifyNav(withIR(n, refused), LIMITS), plain);
+  }
+});
+
+test("never throws on a hostile indexReply and does not coerce it", () => {
+  const hostile = [
+    { status: { toString: null } },
+    {
+      status: {
+        toString() {
+          throw new Error("boom");
+        },
+      },
+    },
+    {
+      get status() {
+        return "refused";
+      },
+    },
+  ];
+  for (const ir of hostile) assert.doesNotThrow(() => classifyNav(withIR(nav(), ir), LIMITS));
+});
+
+test("duplicate ids: the contradicted record counts once as a gap and a measured violation wins, in either order", () => {
+  const contradicted = withIR(nav(), { status: "refused", reason: "busy" });
+  const good = nav();
+  const violation = nav({ cancel: { outcome: "ack-timeout" } });
+  for (const navs of [
+    [contradicted, good],
+    [good, contradicted],
+  ]) {
+    const s = summariseCancel({ ...session(good), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "NOT_VERIFIED");
+    assert.equal(s.counts.cancelled, 0);
+    assert.equal(s.counts.invalidTiming, 1);
+    assert.equal(s.counts.duplicate, 1);
+  }
+  for (const navs of [
+    [contradicted, violation],
+    [violation, contradicted],
+  ]) {
+    const s = summariseCancel({ ...session(good), plan: { navigations: 1, releaseLimitMs: 30_000 }, navs });
+    assert.equal(s.verdict, "FAIL");
+    assert.equal(s.counts.ackTimeout, 1);
+    assert.equal(s.counts.invalidTiming, 0);
+    assert.equal(s.counts.duplicate, 1);
+  }
+});
