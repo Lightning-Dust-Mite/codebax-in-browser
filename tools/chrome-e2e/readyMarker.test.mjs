@@ -346,6 +346,92 @@ test("a rejection propagates and the timer is still cleared", async () => {
   assert.equal(t.cleared.length, 1);
 });
 
+// ---- a read that itself crosses the deadline (review of 7ea79352) ----
+
+/** A synchronous read that advances the fake clock by `cost` ms while it runs (a slow filesystem), then returns `value`. */
+const slowRead = (c, cost, value) => () => {
+  c.t += cost;
+  return typeof value === "function" ? value() : value;
+};
+
+test("REPRODUCTION: a read that starts at the deadline's edge and finishes after it does not accept the marker it returns", async () => {
+  // t=0 first read absent; 2 ms poll; second read starts at t=2 (<= 3 ms deadline), advances the clock to t=4, returns a valid line.
+  const c = clock();
+  let reads = 0;
+  const r = await awaitMarker({
+    read: () => {
+      reads += 1;
+      return reads === 1 ? undefined : slowRead(c, 2, COMPLETE)();
+    },
+    childExit: () => null,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 3,
+    pollMs: 2,
+  });
+  assert.equal(reads, 2);
+  assert.equal(c.t, 4);
+  assert.deepEqual(r, { ok: false, reason: "timeout", last: "late" });
+});
+
+test("equality is kept: the same slow read that finishes exactly at the deadline is accepted", async () => {
+  const c = clock();
+  let reads = 0;
+  const r = await awaitMarker({
+    read: () => {
+      reads += 1;
+      return reads === 1 ? undefined : slowRead(c, 1, COMPLETE)();
+    },
+    childExit: () => null,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 3,
+    pollMs: 2,
+  });
+  assert.equal(c.t, 3);
+  assert.deepEqual(r, { ok: true, value: BUNDLE });
+});
+
+test("a late read of an unusable marker is a timeout that names the unusable state; a late read after the child exited names the exit", async () => {
+  const c = clock();
+  const empty = await awaitMarker({
+    read: slowRead(c, 5, ""),
+    childExit: () => null,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 3,
+    pollMs: 2,
+  });
+  assert.deepEqual(empty, { ok: false, reason: "timeout", last: "empty" });
+  const d = clock();
+  const exit = { code: 0, signal: null };
+  const exited = await awaitMarker({
+    read: slowRead(d, 5, COMPLETE),
+    childExit: () => exit,
+    now: d.now,
+    sleep: d.sleep,
+    timeoutMs: 3,
+    pollMs: 2,
+  });
+  assert.deepEqual(exited, { ok: false, reason: "child-exited", last: "late", exit });
+});
+
+test("a read that throws after crossing the deadline is still a read-error", async () => {
+  const c = clock();
+  const r = await awaitMarker({
+    read: () => {
+      c.t += 5;
+      throw new Error("EIO");
+    },
+    childExit: () => null,
+    now: c.now,
+    sleep: c.sleep,
+    timeoutMs: 3,
+    pollMs: 2,
+  });
+  assert.deepEqual(r, { ok: false, reason: "read-error", last: "absent", error: "EIO" });
+});
+
 test("the signal test uses the protocol: atomic marker write, bounded monotonic wait, tracked child, cleared timers and a guard that never leaves its child running", () => {
   const src = readFileSync(path.join(here, "recoveryKill.test.mjs"), "utf8");
   assert.match(src, /from "\.\/readyMarker\.mjs"/);
