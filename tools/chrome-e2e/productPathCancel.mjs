@@ -40,6 +40,9 @@ const isMeasuredNonRelease = (o) => {
   return createdOk && !present(o.destroyedMs) && !present(o.releaseMs) && !present(o.lifetimeMs);
 };
 
+/** True when an ack latency cannot be used: not a finite non-negative number. Never coerced. */
+const ackLatencyUnusable = (x) => typeof x !== "number" || !Number.isFinite(x) || x < 0;
+
 /** True when the record explicitly says the index request was not started (refused, skipped, any other status, or a non-object reply).
  * runSession builds `cancel` and `terminal` only after a started reply, so such a record cannot be a real cancellation. A missing
  * indexReply, or one with no status, is not a contradiction (older and hand-built records omit it). Pure; never coerces. */
@@ -55,6 +58,15 @@ const indexReplyContradicts = (nav) => {
  * measured violation and every other gap keeps its verdict. */
 export function classifyNav(nav, limits) {
   const r = classifyNavRecord(nav, limits);
+  // A cancelled job with an unusable ack latency can only be judged by measured violations that do not use the latency (a never-released
+  // document, a release proven late by its lower bound). Anything short of such a violation, including a would-be pass, is a gap.
+  if (
+    r.cls !== "violation" &&
+    nav?.cancel?.outcome === "acked" &&
+    nav?.terminal?.phase === "cancelled" &&
+    ackLatencyUnusable(nav.cancel.ackLatencyMs)
+  )
+    return { cls: "gap", invalid: true, why: `invalid ack latency ${describe(nav.cancel.ackLatencyMs)}` };
   if (r.cls === "cancelled" && indexReplyContradicts(nav)) {
     const ir = nav.indexReply;
     return {
@@ -86,10 +98,10 @@ function classifyNavRecord(nav, { ackLimitMs, releaseLimitMs }) {
   // Measured violations first: a known late ack is a FAIL even when the terminal status was never seen (a gap must not hide it). A job
   // that was acked and then ended complete, partial or failed contradicts cancellation whatever the latency record says, so an unusable
   // latency is a gap only when no such terminal contradiction was observed.
-  const latencyBad = typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0;
+  const latencyBad = ackLatencyUnusable(c.ackLatencyMs);
   // A measured non-release (a cancelled job whose offscreen document was created and never released) does not use the ack latency
   // either, so an unusable latency does not turn it into a gap. Anything short of that exact, self-consistent record stays a gap.
-  if (latencyBad && !TERMINAL_OTHER.has(phase) && !(phase === "cancelled" && isMeasuredNonRelease(nav.offscreen)))
+  if (latencyBad && !TERMINAL_OTHER.has(phase) && phase !== "cancelled")
     return { cls: "gap", invalid: true, why: `invalid ack latency ${describe(c.ackLatencyMs)}` };
   if (!latencyBad && ackLimitOk && c.ackLatencyMs > ackLimitMs)
     return { cls: "violation", why: `ack took ${c.ackLatencyMs} ms, above ${ackLimitMs} ms`, late: true };
@@ -159,7 +171,7 @@ function classifyNavRecord(nav, { ackLimitMs, releaseLimitMs }) {
     !finite(destroyed) ||
     !finite(created) ||
     sent > seen ||
-    seen < sent + c.ackLatencyMs - 0.001 ||
+    (!latencyBad && seen < sent + c.ackLatencyMs - 0.001) ||
     created < 0 ||
     created > destroyed ||
     lifetimeBad
@@ -189,7 +201,7 @@ function classifyNavRecord(nav, { ackLimitMs, releaseLimitMs }) {
   if (lowerMs > releaseLimitMs)
     return {
       cls: "violation",
-      why: `offscreen released at least ${lowerMs} ms after the terminal status, above ${releaseLimitMs} ms`,
+      why: `offscreen released at least ${lowerMs} ms after the terminal status, above ${releaseLimitMs} ms${latencyBad ? ` (ack latency ${describe(c.ackLatencyMs)} is also unusable)` : ""}`,
       lateRelease: true,
       ...bounds,
     };
