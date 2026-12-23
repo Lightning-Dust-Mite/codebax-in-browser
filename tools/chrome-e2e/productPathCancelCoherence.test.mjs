@@ -294,3 +294,80 @@ test("valid data keeps its exact reason text (primitives print as before)", () =
   );
   assert.equal(summariseCancel(session(nav())).verdict, "PASS");
 });
+
+// Session-relative times: the session origin is taken before the first navigation begins, so a document created before it (negative
+// createdMs, hence a pre-session destroyedMs too) cannot belong to this session. That is invalid evidence (a gap), never a PASS. A negative
+// releaseMs stays legitimate (destroyed before the 500 ms poll first saw the terminal status), as do createdMs 0 and late creation.
+const off = (over) => nav({ offscreen: over });
+
+test("REPRODUCTION: an offscreen document created before the session origin is NOT_VERIFIED, not PASS", () => {
+  const pre = off({ createdMs: -20, destroyedMs: -10, lifetimeMs: 10, releaseMs: -1510 });
+  const r = classifyNav(pre, LIMITS);
+  assert.equal(r.cls, "gap");
+  assert.equal(r.invalid, true);
+  assert.match(r.why, /created -20/);
+  const s = summariseCancel(session(pre));
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.invalidTiming, 1);
+  assert.equal(s.counts.cancelled, 0);
+});
+
+test("a negative createdMs alone (destroyed after the origin) is invalid evidence too", () => {
+  const r = classifyNav(off({ createdMs: -1, lifetimeMs: 1601 }), LIMITS);
+  assert.equal(r.cls, "gap");
+  assert.equal(r.invalid, true);
+  assert.equal(summariseCancel(session(off({ createdMs: -0.001, lifetimeMs: 1600.001 }))).verdict, "NOT_VERIFIED");
+});
+
+test("boundary: createdMs 0 is valid; negative polled release and late creation are legitimate", () => {
+  assert.equal(classifyNav(off({ createdMs: 0, lifetimeMs: 1600 }), LIMITS).cls, "cancelled");
+  const early = classifyNav(off({ destroyedMs: 1480, releaseMs: -20, lifetimeMs: 1080 }), LIMITS);
+  assert.equal(early.cls, "cancelled");
+  assert.equal(early.lowerMs, -20);
+  assert.equal(
+    classifyNav(off({ createdMs: 1550, destroyedMs: 1600, releaseMs: 100, lifetimeMs: 50 }), LIMITS).cls,
+    "cancelled",
+  );
+  assert.equal(summariseCancel(session(off({ createdMs: 0, lifetimeMs: 1600 }))).verdict, "PASS");
+});
+
+test("a recorded lifetime must equal destroyed minus created (1 ms rounding); null or absent is tolerated", () => {
+  assert.equal(classifyNav(off({ lifetimeMs: 1201 }), LIMITS).cls, "cancelled");
+  assert.equal(classifyNav(off({ lifetimeMs: 1199 }), LIMITS).cls, "cancelled");
+  for (const bad of [1201.5, 9999, -1200, "1200", Number.NaN, Number.POSITIVE_INFINITY, {}]) {
+    const r = classifyNav(off({ lifetimeMs: bad }), LIMITS);
+    assert.equal(r.cls, "gap", String(typeof bad === "object" ? "object" : bad));
+    assert.equal(r.invalid, true);
+  }
+  assert.equal(classifyNav(off({ lifetimeMs: null }), LIMITS).cls, "cancelled");
+  const absent = nav();
+  absent.offscreen.lifetimeMs = undefined;
+  assert.equal(classifyNav(absent, LIMITS).cls, "cancelled");
+});
+
+test("valid data keeps the exact reason text; a bad lifetime is named in it", () => {
+  assert.equal(
+    classifyNav(off({ createdMs: 1800 }), LIMITS).why,
+    "invalid release evidence (cancel sent 1000 acked after 50 ms, terminal observed 1500, offscreen created 1800, destroyed 1600)",
+  );
+  assert.equal(
+    classifyNav(off({ lifetimeMs: 9999 }), LIMITS).why,
+    "invalid release evidence (cancel sent 1000 acked after 50 ms, terminal observed 1500, offscreen created 400, destroyed 1600, lifetime 9999)",
+  );
+});
+
+test("invalid pre-session evidence never hides a definite violation elsewhere or on the same record before the release", () => {
+  const pre = off({ createdMs: -20, destroyedMs: -10, lifetimeMs: 10, releaseMs: -1510 });
+  const timeout = { ...nav({ cancel: { outcome: "ack-timeout" } }), nav: 2 };
+  assert.equal(
+    summariseCancel({ ...session(pre), plan: { navigations: 2, releaseLimitMs: 30_000 }, navs: [pre, timeout] })
+      .verdict,
+    "FAIL",
+  );
+  const lateAckAndPre = nav({
+    cancel: { ackLatencyMs: 900 },
+    terminal: { tMs: 2000 },
+    offscreen: { createdMs: -5, destroyedMs: 2100, releaseMs: 100, lifetimeMs: 2105 },
+  });
+  assert.equal(summariseCancel(session(lateAckAndPre)).verdict, "FAIL");
+});
