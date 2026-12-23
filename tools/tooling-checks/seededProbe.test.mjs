@@ -2,44 +2,83 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createProbeRegistry } from "./seededProbe.mjs";
 
-// In-memory only: a mocked fs records every call. No real file is created, written or removed.
-function mockFs(existing = []) {
-  const files = new Set(existing);
+// In-memory only: a mocked fs with inodes records every call. No real file is created, written or removed.
+function mockFs(existing = {}) {
+  let nextIno = 100;
+  const paths = new Map(); // path -> ino
+  const content = new Map(); // ino -> string
+  const symlinks = new Set(); // inos that are symlinks
+  const fds = new Map(); // fd -> ino
   const calls = [];
+  const put = (file, text) => {
+    const ino = nextIno++;
+    paths.set(file, ino);
+    content.set(ino, text);
+    return ino;
+  };
+  for (const [file, text] of Object.entries(existing)) put(file, text);
   return {
     calls,
-    files,
+    /** Simulate another actor replacing the path with a different file. */
+    replace(file, text, { symlink = false } = {}) {
+      const ino = put(file, text);
+      if (symlink) symlinks.add(ino);
+    },
+    drop(file) {
+      paths.delete(file);
+    },
+    text: (file) => (paths.has(file) ? content.get(paths.get(file)) : undefined),
+    has: (file) => paths.has(file),
+    openFds: () => fds.size,
     openSync(file, flag) {
       calls.push(["open", file, flag]);
-      if (flag === "wx" && files.has(file)) throw Object.assign(new Error("EEXIST"), { code: "EEXIST" });
       if (flag !== "wx") throw new Error(`unexpected open flag ${flag}`);
-      files.add(file);
-      return 7;
+      if (paths.has(file)) throw Object.assign(new Error("EEXIST"), { code: "EEXIST" });
+      const fd = 3 + fds.size + nextIno;
+      fds.set(fd, put(file, ""));
+      return fd;
+    },
+    fstatSync(fd) {
+      return { dev: 1, ino: fds.get(fd) };
+    },
+    lstatSync(file) {
+      calls.push(["lstat", file]);
+      if (!paths.has(file)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      const ino = paths.get(file);
+      return { dev: 1, ino, isSymbolicLink: () => symlinks.has(ino) };
+    },
+    ftruncateSync(fd) {
+      calls.push(["ftruncate", fd]);
+      content.set(fds.get(fd), "");
+    },
+    writeSync(fd, text) {
+      calls.push(["write", fd]);
+      content.set(fds.get(fd), text);
     },
     closeSync(fd) {
       calls.push(["close", fd]);
+      fds.delete(fd);
     },
     rmSync(file) {
       calls.push(["rm", file]);
-      files.delete(file);
+      paths.delete(file);
     },
   };
 }
 
 const PROBE = "/repo/tools/bench/seededLintProbe.mjs";
+const count = (fs, kind) => fs.calls.filter((c) => c[0] === kind).length;
 
 test("claiming a path that already exists throws and never tracks, writes or removes it", () => {
-  const fs = mockFs([PROBE]);
+  const fs = mockFs({ [PROBE]: "USER" });
   const reg = createProbeRegistry(fs);
   assert.throws(() => reg.claim(PROBE), /already exists and was not created by this run/);
   assert.deepEqual(reg.owned(), []);
   assert.equal(reg.release(PROBE), false);
   reg.releaseAll();
-  assert.ok(fs.files.has(PROBE), "pre-existing file must survive");
-  assert.deepEqual(
-    fs.calls.filter((c) => c[0] === "rm" || c[0] === "close"),
-    [],
-  );
+  assert.throws(() => reg.write(PROBE, "x"), /not claimed/);
+  assert.equal(fs.text(PROBE), "USER");
+  for (const kind of ["rm", "write", "ftruncate"]) assert.equal(count(fs, kind), 0, kind);
 });
 
 test("the claim is exclusive create, never an overwrite mode", () => {
@@ -48,11 +87,87 @@ test("the claim is exclusive create, never an overwrite mode", () => {
   assert.deepEqual(fs.calls[0], ["open", PROBE, "wx"]);
 });
 
-test("a claimed probe is tracked and removed once; an unclaimed path is never removed", () => {
-  const fs = mockFs(["/repo/other.mjs"]);
+test("writes go through the claimed descriptor and replace the content", () => {
+  const fs = mockFs();
   const reg = createProbeRegistry(fs);
   reg.claim(PROBE);
-  assert.deepEqual(reg.owned(), [PROBE]);
+  reg.write(PROBE, "clean");
+  reg.write(PROBE, "seeded");
+  assert.equal(fs.text(PROBE), "seeded");
+  assert.equal(count(fs, "write"), 2);
+  assert.equal(count(fs, "ftruncate"), 2);
+});
+
+test("a file replacing the probe between the clean and seeded writes is never overwritten or removed", () => {
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  reg.write(PROBE, "clean");
+  fs.replace(PROBE, "USER");
+  assert.throws(() => reg.write(PROBE, "seeded"), /no longer names the file this run created/);
+  assert.equal(fs.text(PROBE), "USER");
+  assert.equal(reg.release(PROBE), false);
+  assert.equal(fs.text(PROBE), "USER", "replacement survives release");
+  assert.equal(count(fs, "rm"), 0);
+  assert.deepEqual(reg.preserved(), [PROBE]);
+  assert.deepEqual(reg.owned(), []);
+  assert.equal(fs.openFds(), 0, "descriptor closed");
+});
+
+test("a replacement during a tool run fails verification before and after, so no verdict is read from it", () => {
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  reg.write(PROBE, "clean");
+  reg.verify(PROBE);
+  fs.replace(PROBE, "USER");
+  assert.throws(() => reg.verify(PROBE), /no longer names the file this run created/);
+});
+
+test("exit handling (releaseAll) preserves a replacement and still removes untouched probes", () => {
+  const taken = "/repo/tools/scorer/seededTypeProbe.ts";
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  reg.claim(taken);
+  reg.write(PROBE, "a");
+  reg.write(taken, "b");
+  fs.replace(taken, "USER");
+  reg.releaseAll();
+  assert.equal(fs.has(PROBE), false, "own untouched probe removed");
+  assert.equal(fs.text(taken), "USER", "replacement preserved");
+  assert.deepEqual(reg.preserved(), [taken]);
+  assert.deepEqual(
+    fs.calls.filter((c) => c[0] === "rm"),
+    [["rm", PROBE]],
+  );
+  assert.equal(fs.openFds(), 0);
+});
+
+test("a probe removed by someone else is not removed again and verification fails", () => {
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  fs.drop(PROBE);
+  assert.throws(() => reg.verify(PROBE), /no longer names the file this run created/);
+  assert.equal(reg.release(PROBE), false);
+  assert.equal(count(fs, "rm"), 0);
+});
+
+test("a symlink put at the probe path counts as a replacement", () => {
+  const fs = mockFs();
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
+  fs.replace(PROBE, "TARGET", { symlink: true });
+  assert.throws(() => reg.write(PROBE, "x"), /no longer names/);
+  assert.equal(reg.release(PROBE), false);
+  assert.equal(fs.text(PROBE), "TARGET");
+});
+
+test("an untouched claimed probe is removed once; a second release does nothing", () => {
+  const fs = mockFs({ "/repo/other.mjs": "USER" });
+  const reg = createProbeRegistry(fs);
+  reg.claim(PROBE);
   assert.equal(reg.release("/repo/other.mjs"), false);
   assert.equal(reg.release(PROBE), true);
   assert.equal(reg.release(PROBE), false);
@@ -60,18 +175,7 @@ test("a claimed probe is tracked and removed once; an unclaimed path is never re
     fs.calls.filter((c) => c[0] === "rm"),
     [["rm", PROBE]],
   );
-  assert.ok(fs.files.has("/repo/other.mjs"));
-});
-
-test("releaseAll removes only what this registry claimed, even after a collision on another path", () => {
-  const taken = "/repo/tools/scorer/seededTypeProbe.ts";
-  const fs = mockFs([taken]);
-  const reg = createProbeRegistry(fs);
-  reg.claim(PROBE);
-  assert.throws(() => reg.claim(taken));
-  reg.releaseAll();
-  assert.ok(fs.files.has(taken));
-  assert.ok(!fs.files.has(PROBE));
+  assert.equal(fs.text("/repo/other.mjs"), "USER");
 });
 
 test("a non-EEXIST open failure is rethrown unchanged and nothing is tracked", () => {
@@ -80,7 +184,6 @@ test("a non-EEXIST open failure is rethrown unchanged and nothing is tracked", (
     openSync() {
       throw boom;
     },
-    closeSync() {},
     rmSync() {
       throw new Error("must not remove");
     },
