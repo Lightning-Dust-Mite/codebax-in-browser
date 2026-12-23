@@ -10,7 +10,7 @@ import { closeSync, fstatSync, ftruncateSync, lstatSync, openSync, rmSync, write
 //    run so a verdict is never read from a replacement;
 //  - release() removes the path only while it still names the claimed file; a replacement is preserved and reported.
 // Residual limit: the identity check and the removal are two system calls, so a replacement landing between them can still be
-// removed. Node has no unlink-by-identity. The window is microseconds and the probes live in a checkout this run owns.
+// removed. Node has no unlink-by-identity, and the size of that window was not measured.
 
 export const realFs = { openSync, closeSync, fstatSync, lstatSync, ftruncateSync, writeSync, rmSync };
 
@@ -44,15 +44,32 @@ export function createProbeRegistry(fs = realFs) {
           });
         throw error;
       }
-      const { dev, ino } = fs.fstatSync(fd);
-      owned.set(file, { fd, dev, ino });
+      let identity;
+      try {
+        identity = fs.fstatSync(fd);
+      } catch (error) {
+        // The file was created but cannot be identified: close the descriptor and leave the path alone, since ownership
+        // cannot be proven. A leftover then fails the next claim and must be removed by its owner.
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // descriptor already gone
+        }
+        throw error;
+      }
+      owned.set(file, { fd, dev: identity.dev, ino: identity.ino });
     },
-    /** Replace the content of the claimed file through its descriptor. Throws if `file` is not claimed or the path changed. */
+    /** Replace the content of the claimed file through its descriptor. Throws if `file` is not claimed, the path changed or the write was short. */
     write(file, content) {
       registry.verify(file);
       const { fd } = owned.get(file);
       fs.ftruncateSync(fd, 0);
-      fs.writeSync(fd, content, 0);
+      const expected = Buffer.byteLength(content, "utf8");
+      const written = fs.writeSync(fd, content, 0, "utf8");
+      if (written !== expected)
+        throw new Error(
+          `short write to probe ${file}: wrote ${written} of ${expected} bytes; refusing to run the tool`,
+        );
     },
     /** Throws unless `file` is claimed and the path still names the claimed file. Run before and after every tool run. */
     verify(file) {
