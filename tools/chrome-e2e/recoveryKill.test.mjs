@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { awaitMarker } from "./readyMarker.mjs";
 import {
   accountingProblems,
   cleanupTracked,
@@ -335,9 +336,11 @@ test("a real SIGTERM or SIGINT removes a tracked temp dir and exits 143 or 130 (
     const work = mkdtempSync(path.join(tmpdir(), "cbx-sigtest-"));
     const marker = path.join(work, "ready");
     const script = path.join(work, "child.mjs");
+    // The child publishes its readiness atomically (temporary file, then rename) as `<bundle>\n`; the parent accepts only a complete record
+    // (readyMarker.mjs), so it never reads a marker that exists but is not yet written.
     writeFileSync(
       script,
-      `import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+      `import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { cleanupTracked, installSignalHandlers } from ${JSON.stringify(lib)};
@@ -346,23 +349,50 @@ const cleanup = () => cleanupTracked({ children: new Set(), profiles: dirs, rm: 
 installSignalHandlers({ proc: process, cleanup });
 const bundle = mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"));
 dirs.add(bundle);
-writeFileSync(${JSON.stringify(marker)}, bundle);
+writeFileSync(${JSON.stringify(`${marker}.tmp`)}, bundle + "\\n");
+renameSync(${JSON.stringify(`${marker}.tmp`)}, ${JSON.stringify(marker)});
 setInterval(() => {}, 1000);
 `,
     );
-    const child = spawn(process.execPath, [script], { stdio: "ignore" });
-    const exited = new Promise((resolve) => child.once("exit", (c, s) => resolve({ c, s })));
-    const deadline = Date.now() + 10_000;
-    while (!existsSync(marker) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
-    assert.ok(existsSync(marker), "the child created and tracked its temp dir");
-    const bundle = readFileSync(marker, "utf8");
-    assert.ok(existsSync(bundle));
-    child.kill(sig);
-    const result = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 10_000))]);
-    if (result === "timeout") child.kill("SIGKILL");
-    assert.notEqual(result, "timeout", "the child exits after the signal");
-    assert.equal(result.c, code);
-    assert.equal(existsSync(bundle), false, "the tracked temp dir is gone after " + sig);
+    const child = spawn(process.execPath, [script], { stdio: ["ignore", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (d) => {
+      stderr += d;
+    });
+    let exit = null;
+    const exited = new Promise((resolve) =>
+      child.once("exit", (c, s) => {
+        exit = { c, s };
+        resolve({ c, s });
+      }),
+    );
+    try {
+      const ready = await awaitMarker({
+        read: () => {
+          try {
+            return readFileSync(marker, "utf8");
+          } catch (error) {
+            if (error?.code === "ENOENT") return undefined;
+            throw error;
+          }
+        },
+        childExit: () => exit,
+        now: Date.now,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+        timeoutMs: 10_000,
+      });
+      assert.ok(ready.ok, `the child announced readiness: ${JSON.stringify(ready)} ${stderr}`);
+      const bundle = ready.value;
+      assert.ok(existsSync(bundle), "the child created and tracked its temp dir");
+      child.kill(sig);
+      const result = await Promise.race([exited, new Promise((r) => setTimeout(() => r("timeout"), 10_000))]);
+      assert.notEqual(result, "timeout", "the child exits after the signal");
+      assert.equal(result.c, code);
+      assert.equal(existsSync(bundle), false, "the tracked temp dir is gone after " + sig);
+    } finally {
+      // Whatever failed above, this test never leaves its own interval child running.
+      if (exit === null) child.kill("SIGKILL");
+    }
     rmSync(work, { recursive: true, force: true });
   }
 });
