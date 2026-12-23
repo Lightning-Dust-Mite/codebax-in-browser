@@ -208,3 +208,89 @@ test("nullish limits still fall back to the defaults and zero stays a valid limi
   assert.equal(summariseCancel(session(nav()), { ackLimitMs: undefined }).limits.ackLimitMs, 250);
   assert.equal(summariseCancel(withLimit(nav(), 0)).limits.releaseLimitMs, 0);
 });
+
+// Diagnostic reason strings must never coerce an unvalidated record field: String() on {"toString":null} (or a throwing toString) threw a
+// TypeError that lost a definite FAIL elsewhere in the session. Objects are named by type; primitives print exactly as before.
+const two = (a, b) => ({ ...session(a), plan: { navigations: 2, releaseLimitMs: 30_000 }, navs: [a, b] });
+const ackTimeout = (id) => ({ ...nav({ cancel: { outcome: "ack-timeout" } }), nav: id });
+const hostileValue = { toString: null };
+const setAt = (n, path, v) => {
+  const c = structuredClone(n);
+  let t = c;
+  const keys = path.split(".");
+  for (const k of keys.slice(0, -1)) t = t[k];
+  t[keys.at(-1)] = v;
+  return c;
+};
+const hostileFields = [
+  "cancel.outcome",
+  "cancel.ackLatencyMs",
+  "terminal.phase",
+  "cancel.sentMs",
+  "terminal.tMs",
+  "offscreen.createdMs",
+  "offscreen.destroyedMs",
+  "offscreen.releaseMs",
+];
+
+test("REPRODUCTION: a non-coercible record field is a gap and does not hide an independent ack-timeout FAIL", () => {
+  for (const f of hostileFields) {
+    const s = summariseCancel(two(setAt(nav(), f, hostileValue), ackTimeout(2)));
+    assert.equal(s.verdict, "FAIL", f);
+    assert.ok(
+      s.reasons.some((r) => r.includes("ack-timeout")),
+      f,
+    );
+  }
+});
+
+test("a non-coercible navigation id or planned count or session outcome never throws and never hides a FAIL", () => {
+  const badId = summariseCancel(two(ackTimeout(1), { ...nav(), nav: hostileValue }));
+  assert.equal(badId.verdict, "FAIL");
+  assert.equal(badId.counts.outOfRange, 1);
+  assert.ok(badId.reasons.some((r) => r.includes("object value")));
+  const badCount = summariseCancel({
+    ...session(ackTimeout(1)),
+    plan: { navigations: hostileValue, releaseLimitMs: 30_000 },
+  });
+  assert.equal(badCount.verdict, "NOT_VERIFIED");
+  assert.ok(badCount.reasons.some((r) => r.includes("invalid planned navigation count object value")));
+  assert.equal(summariseCancel({ ...session(ackTimeout(1)), outcome: hostileValue }).verdict, "FAIL");
+});
+
+test("with no independent violation a non-coercible field is NOT_VERIFIED (gap only), never PASS and never a throw", () => {
+  for (const f of hostileFields) {
+    const s = summariseCancel(session(setAt(nav(), f, hostileValue)));
+    assert.equal(s.verdict, "NOT_VERIFIED", f);
+    assert.equal(s.counts.cancelled, 0, f);
+  }
+  assert.equal(summariseCancel({ ...session(nav()), outcome: hostileValue }).verdict, "NOT_VERIFIED");
+});
+
+test("valid data keeps its exact reason text (primitives print as before)", () => {
+  assert.equal(
+    classifyNav(setAt(nav(), "cancel.outcome", "weird"), LIMITS).why,
+    "cancel outcome weird: no acknowledgement observed",
+  );
+  assert.equal(classifyNav(setAt(nav(), "cancel.ackLatencyMs", "x"), LIMITS).why, "invalid ack latency x");
+  assert.equal(
+    classifyNav(setAt(nav(), "terminal.phase", "paused"), LIMITS).why,
+    "acked, unrecognised terminal phase paused",
+  );
+  assert.equal(
+    classifyNav(setAt(nav(), "offscreen.releaseMs", 7), LIMITS).why,
+    "release time 7 does not match destroyed minus the terminal observation (100)",
+  );
+  assert.equal(
+    classifyNav(setAt(nav(), "offscreen.createdMs", 1800), LIMITS).why,
+    "invalid release evidence (cancel sent 1000 acked after 50 ms, terminal observed 1500, offscreen created 1800, destroyed 1600)",
+  );
+  const s = summariseCancel({ ...session(nav()), outcome: "aborted" });
+  assert.ok(s.reasons.includes("session outcome aborted, not complete"));
+  assert.ok(
+    summariseCancel({ ...session(nav()), plan: { navigations: 0 } }).reasons.includes(
+      "invalid planned navigation count 0",
+    ),
+  );
+  assert.equal(summariseCancel(session(nav())).verdict, "PASS");
+});
