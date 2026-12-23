@@ -371,3 +371,42 @@ test("invalid pre-session evidence never hides a definite violation elsewhere or
   });
   assert.equal(summariseCancel(session(lateAckAndPre)).verdict, "FAIL");
 });
+
+// A lifetime can never be negative, whatever the 1 ms rounding tolerance: with equal endpoints the derived lifetime is 0, and a recorded -1 is
+// within 1 ms of it yet physically impossible.
+test("REPRODUCTION: equal endpoints with a recorded lifetime of -1 is NOT_VERIFIED, not PASS", () => {
+  const equal = (lifetimeMs) => off({ createdMs: 1600, destroyedMs: 1600, lifetimeMs, releaseMs: 100 });
+  const r = classifyNav(equal(-1), LIMITS);
+  assert.equal(r.cls, "gap");
+  assert.equal(r.invalid, true);
+  assert.match(r.why, /lifetime -1\)/);
+  const s = summariseCancel(session(equal(-1)));
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.invalidTiming, 1);
+  assert.equal(s.counts.cancelled, 0);
+});
+
+test("negative lifetimes are rejected at every magnitude; zero and +/-1 ms rounding on non-negative values stay valid", () => {
+  const at = (created, destroyed, lifetimeMs) =>
+    off({ createdMs: created, destroyedMs: destroyed, lifetimeMs, releaseMs: destroyed - 1500 });
+  for (const bad of [-1, -0.5, -0.001, -1e-9, Number.NEGATIVE_INFINITY]) {
+    assert.equal(classifyNav(at(1600, 1600, bad), LIMITS).cls, "gap", `equal endpoints ${bad}`);
+    assert.equal(classifyNav(at(1599, 1600, bad), LIMITS).cls, "gap", `1 ms apart ${bad}`);
+  }
+  for (const ok of [0, -0, 0.5, 1])
+    assert.equal(classifyNav(at(1600, 1600, ok), LIMITS).cls, "cancelled", `equal endpoints ${ok}`);
+  assert.equal(classifyNav(at(1599, 1600, 0), LIMITS).cls, "cancelled"); // derived 1, recorded 0: within rounding and not negative
+  assert.equal(classifyNav(at(1599, 1600, 2), LIMITS).cls, "cancelled"); // derived 1, recorded 2
+  assert.equal(classifyNav(at(1600, 1600, 1.5), LIMITS).cls, "gap"); // beyond the 1 ms tolerance
+  assert.equal(classifyNav(off({ destroyedMs: 1480, releaseMs: -20, lifetimeMs: 1080 }), LIMITS).cls, "cancelled"); // negative poll-relative release stays valid
+});
+
+test("a negative lifetime is invalid evidence, never a measured violation: a definite FAIL elsewhere still wins", () => {
+  const badLife = off({ createdMs: 1600, destroyedMs: 1600, lifetimeMs: -1, releaseMs: 100 });
+  const timeout = { ...nav({ cancel: { outcome: "ack-timeout" } }), nav: 2 };
+  assert.equal(
+    summariseCancel({ ...session(badLife), plan: { navigations: 2, releaseLimitMs: 30_000 }, navs: [badLife, timeout] })
+      .verdict,
+    "FAIL",
+  );
+});
