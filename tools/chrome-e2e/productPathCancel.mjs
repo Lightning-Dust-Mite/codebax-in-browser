@@ -13,8 +13,19 @@ export const CANCEL_LABEL =
 
 const TERMINAL_OTHER = new Set(["complete", "partial", "failed"]);
 
+/** A usable threshold is a finite non-negative number. Anything else is not used to judge: a string, NaN, an object or a negative would
+ * either make a comparison silently false (so a late release or ack could pass) or compare as nonsense, so a check that needs it is a gap
+ * (NOT_VERIFIED). Nullish values never get here: the caller falls back to the default first, and 0 is a valid limit. */
+const validLimit = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
+/** Names an unusable limit for a reason string WITHOUT coercing it: String() on an object with a null or throwing toString would throw
+ * before any verdict and hide a measured violation. Numbers print as themselves (NaN, Infinity, -5 are safe); everything else by type. */
+const describeLimit = (x) =>
+  typeof x === "number" ? String(x) : x === null ? "null" : Array.isArray(x) ? "array" : `${typeof x} value`;
+
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. */
 export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
+  const ackLimitOk = validLimit(ackLimitMs);
+  const releaseLimitOk = validLimit(releaseLimitMs);
   const c = nav?.cancel;
   if (c === undefined || c === null)
     return { cls: "gap", why: "no cancel record (the arm did not run for this navigation)" };
@@ -32,7 +43,7 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
   // Measured violations first: a known late ack is a FAIL even when the terminal status was never seen (a gap must not hide it).
   if (typeof c.ackLatencyMs !== "number" || !Number.isFinite(c.ackLatencyMs) || c.ackLatencyMs < 0)
     return { cls: "gap", invalid: true, why: `invalid ack latency ${String(c.ackLatencyMs)}` };
-  if (c.ackLatencyMs > ackLimitMs)
+  if (ackLimitOk && c.ackLatencyMs > ackLimitMs)
     return { cls: "violation", why: `ack took ${c.ackLatencyMs} ms, above ${ackLimitMs} ms`, late: true };
   if (TERMINAL_OTHER.has(phase)) return { cls: "violation", why: `acked but the job ended ${phase}, not cancelled` };
   if (phase === null) return { cls: "gap", why: "acked but no terminal status observed" };
@@ -83,6 +94,14 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
       why: `release time ${String(o.releaseMs)} does not match destroyed minus the terminal observation (${lowerMs})`,
     };
   const bounds = { lowerMs, upperMs };
+  // A measured violation against a usable limit still wins; without a usable limit the release cannot be judged at all.
+  if (!releaseLimitOk)
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `invalid release limit (${describeLimit(releaseLimitMs)}): release cannot be judged`,
+      ...bounds,
+    };
   if (lowerMs > releaseLimitMs)
     return {
       cls: "violation",
@@ -95,6 +114,13 @@ export function classifyNav(nav, { ackLimitMs, releaseLimitMs }) {
       cls: "gap",
       straddle: true,
       why: `release straddles the ${releaseLimitMs} ms limit: ${lowerMs} ms after the first terminal observation, up to ${upperMs} ms after the cancel was sent`,
+      ...bounds,
+    };
+  if (!ackLimitOk)
+    return {
+      cls: "gap",
+      invalid: true,
+      why: `invalid ack limit (${describeLimit(ackLimitMs)}): ack latency cannot be judged`,
       ...bounds,
     };
   return { cls: "cancelled", ...bounds };
@@ -132,6 +158,8 @@ export function summariseCancel(session, params = {}) {
   };
   const violations = [];
   const gaps = [];
+  if (!validLimit(ackLimitMs)) gaps.push(`invalid ack limit (${describeLimit(ackLimitMs)})`);
+  if (!validLimit(releaseLimitMs)) gaps.push(`invalid release limit (${describeLimit(releaseLimitMs)})`);
   let observedMax = null;
   let upperMax = null;
   const plannedOk = Number.isInteger(expected) && expected >= 1;
