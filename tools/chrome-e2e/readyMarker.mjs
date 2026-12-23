@@ -35,8 +35,8 @@ const monotonicNow = () => globalThis.performance.now();
  * parseMarker reason).
  * Guarantees: the child's exit state is sampled BEFORE each read, so a marker the child wrote just before exiting is still accepted and a
  * child that exited without a complete marker is reported at once; each sleep is clamped to the time left, so the wait never sleeps past
- * the deadline; and a marker is only accepted when it is observed at or before the deadline (a read is never made once the clock has
- * passed it), so a late success is a timeout.
+ * the deadline; and a marker is only accepted when the read that returned it also FINISHED at or before the deadline (a read is never
+ * started once the clock has passed it, and a read that crosses it returns `last: "late"`), so a late success is a timeout.
  */
 export async function awaitMarker({ read, childExit, now = monotonicNow, sleep, timeoutMs = 10_000, pollMs = 25 }) {
   if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || !Number.isFinite(pollMs) || pollMs <= 0)
@@ -52,14 +52,17 @@ export async function awaitMarker({ read, childExit, now = monotonicNow, sleep, 
     } catch (error) {
       return { ok: false, reason: "read-error", last, error: String(error?.message ?? error) };
     }
+    // A read that itself ran past the deadline observed nothing in time: a complete marker it returns is late, not a success.
+    const late = now() > deadline;
     if (text !== undefined) {
       const parsed = parseMarker(text);
-      if (parsed.ok) return { ok: true, value: parsed.value };
-      last = parsed.reason;
+      if (parsed.ok && !late) return { ok: true, value: parsed.value };
+      last = parsed.ok ? "late" : parsed.reason;
     } else {
       last = "absent";
     }
     if (exit !== null) return { ok: false, reason: "child-exited", last, exit };
+    if (late) return { ok: false, reason: "timeout", last };
     const remaining = deadline - now();
     if (remaining <= 0) return { ok: false, reason: "timeout", last };
     await sleep(Math.min(pollMs, remaining));
