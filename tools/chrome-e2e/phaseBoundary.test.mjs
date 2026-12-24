@@ -565,3 +565,55 @@ test("a clean record with no result at all (action sent, nothing recorded) is a 
   assert.equal(k.boundaries.indexing.verdict, "NOT_VERIFIED");
   assert.match(k.boundaries.indexing.gaps.join(), /no result was recorded/);
 });
+
+test("an acknowledged reply that also carries a rejection is a conflict: failed result, never PASS", async () => {
+  for (const reply of [
+    { acknowledged: true, ok: false, error: "rejected" },
+    { acknowledged: true, error: "denied" },
+    { acknowledged: true, ok: false },
+    { acknowledged: true, ok: "yes" },
+    { acknowledged: true, error: 0 },
+  ]) {
+    const r = await run("indexing", "cancel", { reply }, 3);
+    assert.equal(r.action.ok, false, JSON.stringify(reply));
+    assert.equal(summariseBoundaryCancel([r]).boundaries.indexing.verdict, "FAIL", JSON.stringify(reply));
+  }
+  const clean = await run("indexing", "cancel", { reply: { acknowledged: true, ok: true, error: null } }, 3);
+  assert.equal(summariseBoundaryCancel([clean]).boundaries.indexing.verdict, "PASS");
+});
+
+test("the direct recorder refuses an ack later than a terminal status observed after the send", () => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 10 });
+  o.act("cancel", 11, idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 12 });
+  o.observe({ ...idx, phase: "cancelled", tMs: 15 });
+  assert.equal(o.result({ ok: true, ackMs: 20 }), false);
+  const r = o.record();
+  assert.equal(r.action.ok, null);
+  assert.match(r.problems.join(), /later than the terminal status/);
+  assert.notEqual(summariseBoundaryCancel([r]).boundaries.indexing.verdict, "PASS");
+  const same = createPhaseObserver(idx);
+  same.observe({ ...idx, phase: "indexing", tMs: 10 });
+  same.act("cancel", 11, idx);
+  same.observe({ ...idx, phase: "indexing", tMs: 12 });
+  same.observe({ ...idx, phase: "cancelled", tMs: 15 });
+  assert.equal(same.result({ ok: true, ackMs: 15 }), true, "ack at the terminal time is allowed");
+  assert.equal(summariseBoundaryCancel([same.record()]).boundaries.indexing.verdict, "PASS");
+});
+
+test("a valid cancel record forged so the ack sits past the terminal, latency recomputed within 250 ms, is never PASS", async () => {
+  const good = (await cancels())[2];
+  const term = good.observations.at(-1);
+  const forged = structuredClone(good);
+  forged.action.ackMs = term.tMs + 5;
+  forged.action.ackLatencyMs = forged.action.ackMs - forged.action.sentMs;
+  assert.ok(forged.action.ackLatencyMs <= 250 && forged.action.ackLatencyMs >= 0);
+  const rest = (await cancels()).slice(0, 2);
+  const s = summariseBoundaryCancel([...rest, forged]);
+  assert.notEqual(s.verdict, "PASS");
+  assert.equal(s.boundaries.indexing.verdict, "NOT_VERIFIED");
+  assert.match(s.boundaries.indexing.gaps.join(), /later than the terminal status/);
+  const ok = structuredClone(good);
+  assert.equal(summariseBoundaryCancel([...rest, ok]).verdict, "PASS");
+});
