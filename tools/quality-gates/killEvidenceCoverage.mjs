@@ -272,7 +272,52 @@ function navVerdict(n, ackLimit, relLimit) {
     };
   if (destroyed - sent > relLimit)
     return { cls: "gap", why: `release straddles the ${relLimit} ms limit (not proven within it)` };
-  return { cls: "ok", ack, upper: destroyed - sent };
+  return { cls: "ok", ack, upper: destroyed - sent, lower: destroyed - seen };
+}
+
+// Mirrors the session-wide checks of productPathCancel's summariseCancel (every one is a gap there, so NOT_VERIFIED here): the harness runs
+// navigations one after another on one clock, and the runner's offscreen document totals bound the per-navigation records.
+function sessionWideProblems(session, rows) {
+  const problems = [];
+  const byId = [...rows].sort((a, b) => a.nav - b.nav);
+  let latest = null;
+  for (const n of byId) {
+    const sent = safeGet(safeGet(n, "cancel"), "sentMs");
+    const term = safeGet(safeGet(n, "terminal"), "tMs");
+    if (latest !== null && finite(sent) && sent < latest.tMs)
+      problems.push(
+        `navigation ${show(n.nav)} cancel was sent at ${sent} ms, before navigation ${show(latest.id)} was last observed terminal at ${latest.tMs} ms (the harness runs navigations one after another)`,
+      );
+    if (finite(term) && (latest === null || term > latest.tMs)) latest = { id: n.nav, tMs: term };
+  }
+  const seenDocs = safeGet(session, "offscreenDocumentsSeen");
+  if (seenDocs !== undefined) {
+    let observed = 0;
+    let releasedNavs = 0;
+    for (const n of rows) {
+      const created = safeGet(safeGet(n, "offscreen"), "createdMs");
+      if (finite(created)) {
+        observed += 1;
+        if (safeGet(safeGet(n, "offscreen"), "released") === true) releasedNavs += 1;
+      }
+    }
+    if (!Number.isInteger(seenDocs) || seenDocs < 0)
+      problems.push(`offscreenDocumentsSeen ${show(seenDocs)} is not a non-negative integer`);
+    else if (seenDocs < observed)
+      problems.push(
+        `offscreenDocumentsSeen ${seenDocs} is below the ${observed} navigations that each record an observed offscreen document`,
+      );
+    const alive = safeGet(session, "offscreenAliveAtEnd");
+    if (alive !== undefined) {
+      if (!Number.isInteger(alive) || alive < 0)
+        problems.push(`offscreenAliveAtEnd ${show(alive)} is not a non-negative integer`);
+      else if (Number.isInteger(seenDocs) && seenDocs >= observed && seenDocs - alive < releasedNavs)
+        problems.push(
+          `offscreenDocumentsSeen ${seenDocs} with ${alive} still alive leaves fewer destroyed documents than the ${releasedNavs} navigations recorded as released`,
+        );
+    }
+  }
+  return problems;
 }
 
 // The cancel summary (.cancel.json) has no run id of its own, so it is linked to the session by re-deriving its key numbers from the raw
@@ -339,6 +384,7 @@ function cancelEvidence(session, cancel) {
     if (wrongSha.length > 0)
       problems.push(`${wrongSha.length} navigation(s) carry a sha that is not their deterministic identity`);
   }
+  if (coverage) problems.push(...sessionWideProblems(session, rows));
   const gaps = verdicts.filter((x) => x.v.cls === "gap");
   if (gaps.length > 0)
     problems.push(
@@ -349,6 +395,10 @@ function cancelEvidence(session, cancel) {
   if (isObj(cancel)) {
     if (safeGet(cancel, "verdict") !== "PASS")
       problems.push(`cancel verdict ${show(safeGet(cancel, "verdict"))} is not PASS`);
+    // the producer's PASS has no violations and no gaps, so its reasons list is empty
+    const reasons = safeGet(cancel, "reasons");
+    if (!Array.isArray(reasons) || reasons.length !== 0)
+      problems.push("the cancel summary carries reasons, which a producer PASS never has");
     if (!(finite(declAck) && declAck > 0 && declAck <= ACK_LIMIT_MS))
       problems.push(`ack limit ${show(declAck)} is not within 0..${ACK_LIMIT_MS} ms`);
     if (!(finite(declRel) && declRel > 0 && declRel <= RELEASE_LIMIT_MS))
@@ -367,9 +417,14 @@ function cancelEvidence(session, cancel) {
       }
     }
     const rel = safeGet(cancel, "release");
+    if (isObj(rel) && rel.limitMs !== planLimit)
+      problems.push("the cancel summary's release.limitMs differs from the session plan");
     if (!isObj(rel) || !finite(rel.provenUpperBoundMaxMs))
       problems.push("cancel summary has no proven release upper bound");
     else if (coverage && gaps.length === 0) {
+      const lower = Math.max(...verdicts.map((x) => x.v.lower));
+      if (rel.observedPollRelativeMaxMs !== lower)
+        problems.push("release.observedPollRelativeMaxMs does not match the session (a different run, or edited)");
       const upper = Math.max(...verdicts.map((x) => x.v.upper));
       if (rel.provenUpperBoundMaxMs !== upper)
         problems.push("release.provenUpperBoundMaxMs does not match the session (a different run, or edited)");
