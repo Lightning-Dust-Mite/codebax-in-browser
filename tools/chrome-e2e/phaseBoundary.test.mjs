@@ -976,3 +976,383 @@ test("kill-like replay validates the shared record shape: ok/error combos, ack m
     assert.equal(s.boundaries.extracting.verdict, falsy === false ? "PASS" : "FAIL", String(falsy));
   }
 });
+
+const witnessed = (witness, { afterPhase = "cancelled", sentMs = 150, withAfter = true } = {}) => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 140 });
+  o.act("cancel", sentMs, idx);
+  if (withAfter) o.observe({ ...idx, phase: afterPhase, tMs: sentMs + 2 });
+  o.result({ ok: true, ackMs: sentMs + 1 });
+  if (witness) o.witness(witness);
+  return o.record();
+};
+const W = { source: "fixture-tarball-request-open", phase: "downloading", fromMs: 100, toMs: 400 };
+
+test("a witness that the job was in the phase across the send binds an action whose after sample shows another phase", () => {
+  const r = witnessed(W);
+  assert.equal(bindPhase(r).exact, true);
+  assert.match(bindPhase(r).why, /witnessed in downloading by fixture-tarball-request-open/);
+  assert.equal(r.witnesses.length, 1);
+  assert.equal(Object.isFrozen(r.witnesses[0]), true);
+  const noW = witnessed(null);
+  assert.equal(bindPhase(noW).exact, false);
+  assert.match(bindPhase(noW).why, /moved from downloading to cancelled/);
+});
+
+test("a witness also binds a kill that leaves no after sample at all, and only when it covers the send", () => {
+  assert.equal(bindPhase(witnessed(W, { withAfter: false })).exact, true);
+  assert.equal(bindPhase(witnessed(null, { withAfter: false })).exact, false);
+  for (const bad of [
+    { ...W, phase: "extracting" },
+    { ...W, fromMs: 151, toMs: 400 },
+    { ...W, fromMs: 100, toMs: 149 },
+  ]) {
+    const r = witnessed(bad, { withAfter: false });
+    assert.equal(bindPhase(r).exact, false, JSON.stringify(bad));
+  }
+  assert.equal(bindPhase(witnessed({ ...W, fromMs: 150, toMs: 150 })).exact, true, "the interval ends are inclusive");
+});
+
+test("malformed witnesses are refused at record time and fail closed at replay; a witness binds regardless of the before sample's age", async () => {
+  const o = createPhaseObserver(idx);
+  for (const bad of [
+    null,
+    "x",
+    {},
+    { ...W, source: "" },
+    { ...W, phase: "cancelled" },
+    { ...W, fromMs: -1 },
+    { ...W, toMs: 50 },
+    { ...W, fromMs: "1" },
+  ])
+    assert.equal(o.witness(bad), false, JSON.stringify(bad));
+  assert.equal(o.record().problems.length, 8);
+  const forged = JSON.parse(JSON.stringify(await cancels()));
+  assert.equal(summariseBoundaryCancel(forged).verdict, "PASS");
+  for (const bad of ["x", { ...W, phase: "bogus" }, { ...W, toMs: 1, fromMs: 2 }, null]) {
+    const set = JSON.parse(JSON.stringify(forged));
+    set[0].witnesses = bad === "x" ? "x" : [bad];
+    assert.notEqual(summariseBoundaryCancel(set).verdict, "PASS", JSON.stringify(bad));
+  }
+  const stale = witnessed(W, { sentMs: 150 });
+  const forgedStale = JSON.parse(JSON.stringify(stale));
+  forgedStale.action.sentMs = 900;
+  forgedStale.witnesses = [{ ...W, toMs: 1000 }];
+  assert.equal(
+    bindPhase(forgedStale).exact,
+    true,
+    "the witness itself proves the phase at the send, however old the before sample is",
+  );
+  forgedStale.witnesses = [{ ...W, toMs: 800 }];
+  assert.equal(bindPhase(forgedStale).exact, false, "a witness that ends before the send proves nothing about it");
+  forgedStale.witnesses = [];
+  assert.equal(bindPhase(forgedStale).exact, false, "without a witness the stale before sample is not bound");
+});
+
+test("runBoundaryCase passes the send time to the witness source and records its witnesses; a failing source is a problem", async () => {
+  let seen;
+  const w = world(T);
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "sw-terminate",
+    ...w,
+    witnesses: async (info) => {
+      seen = info;
+      return [{ source: "test", phase: "downloading", fromMs: 0, toMs: 1e9 }];
+    },
+    pollMs: 100,
+  });
+  assert.equal(seen.sentMs, r.action.sentMs);
+  assert.equal(r.witnesses.length, 1);
+  const w2 = world(T);
+  const bad = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w2,
+    witnesses: async () => {
+      throw new Error("source died");
+    },
+    pollMs: 100,
+  });
+  assert.match(bad.problems.join(), /witness source failed/);
+  assert.notEqual(summariseBoundaryCancel([bad]).boundaries.downloading.verdict, "PASS");
+});
+
+test("runBoundaryCase fires only once the driver's extra ready condition holds; a ready that never holds fires nothing", async () => {
+  let calls = 0;
+  const w = world(T);
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w,
+    ready: async () => {
+      calls += 1;
+      return calls >= 3;
+    },
+    pollMs: 100,
+  });
+  assert.equal(calls, 3);
+  assert.equal(r.action.before.phase, "downloading");
+  const w2 = world(T);
+  const never = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w2,
+    ready: async () => false,
+    pollMs: 100,
+    maxPolls: 5,
+  });
+  assert.equal(never.action, null);
+  const w3 = world(T);
+  const truthy = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w3,
+    ready: async () => 1,
+    pollMs: 100,
+    maxPolls: 5,
+  });
+  assert.equal(truthy.action, null, "only a boolean true counts");
+});
+
+test("a witness contradicted by the record's own running-phase samples inside its interval is ignored; a terminal sample is not a contradiction", async () => {
+  const mk = (afterPhase, withWitness = true) => {
+    const o = createPhaseObserver(idx);
+    o.observe({ ...idx, phase: "downloading", tMs: 140 });
+    o.act("sw-terminate", 150, idx);
+    o.observe({ ...idx, phase: afterPhase, tMs: 160 });
+    o.result({ ok: true, ackMs: 151 });
+    o.probeAfter({ x: 1 });
+    if (withWitness) o.witness(W);
+    return o.record();
+  };
+  assert.equal(bindPhase(mk("extracting")).exact, false, "the after sample says extracting at 160, inside [100,400]");
+  assert.equal(bindPhase(mk("indexing")).exact, false);
+  assert.equal(bindPhase(mk("cancelled")).exact, true, "an abort ends the job inside the interval it aborted");
+  const fullSet = async (afterPhase) => {
+    const bad = JSON.parse(JSON.stringify(mk(afterPhase)));
+    const rest = JSON.parse(
+      JSON.stringify([await run("extracting", "sw-terminate", {}, 2), await run("indexing", "sw-terminate", {}, 3)]),
+    );
+    return summariseBoundaryActions([bad, ...rest], "sw-terminate", { expectAfter: () => true });
+  };
+  assert.notEqual((await fullSet("extracting")).boundaries.downloading.verdict, "PASS");
+});
+
+test("minPerBoundary: a boundary passes only with the planned number of records; unusable counts pass nothing", async () => {
+  const one = [
+    await run("downloading", "cancel", {}, 1),
+    await run("extracting", "cancel", {}, 2),
+    await run("indexing", "cancel", {}, 3),
+  ];
+  assert.equal(summariseBoundaryCancel(one).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(one, { minPerBoundary: 1 }).verdict, "PASS");
+  const short = summariseBoundaryCancel(one, { minPerBoundary: 3 });
+  assert.equal(short.verdict, "NOT_VERIFIED");
+  assert.match(short.boundaries.downloading.gaps.join(), /only 1 of the 3 required/);
+  const three = [];
+  for (const [i, phase] of ["downloading", "extracting", "indexing"].entries())
+    for (let rep = 0; rep < 3; rep += 1)
+      three.push(await run(phase, "cancel", {}, 1 + i * 3 + rep, `job-${phase}-${rep}`));
+  assert.equal(summariseBoundaryCancel(three, { minPerBoundary: 3 }).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(three, { minPerBoundary: 4 }).verdict, "NOT_VERIFIED");
+  for (const bad of [0, -1, 1.5, "3", null, Number.NaN, 101, Number.POSITIVE_INFINITY])
+    assert.notEqual(summariseBoundaryCancel(three, { minPerBoundary: bad }).verdict, "PASS", String(bad));
+  const kind = "sw-terminate";
+  const kills = [
+    await run("downloading", kind, {}, 1),
+    await run("extracting", kind, {}, 2),
+    await run("indexing", kind, {}, 3),
+  ];
+  const judge = { expectAfter: () => true };
+  assert.equal(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: 1 }).verdict, "PASS");
+  assert.notEqual(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: 2 }).verdict, "PASS");
+  assert.notEqual(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: -3 }).verdict, "PASS");
+});
+
+test("the sample time is when the poll started: a slow poll makes the before sample older, not newer", async () => {
+  let t = 1000;
+  let polls = 0;
+  const slow = {
+    now: () => t,
+    poll: async () => {
+      polls += 1;
+      t += 150; // the reply takes 150 ms
+      return polls < 6 ? "downloading" : "cancelled";
+    },
+    sleep: async (ms) => {
+      t += ms;
+    },
+    act: async () => {
+      t += 1;
+      return { acknowledged: true };
+    },
+    probeAfter: async () => ({}),
+  };
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...slow,
+    pollMs: 10,
+  });
+  assert.equal(r.observations[0].tMs, 1000, "the first sample is stamped with the start of its poll");
+  assert.equal(r.action.before.tMs, 1000);
+  assert.equal(r.action.sentMs, 1150, "the send came after the reply: the gap counts the whole poll");
+  assert.equal(bindPhase(r).exact, true, "150 ms is inside the 200 ms limit");
+  const slower = {
+    ...slow,
+    poll: async () => {
+      t += 250;
+      return "downloading";
+    },
+  };
+  t = 1000;
+  const r2 = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...slower,
+    pollMs: 10,
+    maxPolls: 3,
+  });
+  assert.equal(bindPhase(r2).exact, false);
+  assert.match(bindPhase(r2).why, /250 ms old/);
+});
+
+test("the sample read while the cancel is in flight may already show the terminal status before the ack; a LATER terminal sample before the ack is refused", async () => {
+  let t = 1000;
+  let effectAt = null;
+  const world2 = {
+    now: () => t,
+    poll: async () => (effectAt !== null && t >= effectAt ? "cancelled" : "downloading"),
+    sleep: async (ms) => {
+      t += ms;
+    },
+    act: async () => {
+      effectAt = t; // the cancel takes effect at the send
+      await tick();
+      t += 20; // the reply arrives 20 ms later
+      return { acknowledged: true };
+    },
+    probeAfter: async () => ({}),
+    witnesses: async ({ sentMs }) => [{ source: "w", phase: "downloading", fromMs: 0, toMs: sentMs + 1 }],
+  };
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...world2,
+    pollMs: 10,
+  });
+  assert.equal(r.problems.length, 0, r.problems.join());
+  assert.equal(r.action.ok, true);
+  assert.equal(r.observations[1].phase, "cancelled", "the immediate re-read already shows the effect");
+  assert.equal(
+    summariseBoundaryCancel([r]).boundaries.downloading.verdict,
+    "PASS",
+    "the witnessed boundary passes with the effect seen before the ack",
+  );
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 10 });
+  o.act("cancel", 11, idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 12 });
+  o.observe({ ...idx, phase: "cancelled", tMs: 15 });
+  assert.equal(
+    o.result({ ok: true, ackMs: 20 }),
+    false,
+    "a terminal sample that is not the in-flight read predates the ack",
+  );
+});
+
+const NEVER = () => new Promise(() => {});
+const caseWith = (overrides, extra = {}) =>
+  runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...world(T),
+    ...overrides,
+    pollMs: 100,
+    effectTimeoutMs: 40,
+    after: (ms) => new Promise((res) => setTimeout(res, ms)),
+    ...extra,
+  });
+const withOuterBound = (p, ms = 3000) =>
+  Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("OUTER BOUND: case never concluded")), ms))]);
+
+test("runBoundaryCase: a never-settling poll, ready, probeAfter, sleep or witness source ends the case with a timeout problem, never PASS", async () => {
+  for (const [name, o] of [
+    ["poll", { poll: NEVER }],
+    ["sleep", { sleep: NEVER }],
+    ["probeAfter", { probeAfter: NEVER }],
+    ["witnesses", { witnesses: NEVER }],
+    ["ready", { ready: NEVER }],
+  ]) {
+    const r = await withOuterBound(caseWith(o));
+    assert.match(r.problems.join(), /timeout: .*did not settle within 40 ms/, name);
+    assert.notEqual(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "PASS", name);
+  }
+});
+
+test("runBoundaryCase: an action reply that never settles is a FAILED action (timeout), even when the second poll is already terminal", async () => {
+  const w = world(T);
+  const r = await withOuterBound(caseWith({ act: NEVER }));
+  assert.ok(r.action, "the action was sent and its evidence is kept");
+  assert.equal(r.action.ok, false);
+  assert.match(String(r.action.error), /^timeout: action reply did not settle within 40 ms/);
+  assert.notEqual(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "PASS");
+  assert.ok(w);
+});
+
+test("runBoundaryCase: a reply arriving after the timeout cannot change the concluded record", async () => {
+  let release;
+  const late = new Promise((res) => {
+    release = res;
+  });
+  const r = await withOuterBound(caseWith({ act: () => late }));
+  const before = JSON.stringify(r);
+  release({ acknowledged: true });
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(JSON.stringify(r), before);
+  assert.equal(r.action.ok, false);
+});
+
+test("runBoundaryCase: the overall deadline stops the loop and keeps partial evidence; bad timeout parameters are refused", async () => {
+  let t = 1000;
+  const r = await withOuterBound(
+    runBoundaryCase({
+      jobId: "j",
+      navIndex: 1,
+      phase: "indexing",
+      kind: "cancel",
+      poll: async () => "downloading",
+      act: async () => ({ acknowledged: true }),
+      probeAfter: async () => ({}),
+      now: () => (t += 1000),
+      sleep: async () => {},
+      pollMs: 10,
+      maxPolls: 1000,
+      deadlineMs: 5000,
+    }),
+  );
+  assert.match(r.problems.join(), /timeout: the case exceeded its overall deadline of 5000 ms/);
+  assert.ok(r.observations.length > 0, "samples gathered before the deadline are kept");
+  for (const bad of [0, -1, Number.NaN, Infinity, 600_001, "5"])
+    await assert.rejects(() => caseWith({}, { effectTimeoutMs: bad }), TypeError, String(bad));
+  await assert.rejects(() => caseWith({}, { deadlineMs: 0 }), TypeError);
+});
