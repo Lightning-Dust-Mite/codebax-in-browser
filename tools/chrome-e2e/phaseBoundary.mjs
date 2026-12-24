@@ -38,6 +38,12 @@ const safely = (fn, fallback) => {
 /** A limit is usable only when it is a finite non-negative number at or below the acceptance default: a record or caller can tighten
  * the policy but never loosen it past the 250 ms / 200 ms defaults. */
 const withinCeiling = (x, ceiling) => finite(x) && x <= ceiling;
+/** How many passing records a boundary needs (`minPerBoundary`, default 1 for compatibility; a run states its planned repetitions).
+ * Anything but a whole number from 1 to 100 is unusable and no boundary can then pass. */
+const minRecords = (options) => {
+  const n = options?.minPerBoundary === undefined ? 1 : options.minPerBoundary;
+  return { ok: Number.isInteger(n) && n >= 1 && n <= 100, n };
+};
 const deepFreeze = (o) => {
   if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
     Object.freeze(o);
@@ -117,7 +123,9 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       if (typeof ok !== "boolean") return refuse(`result ok is ${text(ok)}, not a boolean`);
       if (ok === true && error !== null && error !== undefined)
         return refuse("a successful result that also carries an error");
-      const terminal = observations.slice(action.beforeIndex + 1).find((x) => TERMINAL.has(x.phase));
+      // The first sample after the send is read WHILE the action is in flight, so it can legitimately show the effect (a terminal
+      // status) before the reply arrives; only later samples must not predate the ack.
+      const terminal = observations.slice(action.beforeIndex + 2).find((x) => TERMINAL.has(x.phase));
       if (ackMs !== null && finite(ackMs) && terminal !== undefined && terminal.tMs < ackMs)
         return refuse(
           `ack at ${ackMs} is later than the terminal status ${terminal.phase} observed at ${terminal.tMs}`,
@@ -207,28 +215,13 @@ export function bindPhase(rec) {
       phase: null,
       why: `the last observation before the send was ${text(a.before?.phase)}`,
     };
-  const limit = rec.maxBeforeGapMs;
-  const gap = a.sentMs - a.before.tMs;
-  // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
-  // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
-  if (!withinCeiling(limit, DEFAULTS.maxBeforeGapMs) || !finite(gap))
-    return {
-      exact: false,
-      phase: null,
-      why: "the stale-sample limit (finite, 0..200) or the send-to-sample gap is not a usable number",
-    };
-  if (gap > limit)
-    return {
-      exact: false,
-      phase: null,
-      why: `the last observation before the send is ${gap} ms old`,
-    };
   const bp = a.before.phase;
   const aft = a.after;
-  // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send even when the
-  // status reads around it cannot (a cancel takes effect before the next read; a killed worker has no next read at all).
-  // A witness is dropped when the record's own observations contradict it: any running-phase sample inside its interval that shows a
-  // different phase (a terminal sample is not a contradiction: a cancel ends the job inside the interval it just aborted).
+  // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send by itself: it
+  // does not depend on how old the before sample is (the witness IS the evidence of the phase then), nor on any status read after the
+  // send (a cancel takes effect before the next read; a killed worker has no next read at all). It is dropped when the record's own
+  // observations contradict it: a running-phase sample inside its interval that shows a different phase (a terminal sample is not a
+  // contradiction: a cancel ends the job inside the interval it just aborted).
   const contradicted = (x) =>
     (Array.isArray(rec.observations) ? rec.observations : []).some(
       (o) =>
@@ -250,25 +243,35 @@ export function bindPhase(rec) {
       a.sentMs <= x.toMs &&
       !contradicted(x),
   );
-  const witnessed = {
-    exact: true,
-    phase: bp,
-    why: `witnessed in ${bp} by ${w === undefined ? "?" : text(w.source)} across the send`,
-  };
-  if (aft === null || aft === undefined || typeof aft !== "object") {
-    if (w !== undefined) return witnessed;
+  if (w !== undefined)
+    return { exact: true, phase: bp, why: `witnessed in ${bp} by ${text(w.source)} across the send` };
+  const limit = rec.maxBeforeGapMs;
+  const gap = a.sentMs - a.before.tMs;
+  // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
+  // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
+  if (!withinCeiling(limit, DEFAULTS.maxBeforeGapMs) || !finite(gap))
+    return {
+      exact: false,
+      phase: null,
+      why: "the stale-sample limit (finite, 0..200) or the send-to-sample gap is not a usable number",
+    };
+  if (gap > limit)
+    return {
+      exact: false,
+      phase: null,
+      why: `the last observation before the send is ${gap} ms old`,
+    };
+  if (aft === null || aft === undefined || typeof aft !== "object")
     return {
       exact: false,
       phase: null,
       why: "no sample was taken after the send, so the phase at the send is not bracketed",
     };
-  }
   if (aft.phase === bp) return { exact: true, phase: bp, why: "same phase before and after the send" };
   // Nothing follows the last running phase except a terminal status, so a before sample in it and a later sample that is the same
   // phase or terminal cannot hide a phase change.
   if (bp === BOUNDARY_PHASES[BOUNDARY_PHASES.length - 1] && TERMINAL.has(aft.phase))
     return { exact: true, phase: bp, why: "last running phase, then a terminal status" };
-  if (w !== undefined) return witnessed;
   return { exact: false, phase: null, why: `the job moved from ${bp} to ${text(aft.phase)} around the send` };
 }
 
@@ -309,7 +312,8 @@ function shapeProblems(rec) {
       out.push("the after sample is earlier than the send");
   }
   if (finite(a.ackMs) && Number.isInteger(bi) && bi >= 0) {
-    const t = obs.slice(bi + 1).find((x) => x !== null && typeof x === "object" && TERMINAL.has(x.phase));
+    // The sample right after the send is concurrent with the action (see the recorder), so it is exempt; later ones are not.
+    const t = obs.slice(bi + 2).find((x) => x !== null && typeof x === "object" && TERMINAL.has(x.phase));
     if (t !== undefined && finite(t.tMs) && t.tMs < a.ackMs)
       out.push("the ack is later than the terminal status observed after the send");
   }
@@ -367,6 +371,7 @@ function recordProblems(rec, kind) {
  * any gap. An unbound, unacknowledged or unterminated record is NOT_VERIFIED. Returns one verdict per boundary plus the overall one.
  */
 export function summariseBoundaryCancel(records, options) {
+  const { ok: minOk, n: minN } = minRecords(options);
   const ackLimitMs = options?.ackLimitMs === undefined ? DEFAULTS.ackLimitMs : options.ackLimitMs;
   // The acceptance limit is 250 ms: a caller may tighten it but a looser one is unusable, never a PASS against a custom limit.
   const limitOk = withinCeiling(ackLimitMs, DEFAULTS.ackLimitMs);
@@ -417,14 +422,14 @@ export function summariseBoundaryCancel(records, options) {
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
     const s = perPhase[p];
-    const verdict =
-      s.failures.length > 0 ? "FAIL" : s.passes.length > 0 && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
-    boundaries[p] = {
-      verdict,
-      passes: s.passes,
-      failures: s.failures,
-      gaps: s.gaps.length > 0 || s.passes.length > 0 ? s.gaps : ["no record for this boundary"],
-    };
+    const enough = minOk && s.passes.length >= minN;
+    const verdict = s.failures.length > 0 ? "FAIL" : enough && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
+    const gaps = [...s.gaps];
+    if (s.failures.length === 0 && s.passes.length === 0 && gaps.length === 0) gaps.push("no record for this boundary");
+    if (!minOk) gaps.push("the required record count per boundary is not a usable number");
+    else if (s.passes.length > 0 && s.passes.length < minN)
+      gaps.push(`only ${s.passes.length} of the ${minN} required records for this boundary`);
+    boundaries[p] = { verdict, passes: s.passes, failures: s.failures, gaps };
   }
   const vs = BOUNDARY_PHASES.map((p) => boundaries[p].verdict);
   const verdict = vs.includes("FAIL")
@@ -442,6 +447,7 @@ export function summariseBoundaryCancel(records, options) {
  * that fails `expectAfter`, is FAIL; missing evidence is NOT_VERIFIED. A missing `expectAfter` never defaults to true.
  */
 export function summariseBoundaryActions(records, kind, options) {
+  const { ok: minOk, n: minN } = minRecords(options);
   const expectAfter = options?.expectAfter;
   if (!ACTION_KINDS.includes(kind) || kind === "cancel")
     throw new TypeError(`kind must be one of ${ACTION_KINDS.filter((k) => k !== "cancel").join(", ")}`);
@@ -498,14 +504,14 @@ export function summariseBoundaryActions(records, kind, options) {
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
     const s = per[p];
-    const verdict =
-      s.failures.length > 0 ? "FAIL" : s.passes.length > 0 && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
-    boundaries[p] = {
-      verdict,
-      passes: s.passes,
-      failures: s.failures,
-      gaps: s.gaps.length > 0 || s.passes.length > 0 ? s.gaps : ["no record for this boundary"],
-    };
+    const enough = minOk && s.passes.length >= minN;
+    const verdict = s.failures.length > 0 ? "FAIL" : enough && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
+    const gaps = [...s.gaps];
+    if (s.failures.length === 0 && s.passes.length === 0 && gaps.length === 0) gaps.push("no record for this boundary");
+    if (!minOk) gaps.push("the required record count per boundary is not a usable number");
+    else if (s.passes.length > 0 && s.passes.length < minN)
+      gaps.push(`only ${s.passes.length} of the ${minN} required records for this boundary`);
+    boundaries[p] = { verdict, passes: s.passes, failures: s.failures, gaps };
   }
   const vs = BOUNDARY_PHASES.map((p) => boundaries[p].verdict);
   const verdict = vs.includes("FAIL")
@@ -529,6 +535,12 @@ const errText = (e) =>
     () => (e instanceof Error ? e.message : typeof e === "string" ? e : "non-error rejection"),
     "unreadable error",
   );
+
+class TimedOut extends Error {
+  constructor(label, ms) {
+    super(`${label} did not settle within ${ms} ms`);
+  }
+}
 
 function acknowledgement(reply, jobId, now) {
   if (reply === null || typeof reply !== "object")
@@ -559,20 +571,56 @@ export async function runBoundaryCase({
   sleep,
   pollMs = 10,
   maxPolls = 1000,
+  after = () => new Promise(() => {}),
+  effectTimeoutMs = 5000,
+  deadlineMs = 120_000,
 }) {
   if (!RUNNING.has(phase)) throw new TypeError(`phase must be one of ${BOUNDARY_PHASES.join(", ")}`);
+  // Producer timeouts: how long ONE injected effect may take, and how long the whole case may take. These bound the PRODUCER only; they
+  // are unrelated to the measured acceptance cap on the cancel acknowledgement (summariseBoundaryCancel's ackLimitMs).
+  for (const [n, v] of [
+    ["effectTimeoutMs", effectTimeoutMs],
+    ["deadlineMs", deadlineMs],
+  ])
+    if (!Number.isFinite(v) || v <= 0 || v > 600_000)
+      throw new TypeError(`${n} must be a finite number in (0, 600000]`);
+  /** Runs one injected effect with a timeout, measured by the injected `after(ms)` (a promise that settles after ms; this module keeps no timer
+   * of its own, so without one no timeout is enforced: the real runner always supplies one). A never-settling effect loses the race and becomes a TimedOut; a late settlement is
+   * ignored because nothing reads the effect's own promise again. */
+  const bounded = (label, fn) =>
+    Promise.race([
+      Promise.resolve().then(fn),
+      Promise.resolve()
+        .then(() => after(effectTimeoutMs))
+        .then(() => {
+          throw new TimedOut(label, effectTimeoutMs);
+        }),
+    ]);
+  const startedMs = now();
   const id = { jobId, navIndex };
   const obs = createPhaseObserver(id);
   let fired = false;
   let finished = false;
   try {
     for (let i = 0; i < maxPolls; i += 1) {
-      const seen = await poll();
+      if (now() - startedMs > deadlineMs) {
+        obs.note(`timeout: the case exceeded its overall deadline of ${deadlineMs} ms`);
+        break;
+      }
+      // The sample time is when the poll STARTED: the status was read some time between the start and the reply, so the start is the
+      // conservative choice for how old a before sample is, and (for the re-read after the send, which starts after the send) still a
+      // time at or after the send.
       const tMs = now();
+      const seen = await bounded("poll", poll);
       if (seen !== null && seen !== undefined) {
         const accepted = obs.observe({ ...id, phase: seen, tMs });
         // `ready` is an extra condition of the driver (for example: an independent signal that pins the phase) that must hold as well.
-        if (accepted && !fired && seen === phase && (typeof ready !== "function" || (await ready()) === true)) {
+        if (
+          accepted &&
+          !fired &&
+          seen === phase &&
+          (typeof ready !== "function" || (await bounded("ready", ready)) === true)
+        ) {
           fired = true;
           const sentMs = now();
           if (obs.act(kind, sentMs, id)) {
@@ -583,31 +631,41 @@ export async function runBoundaryCase({
                 safely(() => acknowledgement(reply, jobId, now), { ok: false, error: "the reply could not be read" }),
               (e) => ({ ok: false, error: errText(e) }),
             );
-            const again = await poll();
+            const againStartedMs = now();
+            const again = await bounded("poll", poll);
             if (
               again !== null &&
               again !== undefined &&
-              obs.observe({ ...id, phase: again, tMs: now() }) &&
+              obs.observe({ ...id, phase: again, tMs: againStartedMs }) &&
               TERMINAL.has(again)
             )
               finished = true;
-            obs.result(await pending);
-            obs.probeAfter(await probeAfter());
+            // The reply may never come: a timeout is a FAILED action result (never an acknowledgement); a reply arriving later changes
+            // nothing, because nothing reads `pending` again.
+            obs.result(
+              await bounded("action reply", () => pending).catch((e) =>
+                e instanceof TimedOut
+                  ? { ok: false, error: `timeout: ${e.message}` }
+                  : { ok: false, error: errText(e) },
+              ),
+            );
+            obs.probeAfter(await bounded("probeAfter", probeAfter));
           }
         }
         if (finished || (accepted && TERMINAL.has(seen))) break;
       }
-      await sleep(pollMs);
+      await bounded("sleep", () => sleep(pollMs));
     }
   } catch (e) {
-    // An injected effect (poll, now, sleep, probeAfter) threw: keep the evidence gathered so far and mark the record, never PASS.
-    obs.note(`an injected effect failed (${errText(e)})`);
+    // An injected effect (poll, now, sleep, probeAfter) threw or timed out: keep the evidence gathered so far and mark the record, never PASS.
+    obs.note(e instanceof TimedOut ? `timeout: ${e.message}` : `an injected effect failed (${errText(e)})`);
   }
   if (typeof witnesses === "function") {
     try {
-      for (const w of await witnesses({ sentMs: obs.record().action?.sentMs ?? null })) obs.witness(w);
+      const sentMs = obs.record().action?.sentMs ?? null;
+      for (const w of await bounded("witnesses", () => witnesses({ sentMs }))) obs.witness(w);
     } catch (e) {
-      obs.note(`the witness source failed (${errText(e)})`);
+      obs.note(e instanceof TimedOut ? `timeout: ${e.message}` : `the witness source failed (${errText(e)})`);
     }
   }
   return obs.record();

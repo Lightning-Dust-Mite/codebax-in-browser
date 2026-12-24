@@ -11,6 +11,7 @@ import {
   expectKillAfter,
   KINDS,
   parseArgs,
+  runCompleteness,
 } from "./phaseBoundaryRunLib.mjs";
 
 test("parseArgs: --out is required, defaults are bounded, every value is validated", () => {
@@ -159,4 +160,117 @@ test("expectKillAfter: partial is honest only when it is really smaller than the
     args,
   );
   assert.deepEqual(c.missing, ["offscreen-close@downloading"]);
+});
+
+test("expectKillAfter: a negative or fractional partial count is not a count", () => {
+  for (const indexed of [-1, -50, 0.5, Number.NaN, Number.NEGATIVE_INFINITY])
+    assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed }), false, String(indexed));
+  assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed: 0 }), true);
+});
+
+test("runCompleteness: exactly the planned repetitions per kind x boundary, not-applicable counted, interruptions and bad counts refuse", () => {
+  const args = { kinds: ["cancel", "offscreen-close"], boundaries: ["downloading", "indexing"], reps: 2 };
+  const mk = (kind, boundary, n, notApplicable = null) =>
+    Array.from({ length: n }, (_, rep) => ({
+      kind,
+      boundary,
+      rep,
+      notApplicable,
+      record: { action: notApplicable === null ? { kind } : null },
+    }));
+  const full = [
+    ...mk("cancel", "downloading", 2),
+    ...mk("cancel", "indexing", 2),
+    ...mk("offscreen-close", "downloading", 2, "no offscreen"),
+    ...mk("offscreen-close", "indexing", 2),
+  ];
+  assert.equal(runCompleteness({ cases: full, args, stopRequested: null }).complete, true);
+  const c = runCompleteness({ cases: full, args, stopRequested: null });
+  assert.deepEqual(c.perCell["offscreen-close@downloading"], { kept: 0, notApplicable: 2, usable: 0, planned: 2 });
+  const short = full.slice(1);
+  const r = runCompleteness({ cases: short, args, stopRequested: null });
+  assert.equal(r.complete, false);
+  assert.match(r.problems.join(), /cancel@downloading: 1 of 2 planned/);
+  assert.equal(
+    runCompleteness({ cases: [...full, ...mk("cancel", "indexing", 1)], args, stopRequested: null }).complete,
+    false,
+    "too many is not exact",
+  );
+  assert.equal(runCompleteness({ cases: full, args, stopRequested: "interrupted by SIGINT" }).complete, false);
+  for (const reps of [0, -1, 1.5, "2", undefined, Number.NaN])
+    assert.equal(
+      runCompleteness({ cases: full, args: { ...args, reps }, stopRequested: null }).complete,
+      false,
+      String(reps),
+    );
+  assert.equal(runCompleteness({ cases: null, args, stopRequested: null }).complete, false);
+  assert.equal(runCompleteness({ cases: full, args: null, stopRequested: null }).complete, false);
+});
+
+test("runCompleteness: a kept case that fired no action is not usable, so the cell is not complete", () => {
+  const args = { kinds: ["cancel"], boundaries: ["indexing"], reps: 2 };
+  const ok = {
+    kind: "cancel",
+    boundary: "indexing",
+    rep: 0,
+    notApplicable: null,
+    record: { action: { kind: "cancel" } },
+  };
+  const ok1 = { ...ok, rep: 1 };
+  const none = { ...ok1, record: { action: null } };
+  assert.equal(runCompleteness({ cases: [ok, ok1], args, stopRequested: null }).complete, true);
+  const r = runCompleteness({ cases: [ok, none], args, stopRequested: null });
+  assert.equal(r.complete, false);
+  assert.match(r.problems.join(), /1 kept case\(s\) fired no action/);
+  assert.deepEqual(r.perCell["cancel@indexing"], { kept: 2, notApplicable: 0, usable: 1, planned: 2 });
+});
+
+test("runCompleteness: exact distinct zero-based rep ids per cell; empty dimensions are not complete", () => {
+  const args = { kinds: ["cancel"], boundaries: ["indexing"], reps: 2 };
+  const row = (rep, extra = {}) => ({
+    kind: "cancel",
+    boundary: "indexing",
+    rep,
+    notApplicable: null,
+    record: { action: { kind: "cancel" } },
+    ...extra,
+  });
+  const run = (cases, a = args) => runCompleteness({ cases, args: a, stopRequested: null });
+  assert.equal(run([row(0), row(1)]).complete, true);
+  const dup = run([row(0), row(0)]);
+  assert.equal(dup.complete, false, "two rows of rep 0 are not rep 0 and rep 1");
+  assert.match(dup.problems.join(), /duplicate rep id\(s\) 0/);
+  assert.match(dup.problems.join(), /missing rep id\(s\) 1/);
+  assert.equal(run([row(0), row(2)]).complete, false, "out of range");
+  assert.equal(run([row(1), row(0)]).complete, true, "order does not matter");
+  assert.equal(run([row(0), row(undefined)]).complete, false, "no rep id");
+  assert.equal(run([row(0), row(1.5)]).complete, false, "fractional rep id");
+  assert.equal(run([row(0), row(-1)]).complete, false, "negative rep id");
+  assert.equal(
+    run([row(0), row(1, { notApplicable: "n/a", record: { action: null } })]).complete,
+    true,
+    "N/A counts for its rep",
+  );
+  assert.equal(
+    run([row(0), row(0, { notApplicable: "n/a", record: { action: null } })]).complete,
+    false,
+    "N/A duplicate",
+  );
+  assert.equal(run([], { ...args, kinds: [] }).complete, false, "empty kinds");
+  assert.equal(run([], { ...args, boundaries: [] }).complete, false, "empty boundaries");
+  assert.equal(
+    run([row(0), row(1)], { kinds: "cancel", boundaries: ["indexing"], reps: 2 }).complete,
+    false,
+    "non-array kinds",
+  );
+});
+
+test("expectKillAfter: partial needs a whole count 0 <= indexed < baseline; baseline must be a safe positive integer", () => {
+  const p = (indexed, baselineIndexed) => expectKillAfter({ terminal: "partial", indexed, baselineIndexed });
+  assert.equal(p(0, 50), true, "zero is a valid partial count");
+  assert.equal(p(49, 50), true);
+  for (const bad of [-1, 50, 51, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2, "3", null, undefined])
+    assert.equal(p(bad, 50), false, String(bad));
+  for (const base of [0, -5, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2, "50", undefined])
+    assert.equal(p(0, base), false, `baseline ${String(base)}`);
 });
