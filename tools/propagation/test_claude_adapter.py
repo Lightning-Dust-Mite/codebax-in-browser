@@ -638,6 +638,11 @@ class HunkCounting(unittest.TestCase):
             with self.assertRaises(a.AdapterError, msg=junk):
                 self.check(self.H + "@@ -1 +1 @@\n-a\n+b\n" + junk)
 
+    def test_a_huge_hunk_count_is_an_adapter_error_not_a_value_error(self):
+        for n in ("9" * 5000, "9" * 10):
+            with self.assertRaises(a.AdapterError, msg=n[:5]):
+                self.check(self.H + f"@@ -1,{n} +1 @@\n-a\n+b\n")
+
     def test_counts_must_match_exactly(self):
         for p in (
             self.H + "@@ -1 +1 @@\n-a\n+b\n+extra\n",  # a line after the hunk's counted lines
