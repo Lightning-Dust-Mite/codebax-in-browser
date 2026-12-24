@@ -527,6 +527,12 @@ class FactsHygiene(unittest.TestCase):
         for leak in ("leaky", "cd-leaky"):
             self.assertNotIn(leak, user)
 
+    def test_a_container_under_a_sensitive_key_is_removed_whole(self):
+        out, t = self.go({"credentials": {"value": "leaky-a"}, "token": [{"current": "leaky-b"}], "ok": {"secret": {"deep": "leaky-c"}}})
+        self.assertIsInstance(out, a.Proposal)
+        for leak in ("leaky-a", "leaky-b", "leaky-c"):
+            self.assertNotIn(leak, t.requests[0]["user"])
+
     def test_ordinary_facts_still_reach_the_prompt(self):
         out, t = self.go({"target": "mvp-2.0", "behind": 20, "ok": True, "none": None})
         self.assertIsInstance(out, a.Proposal)
