@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classifyNav, summariseCancel } from "./productPathCancel.mjs";
+import { navIdentity } from "./productPathLib.mjs";
 
 // Defaults: cancel sent at 1000, acked in 50 ms (so the status poll starts at 1050 or later), terminal seen at 1500, offscreen created at
 // 400, destroyed at 1600 (100 ms after the observation).
@@ -1410,4 +1411,476 @@ test("independently measured violations keep FAIL precedence over an invalid ear
   assert.match(classifyNav(ir, LIMITS).why, /^index reply /);
   const missing = classifyNav({ ...nav({ terminal: bad }), cancel: undefined }, LIMITS);
   assert.match(missing.why, /^no cancel record/);
+});
+
+// ---- offscreenDocumentsSeen: the tracker gives each document to exactly one navigation, so the total bounds the observed navigations ----
+
+const many = (n, seen) => ({
+  outcome: "complete",
+  plan: { navigations: n, releaseLimitMs: 30_000 },
+  provenance: { cancel: true },
+  navs: Array.from({ length: n }, (_, i) => ({ ...nav(), nav: i + 1 })),
+  ...(seen === undefined ? {} : { offscreenDocumentsSeen: seen }),
+});
+
+test("REPRODUCTION: 100 released navigations with only 99 documents seen is NOT_VERIFIED, not PASS", () => {
+  const r = summariseCancel(many(100, 99));
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.equal(r.reasons.length, 1);
+  assert.match(
+    r.reasons[0],
+    /offscreenDocumentsSeen 99 is below the 100 navigations that each record an observed offscreen document/,
+  );
+  assert.equal(r.counts.cancelled, 100);
+  assert.equal(r.counts.navigations, 100);
+  assert.equal(r.counts.missing, 0);
+  assert.equal(summariseCancel(many(100, 0)).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(many(2, 1)).verdict, "NOT_VERIFIED");
+});
+
+test("the bound is a lower bound: exactly N, more than N (several documents for one navigation) and a missing field all PASS", () => {
+  for (const seen of [100, 101, 150, 100000])
+    assert.equal(summariseCancel(many(100, seen)).verdict, "PASS", String(seen));
+  assert.equal(summariseCancel(many(100, undefined)).verdict, "PASS");
+  assert.deepEqual(summariseCancel(many(100, undefined)).reasons, []);
+  assert.equal(summariseCancel(many(1, 1)).verdict, "PASS");
+});
+
+test("only navigations that record an observed document count toward the bound, and each id counts once", () => {
+  // two navigations, one never saw a document (createdMs null, not observed): one document is enough for the bound, the other nav is a gap by itself
+  const s = many(2, 1);
+  s.navs[1] = {
+    ...s.navs[1],
+    offscreen: {
+      createdMs: null,
+      destroyedMs: null,
+      releaseMs: null,
+      lifetimeMs: null,
+      released: false,
+    },
+  };
+  const r = summariseCancel(s);
+  assert.ok(!r.reasons.some((x) => x.startsWith("offscreenDocumentsSeen")), JSON.stringify(r.reasons));
+  // a duplicated record does not count twice
+  const d = many(1, 1);
+  d.navs = [d.navs[0], { ...d.navs[0] }];
+  const dr = summariseCancel(d);
+  assert.ok(!dr.reasons.some((x) => x.startsWith("offscreenDocumentsSeen")), JSON.stringify(dr.reasons));
+  assert.equal(dr.counts.duplicate, 1);
+});
+
+test("an offscreenDocumentsSeen that is not a non-negative integer is a gap", () => {
+  for (const seen of [null, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "100", true, [], {}, 100n]) {
+    const r = summariseCancel(many(3, seen));
+    assert.equal(r.verdict, "NOT_VERIFIED", String(typeof seen));
+    assert.ok(
+      r.reasons.some((x) => x.startsWith("offscreenDocumentsSeen ")),
+      String(typeof seen),
+    );
+  }
+});
+
+test("a measured violation keeps FAIL precedence over an impossible document count, and other gap reasons stay", () => {
+  const s = many(3, 1);
+  s.navs[0] = nav({ cancel: { ackLatencyMs: 900 } });
+  s.navs[0].nav = 1;
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "FAIL");
+  assert.equal(r.counts.ackLate, 1);
+  assert.match(r.reasons[0], /^nav 1: ack took 900 ms/);
+  assert.ok(r.reasons.some((x) => x.startsWith("offscreenDocumentsSeen 1 is below the 3 ")));
+  const g = many(3, 1);
+  g.outcome = "aborted";
+  const gr = summariseCancel(g);
+  assert.ok(gr.reasons.some((x) => /^session outcome .*aborted.*, not complete$/.test(x)));
+  assert.ok(gr.reasons.some((x) => x.startsWith("offscreenDocumentsSeen 1 is below")));
+});
+
+// ---- offscreenAliveAtEnd: destroyed documents (seen minus alive) bound the navigations recorded as released ----
+
+const withAlive = (n, seen, alive) => {
+  const s = many(n, seen);
+  if (alive !== undefined) s.offscreenAliveAtEnd = alive;
+  return s;
+};
+
+test("REPRODUCTION: 100 released navigations with 100 documents seen and 1 still alive is NOT_VERIFIED, not PASS", () => {
+  const r = summariseCancel(withAlive(100, 100, 1));
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.equal(r.reasons.length, 1);
+  assert.match(
+    r.reasons[0],
+    /offscreenDocumentsSeen 100 with 1 still alive leaves 99 destroyed documents, below the 100 navigations recorded as released/,
+  );
+  assert.equal(r.counts.cancelled, 100);
+  assert.equal(summariseCancel(withAlive(100, 101, 2)).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(withAlive(100, 100, 100)).verdict, "NOT_VERIFIED");
+  assert.equal(summariseCancel(withAlive(1, 1, 1)).verdict, "NOT_VERIFIED");
+});
+
+test("legitimate counts pass: all destroyed, extra or unassigned documents, and sparse fixtures without either count", () => {
+  for (const [seen, alive] of [
+    [100, 0],
+    [101, 1],
+    [105, 5],
+    [150, 50],
+    [100, undefined],
+  ])
+    assert.equal(summariseCancel(withAlive(100, seen, alive)).verdict, "PASS", `${seen}/${alive}`);
+  assert.equal(summariseCancel(withAlive(100, undefined, undefined)).verdict, "PASS");
+  // alive without a total is not judged (a sparse record), and a total without alive is only held to the observed-document bound
+  const noTotal = many(100, undefined);
+  noTotal.offscreenAliveAtEnd = 50;
+  assert.equal(summariseCancel(noTotal).verdict, "PASS");
+});
+
+test("only navigations recorded as released count toward the destroyed bound", () => {
+  // 3 navs, one recorded never released (a measured violation, not a gap): 2 released need 2 destroyed documents; seen 3, alive 1 leaves 2
+  const s = many(3, 3);
+  s.offscreenAliveAtEnd = 1;
+  s.navs[2] = {
+    ...s.navs[2],
+    offscreen: { createdMs: 400, destroyedMs: null, releaseMs: null, lifetimeMs: null, released: false },
+  };
+  const r = summariseCancel(s);
+  assert.ok(!r.reasons.some((x) => x.includes("destroyed documents")), JSON.stringify(r.reasons));
+  assert.equal(r.verdict, "FAIL");
+  // one more alive leaves 1 destroyed document for 2 released navigations
+  s.offscreenAliveAtEnd = 2;
+  assert.ok(
+    summariseCancel(s).reasons.some((x) =>
+      /leaves 1 destroyed documents, below the 2 navigations recorded as released/.test(x),
+    ),
+  );
+});
+
+test("an offscreenAliveAtEnd that is not a non-negative integer is a gap; an invalid total is reported once and not combined", () => {
+  for (const alive of [null, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "0", true, [], {}, 1n]) {
+    const r = summariseCancel(withAlive(3, 3, alive));
+    assert.equal(r.verdict, "NOT_VERIFIED", String(typeof alive));
+    assert.ok(
+      r.reasons.some((x) => x.startsWith("offscreenAliveAtEnd ")),
+      String(typeof alive),
+    );
+  }
+  const bad = withAlive(3, "3", 3);
+  const r = summariseCancel(bad);
+  assert.equal(r.reasons.filter((x) => x.startsWith("offscreenDocumentsSeen ")).length, 1);
+  assert.ok(!r.reasons.some((x) => x.includes("destroyed documents")));
+});
+
+test("a measured violation keeps FAIL precedence over an impossible alive count, and other reasons stay", () => {
+  const s = withAlive(3, 3, 3);
+  s.navs[0] = { ...nav({ cancel: { ackLatencyMs: 900 } }), nav: 1 };
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "FAIL");
+  assert.equal(r.counts.ackLate, 1);
+  assert.match(r.reasons[0], /^nav 1: ack took 900 ms/);
+  assert.ok(r.reasons.some((x) => x.includes("destroyed documents")));
+  const g = withAlive(3, 3, 3);
+  g.outcome = "aborted";
+  const gr = summariseCancel(g);
+  assert.ok(gr.reasons.some((x) => /^session outcome .*aborted.*, not complete$/.test(x)));
+  assert.ok(gr.reasons.some((x) => x.includes("destroyed documents")));
+});
+
+// ---- navigations run one after another: a later navigation cannot send its cancel before an earlier one was observed terminal ----
+
+const seqRow = (id, base) => ({
+  sha: navIdentity(id).sha,
+  ...nav({
+    cancel: { sentMs: base },
+    terminal: { tMs: base + 500 },
+    offscreen: { createdMs: base - 600, destroyedMs: base + 600, releaseMs: 100, lifetimeMs: 1200 },
+  }),
+  nav: id,
+});
+const seqSession = (navs) => ({
+  kind: "product-path-session",
+  schemaVersion: 1,
+  outcome: "complete",
+  plan: { navigations: navs.length, releaseLimitMs: 30_000 },
+  provenance: { cancel: true },
+  offscreenDocumentsSeen: navs.length,
+  offscreenAliveAtEnd: 0,
+  navs,
+});
+const ordered = [seqRow(1, 1000), seqRow(2, 3000), seqRow(3, 5000), seqRow(4, 7000), seqRow(5, 9000)];
+
+test("REPRODUCTION: nav 1 observed terminal at 50100 ms but nav 2 cancel sent at 1000 ms is NOT_VERIFIED, not PASS", () => {
+  const n1 = { ...seqRow(1, 49_600), terminal: { phase: "cancelled", tMs: 50_100 } };
+  n1.offscreen = { createdMs: 49_000, destroyedMs: 50_200, releaseMs: 100, lifetimeMs: 1200, released: true };
+  const s = seqSession([n1, seqRow(2, 1000)]);
+  assert.equal(classifyNav(s.navs[0], LIMITS).cls, "cancelled");
+  assert.equal(classifyNav(s.navs[1], LIMITS).cls, "cancelled");
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.equal(r.reasons.length, 1);
+  assert.match(
+    r.reasons[0],
+    /navigation 2 cancel was sent at 1000 ms, before navigation 1 was last observed terminal at 50100 ms/,
+  );
+  assert.equal(r.counts.cancelled, 2);
+  assert.equal(r.counts.navigations, 2);
+});
+
+test("coherent producer-shaped rows pass in any record order, with identical results", () => {
+  const base = summariseCancel(seqSession(ordered));
+  assert.equal(base.verdict, "PASS");
+  assert.deepEqual(base.reasons, []);
+  const orders = [
+    [4, 2, 0, 3, 1],
+    [4, 3, 2, 1, 0],
+    [1, 0, 3, 2, 4],
+  ];
+  for (const o of orders) {
+    const r = summariseCancel(seqSession(o.map((i) => ordered[i])));
+    assert.equal(r.verdict, "PASS", o.join());
+    assert.deepEqual(r, base, o.join());
+  }
+});
+
+test("no minimum delay is assumed: equal times pass, one millisecond of overlap does not", () => {
+  const eq = [seqRow(1, 1000), { ...seqRow(2, 1500), cancel: { sentMs: 1500, ackLatencyMs: 50, outcome: "acked" } }];
+  assert.equal(eq[0].terminal.tMs, 1500);
+  assert.equal(summariseCancel(seqSession(eq)).verdict, "PASS");
+  const overlap = [
+    seqRow(1, 1000),
+    { ...seqRow(2, 1499), cancel: { sentMs: 1499, ackLatencyMs: 50, outcome: "acked" } },
+  ];
+  overlap[1].offscreen = { createdMs: 899, destroyedMs: 2099, releaseMs: 100, lifetimeMs: 1200, released: true };
+  const r = summariseCancel(seqSession(overlap));
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.ok(r.reasons.some((x) => /navigation 2 cancel was sent at 1499 ms, before navigation 1 .* 1500 ms/.test(x)));
+});
+
+test("reversed times are caught whatever the record order, and a non-adjacent earlier navigation counts", () => {
+  const reversed = [seqRow(1, 9000), seqRow(2, 7000), seqRow(3, 5000), seqRow(4, 3000), seqRow(5, 1000)];
+  for (const navs of [
+    reversed,
+    [...reversed].reverse(),
+    [reversed[2], reversed[0], reversed[4], reversed[1], reversed[3]],
+  ]) {
+    const r = summariseCancel(seqSession(navs));
+    assert.equal(r.verdict, "NOT_VERIFIED");
+    assert.equal(r.reasons.filter((x) => x.includes("one after another")).length, 4);
+  }
+  // nav 3 is fine against nav 2 but starts before nav 1 finished: the earlier navigation still counts when nav 2 has no times at all
+  const sparse = [seqRow(1, 5000), { nav: 2 }, seqRow(3, 1000)];
+  const sr = summariseCancel({ ...seqSession(sparse), offscreenDocumentsSeen: 2 });
+  assert.ok(
+    sr.reasons.some((x) =>
+      /navigation 3 cancel was sent at 1000 ms, before navigation 1 was last observed terminal at 5500 ms/.test(x),
+    ),
+  );
+});
+
+test("duplicate ids stay a gap and the verdict does not depend on record order", () => {
+  const dup = [seqRow(1, 1000), seqRow(2, 3000), { ...seqRow(2, 3000) }, seqRow(3, 5000)];
+  const a = summariseCancel({
+    ...seqSession(dup),
+    plan: { navigations: 3, releaseLimitMs: 30_000 },
+    offscreenDocumentsSeen: 4,
+  });
+  const b = summariseCancel({
+    ...seqSession([...dup].reverse()),
+    plan: { navigations: 3, releaseLimitMs: 30_000 },
+    offscreenDocumentsSeen: 4,
+  });
+  assert.equal(a.verdict, "NOT_VERIFIED");
+  assert.equal(b.verdict, "NOT_VERIFIED");
+  assert.equal(a.counts.duplicate, 1);
+  assert.ok(!a.reasons.some((x) => x.includes("one after another")), JSON.stringify(a.reasons));
+  // a duplicate whose two copies disagree on time still gets judged by the chosen copy and never hides the duplicate gap
+  const inverted = [seqRow(1, 5000), seqRow(2, 1000), seqRow(2, 1000)];
+  const c = summariseCancel({
+    ...seqSession(inverted),
+    plan: { navigations: 2, releaseLimitMs: 30_000 },
+    offscreenDocumentsSeen: 3,
+  });
+  assert.equal(c.verdict, "NOT_VERIFIED");
+  assert.ok(c.reasons.some((x) => /appears more than once/.test(x)));
+  assert.ok(c.reasons.some((x) => x.includes("one after another")));
+});
+
+test("a measured violation stays FAIL beside an ordering gap, and legacy or sparse sessions are not judged", () => {
+  const rows = [seqRow(1, 5000), { ...seqRow(2, 1000), cancel: { sentMs: 1000, ackLatencyMs: 900, outcome: "acked" } }];
+  const r = summariseCancel(seqSession(rows));
+  assert.equal(r.verdict, "FAIL");
+  assert.equal(r.counts.ackLate, 1);
+  assert.match(r.reasons[0], /^nav 2: ack took 900 ms/);
+  assert.ok(r.reasons.some((x) => x.includes("one after another")));
+  // rows without a cancel record or a terminal status carry no times to compare
+  const legacy = [
+    { nav: 1, cancel: undefined, terminal: null },
+    { nav: 2, terminal: { phase: "cancelled", tMs: 10 } },
+    { nav: 3, cancel: { sentMs: 20, outcome: "acked" } },
+  ];
+  const lr = summariseCancel({
+    ...seqSession(legacy),
+    offscreenDocumentsSeen: undefined,
+    offscreenAliveAtEnd: undefined,
+  });
+  assert.ok(!lr.reasons.some((x) => x.includes("one after another")), JSON.stringify(lr.reasons));
+  // non-finite times are skipped here and keep their own gaps
+  const weird = [
+    seqRow(1, 1000),
+    { ...seqRow(2, 3000), cancel: { sentMs: Number.NaN, ackLatencyMs: 50, outcome: "acked" } },
+  ];
+  assert.ok(!summariseCancel(seqSession(weird)).reasons.some((x) => x.includes("one after another")));
+});
+
+test("only a session the runner wrote is judged for navigation order; hand-built inputs with repeated times keep their meaning", () => {
+  const inverted = [seqRow(1, 5000), seqRow(2, 1000)];
+  const runner = seqSession(inverted);
+  assert.equal(summariseCancel(runner).verdict, "NOT_VERIFIED");
+  for (const kind of [undefined, null, "", "other", "Product-Path-Session"]) {
+    const r = summariseCancel({ ...runner, kind });
+    assert.equal(r.verdict, "PASS", String(kind));
+    assert.deepEqual(r.reasons, []);
+  }
+  // identical times on every navigation (the shape of the hand-built fixtures) are not judged without the marker
+  const same = summariseCancel({ ...seqSession([seqRow(1, 1000), seqRow(2, 1000), seqRow(3, 1000)]), kind: undefined });
+  assert.equal(same.verdict, "PASS");
+});
+
+test("each navigation is compared with the latest terminal of every earlier id, not only the previous one", () => {
+  // nav 2 already starts before nav 1 finished; nav 3 starts after nav 2 finished but still before nav 1 did
+  const r = summariseCancel(seqSession([seqRow(1, 5000), seqRow(2, 1000), seqRow(3, 3000)]));
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  const order = r.reasons.filter((x) => x.includes("one after another"));
+  assert.equal(order.length, 2);
+  assert.match(order[0], /navigation 2 cancel was sent at 1000 ms, before navigation 1 /);
+  assert.match(
+    order[1],
+    /navigation 3 cancel was sent at 3000 ms, before navigation 1 was last observed terminal at 5500 ms/,
+  );
+});
+
+// ---- navigation identity: a runner-written record carries exactly navIdentity(its own id).sha ----
+
+const identSession = (n) => seqSession(Array.from({ length: n }, (_, i) => seqRow(i + 1, 1000 + 2000 * i)));
+
+test("REPRODUCTION: one row copied under another id keeps the old sha, so the session is NOT_VERIFIED, not PASS", () => {
+  const s = identSession(3);
+  s.navs[1] = {
+    ...s.navs[0],
+    nav: 2,
+    cancel: { ...s.navs[0].cancel, sentMs: 3000 },
+    terminal: { phase: "cancelled", tMs: 3500 },
+  };
+  s.navs[1].offscreen = { ...s.navs[0].offscreen, createdMs: 2400, destroyedMs: 3600 };
+  assert.equal(s.navs[1].sha, navIdentity(1).sha);
+  assert.equal(classifyNav(s.navs[1], LIMITS).cls, "cancelled");
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "NOT_VERIFIED");
+  assert.equal(r.reasons.length, 1);
+  assert.match(
+    r.reasons[0],
+    new RegExp(
+      `^navigation 2 carries sha '?"?${navIdentity(1).sha}.*not the deterministic identity of navigation 2 \\(${navIdentity(2).sha}\\)`,
+    ),
+  );
+  assert.equal(r.counts.cancelled, 3);
+  assert.equal(r.counts.navigations, 3);
+});
+
+test("valid identities: 100 synthetic ids pass, in any record order, with identical results", () => {
+  const s = identSession(100);
+  const base = summariseCancel(s);
+  assert.equal(base.verdict, "PASS");
+  assert.deepEqual(base.reasons, []);
+  assert.equal(base.counts.cancelled, 100);
+  const shuffled = [...s.navs].sort((a, b) => ((a.nav * 7919) % 101) - ((b.nav * 7919) % 101));
+  assert.notDeepEqual(
+    shuffled.map((n) => n.nav),
+    s.navs.map((n) => n.nav),
+  );
+  assert.deepEqual(summariseCancel({ ...s, navs: shuffled }), base);
+  assert.deepEqual(summariseCancel({ ...s, navs: [...s.navs].reverse() }), base);
+  assert.equal(new Set(s.navs.map((n) => n.sha)).size, 100);
+});
+
+test("missing, wrong, duplicated, swapped, malformed and case-changed shas are each a gap naming the navigation", () => {
+  const mutate = (f) => {
+    const s = identSession(3);
+    f(s.navs);
+    return summariseCancel(s);
+  };
+  const cases = [
+    ["missing", (n) => delete n[1].sha, [2]],
+    ["undefined", (n) => (n[1].sha = undefined), [2]],
+    ["null", (n) => (n[1].sha = null), [2]],
+    ["empty", (n) => (n[1].sha = ""), [2]],
+    ["number", (n) => (n[1].sha = 5), [2]],
+    ["array of the right sha", (n) => (n[1].sha = [navIdentity(2).sha]), [2]],
+    ["unknown sha", (n) => (n[1].sha = "0".repeat(40)), [2]],
+    ["upper case", (n) => (n[1].sha = navIdentity(2).sha.toUpperCase()), [2]],
+    ["truncated", (n) => (n[1].sha = navIdentity(2).sha.slice(0, 39)), [2]],
+    ["nav 1 sha under nav 2", (n) => (n[1].sha = navIdentity(1).sha), [2]],
+    ["duplicated sha on two ids", (n) => (n[2].sha = navIdentity(1).sha), [3]],
+    [
+      "swapped",
+      (n) => {
+        [n[0].sha, n[1].sha] = [n[1].sha, n[0].sha];
+      },
+      [1, 2],
+    ],
+    [
+      "all missing",
+      (n) => {
+        for (const r of n) delete r.sha;
+      },
+      [1, 2, 3],
+    ],
+  ];
+  for (const [name, f, ids] of cases) {
+    const r = mutate(f);
+    assert.equal(r.verdict, "NOT_VERIFIED", name);
+    const got = r.reasons
+      .filter((x) => x.includes("deterministic identity"))
+      .map((x) => Number(x.match(/^navigation (\d+) carries/)[1]));
+    assert.deepEqual(got, ids, name);
+    assert.equal(r.counts.cancelled, 3, name);
+  }
+});
+
+test("only a session the runner wrote is judged for identity; legacy and hand-built inputs keep their meaning", () => {
+  const s = identSession(3);
+  for (const n of s.navs) delete n.sha;
+  assert.equal(summariseCancel(s).verdict, "NOT_VERIFIED");
+  for (const kind of [undefined, null, "", "other"]) {
+    const r = summariseCancel({ ...s, kind });
+    assert.equal(r.verdict, "PASS", String(kind));
+    assert.deepEqual(r.reasons, []);
+  }
+  // the runner kind with correct identities is untouched; a navigation missing from the session is still its own gap
+  assert.equal(summariseCancel(identSession(3)).verdict, "PASS");
+  const short = identSession(3);
+  short.navs.splice(1, 1);
+  const sr = summariseCancel({ ...short, offscreenDocumentsSeen: 2 });
+  assert.ok(sr.reasons.some((x) => /1 of 3 planned navigations have no valid record/.test(x)));
+  assert.ok(!sr.reasons.some((x) => x.includes("deterministic identity")));
+});
+
+test("a measured violation stays FAIL beside an identity gap, duplicates and out-of-range ids are not mis-attributed", () => {
+  const s = identSession(3);
+  s.navs[1] = { ...s.navs[1], cancel: { sentMs: 3000, ackLatencyMs: 900, outcome: "acked" }, sha: navIdentity(1).sha };
+  const r = summariseCancel(s);
+  assert.equal(r.verdict, "FAIL");
+  assert.equal(r.counts.ackLate, 1);
+  assert.match(r.reasons[0], /^nav 2: ack took 900 ms/);
+  assert.ok(r.reasons.some((x) => x.startsWith("navigation 2 carries sha")));
+  // a duplicate id is its own gap; the chosen copy is judged and a good copy is not blamed for a bad one
+  const d = identSession(2);
+  d.navs.push({ ...d.navs[1], sha: "f".repeat(40) });
+  const dr = summariseCancel({ ...d, offscreenDocumentsSeen: 3 });
+  assert.equal(dr.verdict, "NOT_VERIFIED");
+  assert.equal(dr.counts.duplicate, 1);
+  // an out-of-range id is excluded before any identity is computed
+  const o = identSession(2);
+  o.navs.push({ ...o.navs[0], nav: 99, sha: "e".repeat(40) });
+  const or = summariseCancel({ ...o, offscreenDocumentsSeen: 3 });
+  assert.equal(or.counts.outOfRange, 1);
+  assert.ok(!or.reasons.some((x) => x.startsWith("navigation 99 carries")));
 });
