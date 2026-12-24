@@ -1487,3 +1487,88 @@ test("tripwire: the analyzer still builds post only from plan.offsetsS and reads
   assert.ok(/at\(0,\s*n\)/.test(src), "analyzeSessionGrowth no longer reads the numeric offset 0");
   assert.ok(src.includes("post_+"), "post sample naming changed");
 });
+
+// ---- review round 6: the session-wide checks of the producer's summariseCancel (offscreen totals, one shared clock, release limit, reasons) ----
+// A local one-off differential against the real pure summariseCancel agreed with every case below (no false PASS); it is not committed because
+// tool-boundaries forbids quality-gates importing chrome-e2e internals, so the producer's rules are mirrored here and pinned by tripwires.
+const cancelStatus = (s, c = cancelOf(s)) => judge(s, c).criteria["cancel-ack-250ms-fixed-delay"];
+const shiftNav = (x, i, d) => {
+  const n = x.navs[i];
+  n.cancel.sentMs -= d;
+  n.terminal.tMs -= d;
+  n.offscreen.createdMs -= d;
+  n.offscreen.destroyedMs -= d;
+};
+
+test("REPRODUCTION: offscreen document totals that the producer rejects never pass", () => {
+  const ok = session100();
+  assert.equal(cancelStatus(ok).status, STATUS.PASS); // sparse legacy session: totals absent is allowed
+  const cases = {
+    "seen 99": { offscreenDocumentsSeen: 99 },
+    "seen 100, alive 1": { offscreenDocumentsSeen: 100, offscreenAliveAtEnd: 1 },
+    "seen -1": { offscreenDocumentsSeen: -1 },
+    "seen 100.5": { offscreenDocumentsSeen: 100.5 },
+    "seen string": { offscreenDocumentsSeen: "100" },
+    "alive string": { offscreenDocumentsSeen: 100, offscreenAliveAtEnd: "0" },
+    "alive negative": { offscreenDocumentsSeen: 100, offscreenAliveAtEnd: -1 },
+  };
+  for (const [name, over] of Object.entries(cases)) {
+    const s = session100({ mutate: (x) => Object.assign(x, over) });
+    assert.notEqual(cancelStatus(s).status, STATUS.PASS, name);
+  }
+  for (const over of [
+    { offscreenDocumentsSeen: 100, offscreenAliveAtEnd: 0 },
+    { offscreenDocumentsSeen: 101, offscreenAliveAtEnd: 1 },
+    { offscreenDocumentsSeen: 100 },
+  ]) {
+    const s = session100({ mutate: (x) => Object.assign(x, over) });
+    assert.equal(cancelStatus(s).status, STATUS.PASS, JSON.stringify(over));
+  }
+});
+
+test("REPRODUCTION: a navigation whose cancel is sent before an earlier navigation was last observed terminal never passes", () => {
+  const back = session100({ mutate: (x) => shiftNav(x, 1, 5000) }); // whole clock of nav 2 one interval earlier, relative timing intact
+  assert.notEqual(cancelStatus(back).status, STATUS.PASS);
+  assert.match(cancelStatus(back).reason, /one after another/);
+  const later = session100({ mutate: (x) => shiftNav(x, 49, 5000) });
+  assert.notEqual(cancelStatus(later).status, STATUS.PASS);
+  const equal = session100({ mutate: (x) => shiftNav(x, 1, x.navs[1].cancel.sentMs - x.navs[0].terminal.tMs) }); // equality is allowed
+  assert.equal(cancelStatus(equal).status, STATUS.PASS);
+  const reversed = session100({ mutate: (x) => x.navs.reverse() }); // judged in id order, never record order
+  assert.equal(cancelStatus(reversed).status, STATUS.PASS);
+});
+
+test("the cancel summary must repeat the session's release limit, release maxima and carry no reasons", () => {
+  const s = session100();
+  const tamper = {
+    "release.limitMs": (c) => (c.release.limitMs = 10_000),
+    "release.limitMs missing": (c) => delete c.release.limitMs,
+    "limits.releaseLimitMs": (c) => (c.limits.releaseLimitMs = 10_000),
+    "observed max": (c) => (c.release.observedPollRelativeMaxMs = 99),
+    "observed max missing": (c) => delete c.release.observedPollRelativeMaxMs,
+    "upper bound": (c) => (c.release.provenUpperBoundMaxMs = 5),
+    "reasons present": (c) => (c.reasons = ["nav 3: contradictory"]),
+    "reasons missing": (c) => delete c.reasons,
+  };
+  for (const [name, t] of Object.entries(tamper)) {
+    const c = cancelOf(s);
+    t(c);
+    assert.notEqual(cancelStatus(s, c).status, STATUS.PASS, name);
+  }
+});
+
+test("tripwire: the producer still has the session-wide rules this classifier mirrors", () => {
+  const src = read("productPathCancel.mjs");
+  for (const frag of [
+    "sent < latest.tMs",
+    "seenDocs < observed",
+    "seenDocs - alive < releasedNavs",
+    "limitMs: releaseLimitMs",
+    "observedPollRelativeMaxMs: observedMax",
+    "reasons: cap(",
+  ])
+    assert.ok(
+      src.includes(frag),
+      `productPathCancel.mjs no longer contains ${frag}: re-mirror it in killEvidenceCoverage.mjs`,
+    );
+});
