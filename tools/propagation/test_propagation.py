@@ -402,6 +402,20 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(item["voided_keys"], [{"key": old["key"], "state": "PLANNED"}])
         self.assertEqual(self.j.state_of(old["key"]), "PLANNED", "history is kept, never edited")
 
+    def test_a_record_that_cannot_be_serialized_leaves_no_file_and_does_not_wedge_later_appends(self):
+        with self.assertRaises(TypeError):
+            self.j.append(self.key, "DETECTED", {"x": object()})
+        self.assertEqual(journal_files(self.dir), [])
+        self.assertEqual([n for n in os.listdir(self.dir) if n.startswith(".tmp-")], [])
+        self.j.append(self.key, "DETECTED")
+        self.j.append(self.key, "PLANNED")
+        self.assertEqual(self.j.state_of(self.key), "PLANNED")
+
+    def test_a_leftover_temp_file_does_not_block_or_change_replay(self):
+        open(os.path.join(self.dir, f".tmp-00000001-{os.getpid()}"), "x").close()
+        self.j.append(self.key, "DETECTED")
+        self.assertEqual(self.j.state_of(self.key), "DETECTED")
+
     def test_the_same_target_tip_is_still_already_planned(self):
         r = build(self)
         git = p.ReadOnlyGit(r.path)
