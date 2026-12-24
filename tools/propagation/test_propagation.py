@@ -450,3 +450,70 @@ class ReviewFindings(unittest.TestCase):
             git.is_ancestor("a" * 40, "b" * 40)
         git2 = p.ReadOnlyGit("/nonexistent", runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", ""))
         self.assertFalse(git2.is_ancestor("a" * 40, "b" * 40))
+
+
+class ReviewRound2(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.join(tempfile.mkdtemp(prefix="prop-review2-"), "j")
+        self.j = p.Journal(self.dir)
+
+    def write(self, name, rec):
+        import json
+
+        with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+
+    def test_a_forged_parked_record_cannot_name_a_resume_state_other_than_where_it_was_parked(self):
+        k = "mvp-1.1@" + "c" * 40 + "->mvp-2.0"
+        self.j.append(k, "DETECTED")
+        self.write(f"00000002-{p.Journal._digest(k)}.json", {"seq": 2, "key": k, "state": "HELD", "from": "DETECTED", "resume_to": "HANDED_OFF", "evidence": {}, "next_wake": None})
+        with self.assertRaises(ValueError):
+            self.j.state_of(k)
+        with self.assertRaises(ValueError):
+            self.j.append(k, "HANDED_OFF")
+
+    def test_only_a_parked_record_may_carry_a_resume_state_and_types_are_checked(self):
+        k = "mvp-1.1@" + "d" * 40 + "->mvp-2.1"
+        for i, (state, frm, extra) in enumerate(
+            [("DETECTED", None, {"resume_to": "PLANNED"}), ("DETECTED", None, {"evidence": []}), ("DETECTED", None, {"next_wake": "later"})]
+        ):
+            d = os.path.join(tempfile.mkdtemp(prefix="prop-forged2-"), "j")
+            os.makedirs(d)
+            rec = {"seq": 1, "key": k, "state": state, "from": frm, "resume_to": None, "evidence": {}, "next_wake": None, **extra}
+            with open(os.path.join(d, f"00000001-{p.Journal._digest(k)}.json"), "w", encoding="utf-8") as f:
+                __import__("json").dump(rec, f)
+            with self.assertRaises(ValueError, msg=str(extra)):
+                p.Journal(d).replay()
+
+    def test_every_working_state_can_be_parked_resumed_or_superseded(self):
+        for state in p.PARKABLE:
+            for parked in ("HELD", "BLOCKED"):
+                self.assertIn(state, p.TRANSITIONS[parked])
+                self.assertIn(parked, p.TRANSITIONS[state], f"{state} can be parked")
+            self.assertIn("SUPERSEDED", p.TRANSITIONS["HELD"])
+            self.assertIn("SUPERSEDED", p.TRANSITIONS["BLOCKED"])
+        k = "mvp-1.1@" + "e" * 40 + "->mvp-3.0"
+        for s in ["DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "HELD"]:
+            self.j.append(k, s)
+        self.j.append(k, "CI_RED")  # back to exactly where it was parked
+        self.j.append(k, "REPAIRING")
+        self.j.append(k, "BLOCKED")
+        self.j.append(k, "SUPERSEDED")
+        self.assertEqual(self.j.state_of(k), "SUPERSEDED")
+
+    def test_the_dag_reader_fails_closed_on_indentation_junk_and_second_fences(self):
+        real = DAG_TEXT
+        self.assertEqual(sorted(p.parse_dag(real)), ["mvp-1.0", "mvp-1.1", "mvp-1.2", "mvp-2.0", "mvp-2.1", "mvp-3.0"])
+        cases = {
+            "a tab indented header": real.replace("  mvp-2.1:\n", "\tmvp-2.1:\n", 1),
+            "a one-space header": real.replace("  mvp-2.0:\n", " mvp-2.0:\n", 1),
+            "a six-space field": real.replace("    source_branch: mvp-1.1          # created", "      source_branch: mvp-1.1          # created", 1),
+            "junk after a value": real.replace("    branch_exists: true", "    branch_exists: true junk", 1),
+            "an unindented junk line": real.replace("  mvp-2.1:\n", "garbage line\n  mvp-2.1:\n", 1),
+            "a second yaml fence": "```yaml\nnodes:\n  mvp-9.9:\n    kind: release_version\n```\n\n" + real,
+        }
+        for name, text in cases.items():
+            if text == real:
+                self.fail(f"the fixture edit for {name!r} changed nothing")
+            with self.assertRaises(p.DagError, msg=name):
+                p.parse_dag(text)
