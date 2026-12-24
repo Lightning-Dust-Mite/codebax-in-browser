@@ -1,0 +1,120 @@
+// Offline tests for the pure helpers of the phase-boundary runner. No browser, no process, no file writes.
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  bulkFiles,
+  cancelReply,
+  cdpReply,
+  DEFAULTS,
+  describeCoverage,
+  expectKillAfter,
+  KINDS,
+  parseArgs,
+} from "./phaseBoundaryRunLib.mjs";
+
+test("parseArgs: --out is required, defaults are bounded, every value is validated", () => {
+  assert.throws(() => parseArgs([]), /--out/);
+  const a = parseArgs(["--out", "/x/r.json"]);
+  assert.equal(a.out, "/x/r.json");
+  assert.deepEqual(a.kinds, [...KINDS]);
+  assert.equal(a.reps, DEFAULTS.reps);
+  assert.equal(a.probe, false);
+  for (const bad of [
+    ["--out", "a", "--reps", "0"],
+    ["--out", "a", "--reps", "21"],
+    ["--out", "a", "--reps", "x"],
+    ["--out", "a", "--poll-ms", "4"],
+    ["--out", "a", "--bulk-mb", "257"],
+    ["--out", "a", "--kinds", "cancel,nonsense"],
+    ["--out", "a", "--kinds", "cancel,cancel"],
+    ["--out", "a", "--boundaries", "downloading,downloading"],
+    ["--out", "a", "--boundaries", "cancelled"],
+    ["--out", "a", "--out", "b"],
+    ["--out", "a", "--unknown"],
+    ["--out"],
+  ])
+    assert.throws(() => parseArgs(bad), Error, JSON.stringify(bad));
+  const b = parseArgs(["--out", "a", "--kinds", "cancel", "--boundaries", "indexing", "--probe", "--bulk-mb", "12"]);
+  assert.deepEqual([b.kinds, b.boundaries, b.probe, b.bulkMb], [["cancel"], ["indexing"], true, 12]);
+  assert.equal(Object.isFrozen(b), true);
+});
+
+test("cancelReply: only an acked cancel of THIS job is an acknowledgement", () => {
+  const ok = { ok: true, status: "cancel", jobId: "j", outcome: "acked" };
+  assert.deepEqual(cancelReply(ok, "j"), { acknowledged: true, jobId: "j" });
+  for (const bad of [
+    undefined,
+    null,
+    {},
+    { ...ok, outcome: "not-running" },
+    { ...ok, outcome: "ack-timeout" },
+    { ...ok, jobId: "other" },
+    { ...ok, ok: false },
+    { ...ok, status: "job" },
+  ])
+    assert.deepEqual(cancelReply(bad, "j"), { acknowledged: false }, JSON.stringify(bad));
+});
+
+test("cdpReply: success flag where the protocol has one, an object otherwise; anything else is not an acknowledgement", () => {
+  assert.deepEqual(cdpReply({ success: true }, { needsSuccess: true }), { acknowledged: true });
+  assert.deepEqual(cdpReply({ success: false }, { needsSuccess: true }), { acknowledged: false });
+  assert.deepEqual(cdpReply({}, { needsSuccess: true }), { acknowledged: false });
+  assert.deepEqual(cdpReply({}), { acknowledged: true });
+  for (const bad of [undefined, null, 1, "x"]) assert.deepEqual(cdpReply(bad), { acknowledged: false });
+});
+
+test("expectKillAfter: lost job needs a clean restart equal to the baseline; complete must equal the baseline; partial is honest; the rest fails", () => {
+  const rec = { terminal: "complete", indexed: 50, ranPhases: true };
+  const base = { baselineIndexed: 50 };
+  for (const terminal of ["unknown", "failed", "cancelled"]) {
+    assert.equal(expectKillAfter({ ...base, terminal, recovery: rec }), true, terminal);
+    assert.equal(expectKillAfter({ ...base, terminal, recovery: null }), false, `${terminal} without recovery`);
+    assert.equal(expectKillAfter({ ...base, terminal, recovery: { ...rec, ranPhases: false } }), false);
+    assert.equal(expectKillAfter({ ...base, terminal, recovery: { ...rec, indexed: 49 } }), false);
+    assert.equal(expectKillAfter({ ...base, terminal, recovery: { ...rec, terminal: "failed" } }), false);
+  }
+  assert.equal(expectKillAfter({ ...base, terminal: "complete", indexed: 50 }), true);
+  assert.equal(
+    expectKillAfter({ ...base, terminal: "complete", indexed: 12 }),
+    false,
+    "complete with fewer files is a partial index served as complete",
+  );
+  assert.equal(expectKillAfter({ ...base, terminal: "partial" }), true);
+  for (const bad of [
+    null,
+    undefined,
+    1,
+    {},
+    { terminal: "complete", indexed: 50 },
+    { baselineIndexed: 0, terminal: "partial" },
+    { baselineIndexed: "50", terminal: "partial" },
+    { ...base, terminal: "indexing" },
+    { ...base, terminal: null },
+  ])
+    assert.equal(expectKillAfter(bad), false, JSON.stringify(bad));
+});
+
+test("bulkFiles: deterministic, unique per navigation, sized as asked, and not a repeated line (the product refuses a gzip bomb)", () => {
+  assert.deepEqual(bulkFiles(1, 0), {});
+  const a = bulkFiles(1, 1);
+  assert.equal(Object.keys(a).length, 4);
+  assert.deepEqual(a, bulkFiles(1, 1));
+  assert.notDeepEqual(Object.values(a), Object.values(bulkFiles(2, 1)));
+  const total = Object.values(a).reduce((n, v) => n + v.length, 0);
+  assert.ok(total >= 1024 * 1024 && total < 1.2 * 1024 * 1024);
+  const lines = Object.values(a)[0].split("\n").filter(Boolean);
+  assert.equal(new Set(lines).size, lines.length, "no repeated line");
+  for (const p of Object.keys(a)) assert.match(p, /^bulk\/n1\/f\d{4}\.ts$/);
+});
+
+test("describeCoverage names what a run wanted and what it did not produce", () => {
+  const args = { kinds: ["cancel", "sw-terminate"], boundaries: ["downloading", "indexing"] };
+  const c = describeCoverage([{ kind: "cancel", boundary: "downloading" }], args);
+  assert.deepEqual(c.wanted, [
+    "cancel@downloading",
+    "cancel@indexing",
+    "sw-terminate@downloading",
+    "sw-terminate@indexing",
+  ]);
+  assert.deepEqual(c.missing, ["cancel@indexing", "sw-terminate@downloading", "sw-terminate@indexing"]);
+});
