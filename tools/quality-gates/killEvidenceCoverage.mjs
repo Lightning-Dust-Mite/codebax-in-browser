@@ -14,7 +14,8 @@
 //                                 CANCEL_PARAMS.delayMs after each job starts: ONE point, not each analysis boundary.
 //   cancel-ack-250ms              acceptance 4 "at each boundary": needs a boundary-specific cancel producer; none exists, so it is at best NOT_VERIFIED.
 //   release-30s-and-no-growth     the same session and cancel summary plus the growth report (.growth.json). Growth parameters are proposed,
-//                                 not ratified (`parametersRatified: false` in every report today), so a growth verdict is not acceptance.
+//                                 not ratified (`parametersRatified: false` in every report today) and no trusted input records an owner decision, so
+//                                 this criterion is never PASS (a report's own parametersRatified field is not authority); only FAIL or NOT_VERIFIED.
 //   quota-exceeded-eviction       storeQuotaRun.mjs results (a separate producer from the kill harness).
 // A pinned runner or a green hosted CI run is not a producer record: only the parsed result of a real run counts.
 
@@ -593,15 +594,24 @@ function derivedRelease(session) {
   };
 }
 
+/**
+ * Acceptance of the growth criterion needs an owner decision that binds the exact parameter values. No trusted input carries one: the
+ * analyzer always emits parametersRatified false, and a body field of a report (true or otherwise) is data the producer or a test wrote,
+ * never an authorization. So the criterion is never PASS here, whatever the report claims; only the evidence re-derivation below can fail it.
+ */
+export const GROWTH_AUTHORITY_REASON =
+  "no trusted owner decision ratifies the growth parameters (the report's parametersRatified field is data, not authority, and the analyzer emits false): growth acceptance stays NOT_VERIFIED";
+
+/** Every problem with the growth evidence itself (series, thresholds, release summary, perturbations), without the authority question. */
+export function growthEvidenceProblems(session, growth) {
+  return growthProblems(session, growth).problems;
+}
+
 function growthProblems(session, growth) {
   const problems = [];
   const failedSeries = [];
   if (safeGet(growth, "verdict") !== "PASS")
     problems.push(`growth verdict ${show(safeGet(growth, "verdict"))} is not PASS`);
-  if (safeGet(growth, "parametersRatified") !== true)
-    problems.push(
-      "growth parameters are proposed, not ratified (parametersRatified is not true): a growth verdict under them is not acceptance",
-    );
   if (!isObj(session)) return { problems, failedSeries };
   if (!isDeepStrictEqual(safeGet(growth, "thresholds"), GROWTH_PARAMS))
     problems.push(
@@ -681,12 +691,8 @@ function releaseAndGrowth(session, cancel, growth) {
       );
     problems.push(...g.problems);
   }
-  if (problems.length > 0) return unverified(join(problems));
-  return {
-    status: STATUS.PASS,
-    reason:
-      "cancel and release verified from the session, growth PASS under ratified parameters, its series and release summary re-derived from the session's samples",
-  };
+  problems.push(GROWTH_AUTHORITY_REASON);
+  return unverified(join(problems));
 }
 
 // ---- quota (storeQuotaRun) ---------------------------------------------------------------------------------------------------------
