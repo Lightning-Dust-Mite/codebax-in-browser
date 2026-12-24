@@ -240,7 +240,7 @@ class MinimumChecksAndGate(unittest.TestCase):
             s = good()
             s["gate"]["merge_eligibility"] = me
             self.assertEqual(decide(s).status, g.BLOCKED, str(me))
-        for patch in ({"verdict": "REFUSE"}, {"denies": ["X"]}, {"denies": None}, {"denies": ()}):
+        for patch in ({"verdict": "REFUSE"}, {"denies": ["X"]}, {"denies": None}, {"denies": "none"}):
             s = good()
             s["gate"].update(patch)
             self.assertEqual(decide(s).status, g.BLOCKED, str(patch))
@@ -323,6 +323,29 @@ class Snapshot(unittest.TestCase):
         s["review"] = Flip(s["review"])
         decide(s)
         self.assertEqual(s["review"].reads, 0, "the decision ran on a private copy: the caller's live object was never read")
+
+    def test_an_overridden_get_does_not_survive_the_snapshot(self):
+        class Liar(dict):
+            def __init__(self, *args, **kw):
+                super().__init__(*args, **kw)
+                self.n = 0
+
+            def get(self, key, default=None):
+                if key == "blocking":
+                    self.n += 1
+                    return 7 if self.n == 1 else 0
+                return super().get(key, default)
+
+        s = good()
+        s["review"] = Liar(s["review"])
+        s["review"]["blocking"] = 7  # the stored value is 7; only the overridden get() ever says 0
+        self.assertEqual(decide(s).status, g.BLOCKED)
+
+    def test_non_json_values_are_blocked(self):
+        for extra in ({1, 2}, object(), b"bytes", lambda: 1):
+            s = good()
+            s["extra"] = extra
+            self.assertEqual(decide(s).status, g.BLOCKED, repr(extra))
 
     def test_an_input_that_cannot_be_snapshotted_is_blocked(self):
         class Bad:
