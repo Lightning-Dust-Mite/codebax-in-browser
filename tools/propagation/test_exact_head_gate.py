@@ -21,6 +21,8 @@ POLICY = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({"a
 def good() -> dict:
     return {
         "repo": REPO,
+        "head_repo": REPO,
+        "mergeable": "MERGEABLE",
         "number": 903,
         "head": HEAD,
         "base_tip": BASE,
@@ -33,7 +35,15 @@ def good() -> dict:
         "required_checks": ["checks", "real-chrome"],
         "checks": {"head": HEAD, "results": {"checks": "SUCCESS", "real-chrome": "SUCCESS", "smoke": "FAILURE"}},
         "review": {"head": HEAD, "base_tip": BASE, "verdict": "PASS", "blocking": 0, "reviewer": REVIEWER},
-        "gate": {"repo": REPO, "head": HEAD, "base_tip": BASE, "verdict": "PASS", "merge_eligibility": "ELIGIBLE", "denies": []},
+        "gate": {
+            "repo": REPO,
+            "base_policy": g.APPROVED_BASE_POLICY,
+            "head": HEAD,
+            "base_tip": BASE,
+            "verdict": "PASS",
+            "merge_eligibility": "ELIGIBLE",
+            "denies": [],
+        },
     }
 
 
@@ -108,6 +118,27 @@ class Holds(unittest.TestCase):
     def test_a_hold_label_stops_the_pr_however_it_is_spelled(self):
         for spelling in ("Sync:Hold", "sync:hold ", " SYNC:NEEDS-HUMAN", "sync:needs-human​", "x-sync:hold-x"):
             s = with_(labels=[{"name": "sync:wave", "actor": OWNER}, {"name": spelling, "actor": "stranger"}])
+            self.assertEqual(decide(s).status, g.HELD, repr(spelling))
+
+    def test_the_standing_do_not_merge_label_holds_the_pr_in_every_spelling_even_with_a_valid_trigger_and_gate(self):
+        for spelling in (
+            "do-not-merge",
+            "Do Not Merge",
+            "DO_NOT_MERGE",
+            "do not merge",
+            "do/not/merge",
+            "DoNotMerge",
+            "do\u200bnot-merge",
+            "ｄｏ-ｎｏｔ-ｍｅｒｇｅ",
+        ):
+            s = with_(labels=[{"name": "sync:wave", "actor": OWNER}, {"name": spelling, "actor": "stranger"}])
+            d = decide(s)
+            self.assertEqual(d.status, g.HELD, repr(spelling))
+            self.assertIsNone(d.handoff)
+
+    def test_hold_names_are_matched_without_separators_or_width(self):
+        for spelling in ("sync hold", "sync-hold", "sync/hold", "ｓｙｎｃ：ｈｏｌｄ", "sync:ho\u200bld", "Sync_Needs_Human"):
+            s = with_(labels=[{"name": "sync:wave", "actor": OWNER}, {"name": spelling, "actor": OWNER}])
             self.assertEqual(decide(s).status, g.HELD, repr(spelling))
 
     def test_skip_optional_never_skips_a_required_check(self):
@@ -229,6 +260,26 @@ class MinimumChecksAndGate(unittest.TestCase):
         self.assertEqual(decide(s).status, g.BLOCKED)
         s2 = good()
         del s2["gate"]["repo"]
+        self.assertEqual(decide(s2).status, g.BLOCKED)
+
+    def test_the_head_must_live_in_the_policy_repository_not_a_fork(self):
+        for head_repo in ("someone/fork", "", None, REPO.lower(), 1):
+            self.assertEqual(decide(with_(head_repo=head_repo)).status, g.BLOCKED, repr(head_repo))
+        s = good()
+        del s["head_repo"]
+        self.assertEqual(decide(s).status, g.BLOCKED)
+
+    def test_github_must_report_the_pr_mergeable(self):
+        for mergeable in ("CONFLICTING", "UNKNOWN", "mergeable", "", None, True):
+            self.assertEqual(decide(with_(mergeable=mergeable)).status, g.BLOCKED, repr(mergeable))
+
+    def test_the_target_must_be_classified_as_an_approved_version_integration_branch(self):
+        for policy_text in ("protected branch", "release branch", "", None, "Approved Version Integration Branch"):
+            s = good()
+            s["gate"]["base_policy"] = policy_text
+            self.assertEqual(decide(s).status, g.BLOCKED, repr(policy_text))
+        s2 = good()
+        del s2["gate"]["base_policy"]
         self.assertEqual(decide(s2).status, g.BLOCKED)
 
     def test_the_author_must_be_authorized(self):
