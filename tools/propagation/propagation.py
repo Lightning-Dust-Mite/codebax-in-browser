@@ -1,0 +1,293 @@
+"""Version-propagation core (shadow mode, phase 1 of docs: design note "cross-version compatibility CI agent").
+
+What this is: the deterministic, READ-ONLY part of the agent that keeps the downstream version branches (mvp-2.0, mvp-2.1, mvp-3.0) in
+step with their source branch: detect what is behind, plan one wave per source tip (dedup key), judge holds and staleness, and keep a
+durable append-only journal so a restarted process resumes without repeating an action.
+
+What this is NOT: it never writes to git (no branch, no push, no merge), never comments, labels, merges, calls an API, reads a secret or
+touches a workflow. The git adapter allows exactly three read-only commands. A merge is never an action of this module at any phase:
+merges belong to the independent merger (Codex through the GitHub connector). `main`, release branches, tags and refs outside the DAG
+are refused at planning.
+
+Standard library only. Offline tests: test_propagation.py (real throwaway git repositories under a fresh temp directory).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+from dataclasses import dataclass
+from typing import Callable, Iterable, Mapping
+
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+VERSION_BRANCH = re.compile(r"^mvp-\d+\.\d+$")
+EXCLUDED_TARGETS = ("main", "master")
+
+# ---- the version DAG -------------------------------------------------------------------------------------------------------------
+
+
+class DagError(ValueError):
+    """The DAG document could not be read exactly. Fail closed: nothing is planned from a document that is not understood."""
+
+
+def parse_dag(text: str) -> dict[str, dict]:
+    """Reads the fenced ```yaml block of docs/engineering/VERSION-DAG.md and returns {branch: {source_branch, branch_exists, kind}} for the
+    nodes that are real release branches. A strict line reader (the document is machine-readable by design); anything unexpected raises."""
+    if not isinstance(text, str):
+        raise DagError("the DAG text is not a string")
+    m = re.search(r"```yaml\n(.*?)\n```", text, re.S)
+    if m is None:
+        raise DagError("no fenced yaml block")
+    lines = m.group(1).split("\n")
+    try:
+        start = lines.index("nodes:")
+    except ValueError as e:
+        raise DagError("no `nodes:` section") from e
+    nodes: dict[str, dict] = {}
+    current: str | None = None
+    for raw in lines[start + 1 :]:
+        if raw.strip() == "" or raw.lstrip().startswith("#"):
+            continue
+        if not raw.startswith("  "):
+            break  # a new top-level key ends the nodes section
+        node = re.match(r"^  ([A-Za-z0-9._-]+):\s*(#.*)?$", raw)
+        if node:
+            current = node.group(1)
+            nodes[current] = {}
+            continue
+        field = re.match(r"^    (source_branch|branch_exists|kind|branch):\s*([^\s#]+)", raw)
+        if field and current is not None:
+            value = field.group(2).strip().strip('"')
+            nodes[current][field.group(1)] = {"true": True, "false": False, "null": None}.get(value, value)
+    release = {
+        name: {
+            "source_branch": spec.get("source_branch"),
+            "branch_exists": spec.get("branch_exists") is True,
+            "kind": spec.get("kind"),
+        }
+        for name, spec in nodes.items()
+        if spec.get("kind") == "release_version" and VERSION_BRANCH.match(name)
+    }
+    if not release:
+        raise DagError("no release_version node found")
+    for name, spec in release.items():
+        src = spec["source_branch"]
+        if src is not None and src != "main" and src not in release:
+            raise DagError(f"{name} names the unknown source branch {src!r}")
+    return release
+
+
+def downstream_targets(dag: Mapping[str, Mapping], source_branch: str) -> list[str]:
+    """Existing release branches whose source is `source_branch`, in a stable order. The source itself and excluded refs never appear."""
+    out = [
+        name
+        for name, spec in sorted(dag.items())
+        if spec.get("source_branch") == source_branch
+        and spec.get("branch_exists") is True
+        and name not in EXCLUDED_TARGETS
+        and VERSION_BRANCH.match(name)
+    ]
+    return out
+
+
+# ---- the read-only git adapter ---------------------------------------------------------------------------------------------------
+
+
+class ReadOnlyGit:
+    """Exactly three read-only commands. Anything else is refused before a process is started."""
+
+    ALLOWED = ("rev-parse", "merge-base", "rev-list")
+
+    def __init__(self, repo: str, runner: Callable[..., subprocess.CompletedProcess] | None = None):
+        self.repo = repo
+        self._run = runner or subprocess.run
+
+    def _git(self, *args: str) -> subprocess.CompletedProcess:
+        if not args or args[0] not in self.ALLOWED:
+            raise PermissionError(f"git {args[:1]} is not a read-only command of this module")
+        return self._run(["git", "-C", self.repo, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+
+    def tip(self, ref: str) -> str | None:
+        """The 40-hex commit a ref names, or None when it does not exist. Tags and non-branch refs are not resolved here."""
+        if not re.match(r"^[A-Za-z0-9._/-]+$", ref) or ref.startswith("refs/tags/"):
+            return None
+        r = self._git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+        out = r.stdout.strip()
+        return out if r.returncode == 0 and SHA40.match(out) else None
+
+    def is_ancestor(self, ancestor: str, descendant: str) -> bool:
+        return self._git("merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
+
+    def behind(self, target: str, source: str) -> int:
+        """Commits reachable from `source` and not from `target`."""
+        r = self._git("rev-list", "--count", f"{target}..{source}")
+        if r.returncode != 0 or not r.stdout.strip().isdigit():
+            raise RuntimeError("rev-list could not count")
+        return int(r.stdout.strip())
+
+
+# ---- plan keys, waves, staleness -------------------------------------------------------------------------------------------------
+
+
+def plan_key(source_branch: str, source_sha: str, target: str) -> str:
+    """The dedup key of one unit of work: (source branch, source tip, target). Stable and printable."""
+    if not SHA40.match(source_sha or ""):
+        raise ValueError("source_sha must be 40 lowercase hex characters")
+    if target in EXCLUDED_TARGETS or not VERSION_BRANCH.match(target):
+        raise ValueError(f"target {target!r} is not a plannable version branch")
+    return f"{source_branch}@{source_sha}->{target}"
+
+
+@dataclass(frozen=True)
+class Item:
+    key: str
+    target: str
+    source_branch: str
+    source_sha: str
+    target_tip: str
+    behind: int
+
+
+def detect(git: ReadOnlyGit, dag: Mapping[str, Mapping], source_branch: str) -> list[Item]:
+    """One item per downstream branch that does not yet contain the CURRENT tip of the source. The truth is ancestry, not the ledger.
+    A missing ref is skipped with no item (it is reported by `shadow_plan` as a note), never guessed."""
+    source_sha = git.tip(f"origin/{source_branch}")
+    if source_sha is None:
+        raise DagError(f"origin/{source_branch} does not resolve")
+    items = []
+    for target in downstream_targets(dag, source_branch):
+        tip = git.tip(f"origin/{target}")
+        if tip is None:
+            continue
+        if git.is_ancestor(source_sha, tip):
+            continue  # already contains the source tip
+        items.append(Item(plan_key(source_branch, source_sha, target), target, source_branch, source_sha, tip, git.behind(tip, source_sha)))
+    return items
+
+
+def is_superseded(git: ReadOnlyGit, item: Item) -> bool:
+    """A plan made at a source tip is stale once the source moved (a new wave exists) or the target moved (a hand-off at the old tip is void)."""
+    return git.tip(f"origin/{item.source_branch}") != item.source_sha or git.tip(f"origin/{item.target}") != item.target_tip
+
+
+# ---- holds -----------------------------------------------------------------------------------------------------------------------
+
+HOLD_LABELS = ("sync:hold", "sync:needs-human")
+
+
+def holds_for(labels: Iterable[str], implicit: Iterable[str] = ()) -> list[str]:
+    """Every reason that stops all agent action on one item. Labels count only if exactly one of the hold names; implicit holds (an open
+    do-not-merge draft on the same paths, a stuck owner item, missing Decision N pins, a resource refusal) are passed in by the caller."""
+    found = [lab for lab in labels if lab in HOLD_LABELS]
+    return [*found, *[f"implicit:{h}" for h in implicit]]
+
+
+# ---- the state machine -----------------------------------------------------------------------------------------------------------
+
+STATES = (
+    "DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "REPAIRING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE",
+    "HANDED_OFF", "MERGED", "VERIFIED", "RECORDED", "SUPERSEDED", "HELD", "BLOCKED",
+)
+TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "DETECTED": ("PLANNED", "SUPERSEDED", "HELD", "BLOCKED"),
+    "PLANNED": ("GENERATED", "SUPERSEDED", "HELD", "BLOCKED"),
+    "GENERATED": ("CI_PENDING", "SUPERSEDED", "HELD", "BLOCKED"),
+    "CI_PENDING": ("CI_RED", "REVIEW_REQUESTED", "SUPERSEDED", "HELD", "BLOCKED"),
+    "CI_RED": ("REPAIRING", "HELD", "BLOCKED", "SUPERSEDED"),
+    "REPAIRING": ("CI_PENDING", "HELD", "BLOCKED", "SUPERSEDED"),
+    "REVIEW_REQUESTED": ("REVIEW_PASS", "BLOCKED", "SUPERSEDED", "HELD"),
+    "REVIEW_PASS": ("GATE_ELIGIBLE", "BLOCKED", "SUPERSEDED", "HELD"),
+    "GATE_ELIGIBLE": ("HANDED_OFF", "BLOCKED", "SUPERSEDED", "HELD"),
+    # the agent never merges: MERGED is only ever OBSERVED (the merger acted), and only after a hand-off
+    "HANDED_OFF": ("MERGED", "BLOCKED", "SUPERSEDED", "HELD"),
+    "MERGED": ("VERIFIED",),
+    "VERIFIED": ("RECORDED",),
+    "RECORDED": (),
+    "SUPERSEDED": (),
+    "HELD": ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF"),
+    "BLOCKED": ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF"),
+}
+# What this module may ever DO. A state transition is bookkeeping about the world; none of these is a merge, a push or a write.
+FORBIDDEN_ACTIONS = ("merge", "push", "force-push", "tag", "release", "publish", "deploy", "approve", "write-main")
+
+
+class TransitionError(ValueError):
+    pass
+
+
+def check_transition(current: str | None, new: str) -> None:
+    if new not in STATES:
+        raise TransitionError(f"unknown state {new!r}")
+    if current is None:
+        if new != "DETECTED":
+            raise TransitionError(f"a key starts at DETECTED, not {new}")
+        return
+    if current not in STATES:
+        raise TransitionError(f"unknown current state {current!r}")
+    if new not in TRANSITIONS[current]:
+        raise TransitionError(f"{current} -> {new} is not allowed")
+
+
+# ---- the durable journal ---------------------------------------------------------------------------------------------------------
+
+
+class Journal:
+    """Append-only: one NEW file per transition, created exclusively, never edited, never deleted. Replay reads them in name order."""
+
+    def __init__(self, directory: str):
+        os.makedirs(directory, exist_ok=True)
+        self.dir = directory
+
+    def _names(self) -> list[str]:
+        return sorted(n for n in os.listdir(self.dir) if re.match(r"^\d{8}-[0-9a-f]{12}\.json$", n))
+
+    def append(self, key: str, state: str, evidence: Mapping | None = None, next_wake: Mapping | None = None) -> str:
+        current = self.state_of(key)
+        check_transition(current, state)
+        seq = len(self._names()) + 1
+        digest = hashlib.sha256(key.encode()).hexdigest()[:12]
+        path = os.path.join(self.dir, f"{seq:08d}-{digest}.json")
+        record = {"seq": seq, "key": key, "state": state, "evidence": dict(evidence or {}), "next_wake": dict(next_wake) if next_wake else None}
+        with open(path, "x", encoding="utf-8") as f:  # exclusive: an existing file is never overwritten
+            f.write(json.dumps(record, sort_keys=True, indent=1) + "\n")
+        return path
+
+    def replay(self) -> dict[str, dict]:
+        """key -> the latest record. A torn or foreign file is reported by raising, not skipped: resuming on a bad journal would be a guess."""
+        latest: dict[str, dict] = {}
+        for name in self._names():
+            with open(os.path.join(self.dir, name), encoding="utf-8") as f:
+                rec = json.load(f)
+            if not isinstance(rec, dict) or rec.get("key") is None or rec.get("state") not in STATES:
+                raise ValueError(f"journal file {name} is not a valid record")
+            latest[rec["key"]] = rec
+        return latest
+
+    def state_of(self, key: str) -> str | None:
+        rec = self.replay().get(key)
+        return None if rec is None else rec["state"]
+
+
+# ---- the shadow plan -------------------------------------------------------------------------------------------------------------
+
+
+def shadow_plan(git: ReadOnlyGit, dag_text: str, source_branch: str, labels: Mapping[str, Iterable[str]] | None = None,
+                implicit_holds: Iterable[str] = (), journal: Journal | None = None) -> dict:
+    """What the agent WOULD do for the current wave. Pure of side effects except the optional journal (a fresh directory the caller chose);
+    returns the wave, per-item status (PLAN / HELD / ALREADY_DONE) and notes. Never an action on a repository."""
+    dag = parse_dag(dag_text)
+    if source_branch in EXCLUDED_TARGETS or source_branch not in dag:
+        raise DagError(f"{source_branch!r} is not a plannable source branch")
+    items = detect(git, dag, source_branch)
+    done = journal.replay() if journal is not None else {}
+    plan = []
+    for it in items:
+        held = holds_for((labels or {}).get(it.target, ()), implicit_holds)
+        prior = done.get(it.key)
+        status = "HELD" if held else ("ALREADY_PLANNED" if prior is not None else "PLAN")
+        plan.append({**it.__dict__, "status": status, "holds": held, "journal_state": None if prior is None else prior["state"]})
+    notes = [f"origin/{t} is absent: not planned" for t in downstream_targets(dag, source_branch) if git.tip(f"origin/{t}") is None]
+    return {"source_branch": source_branch, "wave_tip": git.tip(f"origin/{source_branch}"), "items": plan, "notes": notes, "writes": []}
