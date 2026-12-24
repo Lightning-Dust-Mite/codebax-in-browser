@@ -24,6 +24,11 @@ ENV = {
 }
 
 
+def journal_files(d):
+    """The journal's record files only (the writer lock file is not one)."""
+    return sorted(n for n in os.listdir(d) if p.Journal.NAME.fullmatch(n))
+
+
 class Repo:
     """A scratch repository whose `origin/<branch>` refs are plain refs/remotes/origin/* (no remote, no network)."""
 
@@ -103,13 +108,18 @@ class ParseDag(unittest.TestCase):
 class PlanKeys(unittest.TestCase):
     def test_key_shape_and_refusals(self):
         sha = "a" * 40
-        self.assertEqual(p.plan_key("mvp-1.1", sha, "mvp-2.0"), f"mvp-1.1@{sha}->mvp-2.0")
+        tip = "c" * 40
+        self.assertEqual(p.plan_key("mvp-1.1", sha, "mvp-2.0", tip), f"mvp-1.1@{sha}->mvp-2.0@{tip}")
+        self.assertNotEqual(p.plan_key("mvp-1.1", sha, "mvp-2.0", tip), p.plan_key("mvp-1.1", sha, "mvp-2.0", "d" * 40))
+        for bad_tip in ["", "abc", "C" * 40, None]:
+            with self.assertRaises(ValueError, msg=str(bad_tip)):
+                p.plan_key("mvp-1.1", sha, "mvp-2.0", bad_tip)
         for bad_target in ["main", "master", "release/1.0", "refs/tags/v1", "mvp-2", "v1.0"]:
             with self.assertRaises(ValueError, msg=bad_target):
-                p.plan_key("mvp-1.1", sha, bad_target)
+                p.plan_key("mvp-1.1", sha, bad_target, "c" * 40)
         for bad_sha in ["", "abc", "A" * 40, None, "g" * 40]:
             with self.assertRaises(ValueError, msg=str(bad_sha)):
-                p.plan_key("mvp-1.1", bad_sha, "mvp-2.0")
+                p.plan_key("mvp-1.1", bad_sha, "mvp-2.0", "c" * 40)
 
 
 class Detect(unittest.TestCase):
@@ -119,7 +129,7 @@ class Detect(unittest.TestCase):
         items = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")
         self.assertEqual([i.target for i in items], ["mvp-2.0"])
         self.assertEqual(items[0].behind, 1)
-        self.assertEqual(items[0].key, f"mvp-1.1@{r.tip('mvp-1.1')}->mvp-2.0")
+        self.assertEqual(items[0].key, f"mvp-1.1@{r.tip('mvp-1.1')}->mvp-2.0@{r.tip('mvp-2.0')}")
 
     def test_a_second_source_commit_is_a_new_wave_not_a_duplicate(self):
         r = build(self)
@@ -297,13 +307,13 @@ class JournalTests(unittest.TestCase):
     def test_append_replay_and_files_are_new_each_time(self):
         self.walk(["DETECTED", "PLANNED", "GENERATED"])
         self.assertEqual(self.j.state_of(self.key), "GENERATED")
-        self.assertEqual(len(os.listdir(self.dir)), 3)
+        self.assertEqual(len(journal_files(self.dir)), 3)
 
     def test_an_invalid_transition_writes_nothing(self):
         self.walk(["DETECTED"])
         with self.assertRaises(p.TransitionError):
             self.j.append(self.key, "MERGED")
-        self.assertEqual(len(os.listdir(self.dir)), 1)
+        self.assertEqual(len(journal_files(self.dir)), 1)
 
     def test_resume_after_a_crash_in_every_state_gives_the_same_final_state_and_no_duplicate_action(self):
         path = [
@@ -331,20 +341,20 @@ class JournalTests(unittest.TestCase):
             for s in path[cut:]:
                 second.append(self.key, s)
             self.assertEqual(second.state_of(self.key), "RECORDED")
-            self.assertEqual(len(os.listdir(d)), len(path))
+            self.assertEqual(len(journal_files(d)), len(path))
 
     def test_an_existing_file_is_never_overwritten(self):
         # Two writers racing for the same sequence number: the loser must fail, never replace the winner's file.
         self.walk(["DETECTED"])
-        existing = os.path.join(self.dir, sorted(os.listdir(self.dir))[0])
+        existing = os.path.join(self.dir, journal_files(self.dir)[0])
         before = open(existing, encoding="utf-8").read()
         stale = p.Journal(self.dir)
         stale._names = lambda: []  # a stale directory listing, as a concurrent writer would see
         stale.replay = lambda: {self.key: {"state": "DETECTED", "resume_to": None}}
-        with self.assertRaises(FileExistsError):
+        with self.assertRaises(ValueError):
             stale.append(self.key, "PLANNED")
         self.assertEqual(open(existing, encoding="utf-8").read(), before)
-        self.assertEqual(len(os.listdir(self.dir)), 1)
+        self.assertEqual(len(journal_files(self.dir)), 1)
 
     def test_a_torn_or_foreign_record_stops_the_replay(self):
         self.walk(["DETECTED"])
@@ -373,6 +383,69 @@ class JournalTests(unittest.TestCase):
         again = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)
         self.assertEqual([(i["key"], i["status"], i["journal_state"]) for i in again["items"]], [(key, "ALREADY_PLANNED", "PLANNED")])
         self.assertEqual(again["writes"], [])
+
+    def test_a_moved_target_is_a_fresh_plan_not_already_planned(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        old = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)["items"][0]
+        self.j.append(old["key"], "DETECTED")
+        self.j.append(old["key"], "PLANNED")
+        self.assertTrue(p.is_superseded(git, p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")[0]) is False)
+        moved = r.commit("mvp-2.0", [r.tip("mvp-2.0")])  # T1 -> T2, still without the source tip
+        fresh = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)["items"]
+        self.assertEqual(len(fresh), 1)
+        item = fresh[0]
+        self.assertEqual(item["status"], "PLAN", "the moved target needs a new plan; the old key is not reused")
+        self.assertNotEqual(item["key"], old["key"])
+        self.assertEqual(item["target_tip"], moved)
+        self.assertIsNone(item["journal_state"])
+        self.assertEqual(item["voided_keys"], [{"key": old["key"], "state": "PLANNED"}])
+        self.assertEqual(self.j.state_of(old["key"]), "PLANNED", "history is kept, never edited")
+
+    def test_the_same_target_tip_is_still_already_planned(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        key = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)["items"][0]["key"]
+        self.j.append(key, "DETECTED")
+        item = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)["items"][0]
+        self.assertEqual((item["status"], item["voided_keys"]), ("ALREADY_PLANNED", []))
+
+    def test_simultaneous_writers_never_share_a_sequence_number(self):
+        import threading
+
+        keys = [f"mvp-1.1@{str(i) * 40}->mvp-2.0@{'e' * 40}" for i in range(8)]
+        errors = []
+
+        def write(k):
+            try:
+                self.j.append(k, "DETECTED")
+            except Exception as e:  # noqa: BLE001 - collected and asserted empty below
+                errors.append(repr(e))
+
+        threads = [threading.Thread(target=write, args=(k,)) for k in keys]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        names = journal_files(self.dir)
+        self.assertEqual([int(n[:8]) for n in names], list(range(1, 9)), "contiguous, no duplicate sequence")
+        self.assertEqual(sorted(self.j.replay()), sorted(keys))
+
+    def test_a_writer_that_cannot_get_the_lock_refuses_instead_of_waiting_forever(self):
+        import fcntl
+
+        self.j.LOCK_WAIT_S = 0.2
+        fd = os.open(os.path.join(self.dir, p.Journal.LOCK_NAME), os.O_CREAT | os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            with self.assertRaises(p.JournalBusy):
+                self.j.append(self.key, "DETECTED")
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+        self.assertEqual(self.j.replay(), {}, "nothing was written by the refused writer")
+        self.j.append(self.key, "DETECTED")
 
 
 if __name__ == "__main__":
@@ -518,7 +591,7 @@ class ReviewFindings(unittest.TestCase):
 
     def test_a_trailing_newline_is_not_a_version_branch(self):
         with self.assertRaises(ValueError):
-            p.plan_key("mvp-1.1", "a" * 40, "mvp-2.0\n")
+            p.plan_key("mvp-1.1", "a" * 40, "mvp-2.0\n", "c" * 40)
 
     def test_a_git_error_is_not_read_as_not_an_ancestor(self):
         def runner(cmd, **kw):
