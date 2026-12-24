@@ -299,7 +299,11 @@ function cancelEvidence(session, cancel) {
       `${violations.length} navigation(s) measured a violation (first: navigation ${String(safeGet(violations[0].n, "nav"))}: ${violations[0].v.why})`,
     );
   if (!isObj(cancel)) problems.push("cancel summary missing");
-  if (safeGet(session, "kind") !== "product-path-session") problems.push("session kind is not product-path-session");
+  const invalid = sessionProblems(session);
+  if (invalid.length > 0)
+    problems.push(
+      `the session fails the producer's validateSession (${invalid.length} problem(s), first: ${invalid[0]})`,
+    );
   const prov = safeGet(session, "provenance");
   if (!isObj(prov) || prov.cancel !== true)
     problems.push("session is not a cancel arm (provenance.cancel is not true)");
@@ -385,6 +389,8 @@ function sampleSound(smp) {
     !isObj(smp) ||
     typeof safeGet(smp, "name") !== "string" ||
     !finite(safeGet(smp, "cycle")) ||
+    !finite(safeGet(smp, "tStartMs")) ||
+    !finite(safeGet(smp, "durMs")) ||
     !finite(safeGet(smp, "mb"))
   )
     return false;
@@ -396,6 +402,53 @@ function sampleSound(smp) {
   const sum = Math.round(procs.reduce((a, q) => a + (q.status === "ok" ? q.mb : 0), 0) * 10) / 10;
   if (Math.abs(sum - smp.mb) > 0.11) return false;
   return new Set(procs.map((q) => q.pid)).size === procs.length;
+}
+export const SESSION_SCHEMA = 1;
+/** DEFAULT_PRIMARY of bench/src/session-growth.ts: the two series the acceptance verdict is judged on (a tripwire reads the source). */
+export const DEFAULT_PRIMARY = Object.freeze(["tree@pre", "ext@post_+0s"]);
+/**
+ * Mirrors validateSession() of bench/src/session-growth.ts (which analyze-session runs before it analyses anything) for the session file
+ * productPathRun writes. Returns the problems found; an empty list means the producer's own validator would accept the record. Every sample
+ * is validated, not only the ones a series uses, and every navigation must carry its index reply.
+ */
+export function sessionProblems(session) {
+  if (!isObj(session)) return ["session is not an object"];
+  const errors = [];
+  if (safeGet(session, "schemaVersion") !== SESSION_SCHEMA) errors.push(`schemaVersion is not ${SESSION_SCHEMA}`);
+  if (safeGet(session, "kind") !== "product-path-session") errors.push("kind is not product-path-session");
+  const outcome = safeGet(session, "outcome");
+  if (outcome !== "complete" && outcome !== "aborted" && outcome !== "error") errors.push("unknown outcome");
+  if (outcome !== "complete" && typeof safeGet(session, "error") !== "string")
+    errors.push("an outcome other than complete has no error message");
+  const plan = safeGet(session, "plan");
+  if (!isObj(plan) || !finite(plan.navigations) || !Array.isArray(plan.offsetsS) || !finite(plan.releaseLimitMs))
+    errors.push("plan malformed");
+  if (!isObj(safeGet(session, "provenance"))) errors.push("provenance missing");
+  if (!Array.isArray(safeGet(session, "perturbations"))) errors.push("perturbations is not an array");
+  if (!Array.isArray(safeGet(session, "cleanupFailures"))) errors.push("cleanupFailures is not an array");
+  const navs = arr(session, "navs");
+  if (navs === undefined) errors.push("navs is not an array");
+  else
+    navs.forEach((n, i) => {
+      if (
+        !isObj(n) ||
+        !finite(safeGet(n, "nav")) ||
+        typeof safeGet(n, "sha") !== "string" ||
+        !isObj(safeGet(n, "indexReply")) ||
+        !isObj(safeGet(n, "offscreen"))
+      )
+        errors.push(`navs[${i}] malformed`);
+    });
+  const samples = arr(session, "samples");
+  const maxNav = isObj(plan) && finite(plan.navigations) ? plan.navigations : undefined;
+  if (samples === undefined) errors.push("samples is not an array");
+  else
+    samples.forEach((smp, i) => {
+      if (!sampleSound(smp)) errors.push(`samples[${i}] is malformed or inconsistent`);
+      else if (maxNav !== undefined && (smp.cycle < 0 || smp.cycle > maxNav))
+        errors.push(`samples[${i}].cycle out of range`);
+    });
+  return errors;
 }
 // treePoint / extPoint of bench/src/session-growth.ts, on sound samples only; anything else is null (not measured, never 0).
 const treeMb = (smp) => (sampleSound(smp) && smp.failedCount === 0 && smp.okCount > 0 ? smp.mb : null);
@@ -495,18 +548,14 @@ function growthProblems(session, growth) {
         problems.push(`growth release.${k} is ${String(rel[k])}, the session gives ${String(want[k])}`);
   const primary = arr(growth, "primarySeries");
   const judgements = safeGet(growth, "judgements");
-  if (!primary || primary.length === 0 || !primary.every((nm) => Object.hasOwn(SERIES_SAMPLE, nm)))
-    problems.push("the growth report has no valid primarySeries");
-  else if (!isObj(judgements)) problems.push("the growth report has no judgements");
+  if (!primary || !isDeepStrictEqual([...primary].sort(), [...DEFAULT_PRIMARY].sort()))
+    problems.push(`primarySeries is not exactly ${DEFAULT_PRIMARY.join(" and ")}, once each`);
+  if (!isObj(judgements)) problems.push("the growth report has no judgements");
+  // the acceptance verdict is judged on exactly the analyzer's default pair, each recomputed from the session, whatever the report lists
   else
-    for (const nm of primary) {
-      const j = safeGet(judgements, nm);
-      if (!isObj(j)) {
-        problems.push(`no judgement for ${nm}`);
-        continue;
-      }
+    for (const nm of DEFAULT_PRIMARY) {
+      // recompute first, from the session alone: a failing series is FAIL even when the report lists no judgement for it
       const exp = derivedSeries(session, nm);
-      const got = arr(j, "series");
       const derived = judgeGrowthSeries(exp);
       if (derived === null) {
         problems.push(`${nm}: the session's samples do not give a measured, sound point for every navigation`);
@@ -516,6 +565,12 @@ function growthProblems(session, growth) {
         failedSeries.push(nm);
         continue;
       }
+      const j = safeGet(judgements, nm);
+      if (!isObj(j)) {
+        problems.push(`no judgement for ${nm}`);
+        continue;
+      }
+      const got = arr(j, "series");
       if (!got || !isDeepStrictEqual(got, exp))
         problems.push(`${nm}: the growth series does not match the session's samples (a different run, or edited)`);
       if (j.verdict !== "PASS") problems.push(`${nm} verdict ${String(j.verdict)} is not PASS`);
