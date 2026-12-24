@@ -227,6 +227,18 @@ export function bindPhase(rec) {
   const aft = a.after;
   // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send even when the
   // status reads around it cannot (a cancel takes effect before the next read; a killed worker has no next read at all).
+  // A witness is dropped when the record's own observations contradict it: any running-phase sample inside its interval that shows a
+  // different phase (a terminal sample is not a contradiction: a cancel ends the job inside the interval it just aborted).
+  const contradicted = (x) =>
+    (Array.isArray(rec.observations) ? rec.observations : []).some(
+      (o) =>
+        o !== null &&
+        typeof o === "object" &&
+        RUNNING.has(o.phase) &&
+        o.phase !== x.phase &&
+        o.tMs >= x.fromMs &&
+        o.tMs <= x.toMs,
+    );
   const w = (Array.isArray(rec.witnesses) ? rec.witnesses : []).find(
     (x) =>
       x !== null &&
@@ -235,7 +247,8 @@ export function bindPhase(rec) {
       finite(x.fromMs) &&
       finite(x.toMs) &&
       x.fromMs <= a.sentMs &&
-      a.sentMs <= x.toMs,
+      a.sentMs <= x.toMs &&
+      !contradicted(x),
   );
   const witnessed = {
     exact: true,
