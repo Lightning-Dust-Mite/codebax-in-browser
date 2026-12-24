@@ -1227,3 +1227,49 @@ test("the sample time is when the poll started: a slow poll makes the before sam
   assert.equal(bindPhase(r2).exact, false);
   assert.match(bindPhase(r2).why, /250 ms old/);
 });
+
+test("the sample read while the cancel is in flight may already show the terminal status before the ack; a LATER terminal sample before the ack is refused", async () => {
+  let t = 1000;
+  let effectAt = null;
+  const world2 = {
+    now: () => t,
+    poll: async () => (effectAt !== null && t >= effectAt ? "cancelled" : "downloading"),
+    sleep: async (ms) => {
+      t += ms;
+    },
+    act: async () => {
+      effectAt = t; // the cancel takes effect at the send
+      await tick();
+      t += 20; // the reply arrives 20 ms later
+      return { acknowledged: true };
+    },
+    probeAfter: async () => ({}),
+    witnesses: async ({ sentMs }) => [{ source: "w", phase: "downloading", fromMs: 0, toMs: sentMs + 1 }],
+  };
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...world2,
+    pollMs: 10,
+  });
+  assert.equal(r.problems.length, 0, r.problems.join());
+  assert.equal(r.action.ok, true);
+  assert.equal(r.observations[1].phase, "cancelled", "the immediate re-read already shows the effect");
+  assert.equal(
+    summariseBoundaryCancel([r]).boundaries.downloading.verdict,
+    "PASS",
+    "the witnessed boundary passes with the effect seen before the ack",
+  );
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 10 });
+  o.act("cancel", 11, idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 12 });
+  o.observe({ ...idx, phase: "cancelled", tMs: 15 });
+  assert.equal(
+    o.result({ ok: true, ackMs: 20 }),
+    false,
+    "a terminal sample that is not the in-flight read predates the ack",
+  );
+});

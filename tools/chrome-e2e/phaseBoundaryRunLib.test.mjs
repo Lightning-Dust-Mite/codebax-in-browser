@@ -171,7 +171,12 @@ test("expectKillAfter: a negative or fractional partial count is not a count", (
 test("runCompleteness: exactly the planned repetitions per kind x boundary, not-applicable counted, interruptions and bad counts refuse", () => {
   const args = { kinds: ["cancel", "offscreen-close"], boundaries: ["downloading", "indexing"], reps: 2 };
   const mk = (kind, boundary, n, notApplicable = null) =>
-    Array.from({ length: n }, () => ({ kind, boundary, notApplicable }));
+    Array.from({ length: n }, () => ({
+      kind,
+      boundary,
+      notApplicable,
+      record: { action: notApplicable === null ? { kind } : null },
+    }));
   const full = [
     ...mk("cancel", "downloading", 2),
     ...mk("cancel", "indexing", 2),
@@ -180,7 +185,7 @@ test("runCompleteness: exactly the planned repetitions per kind x boundary, not-
   ];
   assert.equal(runCompleteness({ cases: full, args, stopRequested: null }).complete, true);
   const c = runCompleteness({ cases: full, args, stopRequested: null });
-  assert.deepEqual(c.perCell["offscreen-close@downloading"], { kept: 0, notApplicable: 2, planned: 2 });
+  assert.deepEqual(c.perCell["offscreen-close@downloading"], { kept: 0, notApplicable: 2, usable: 0, planned: 2 });
   const short = full.slice(1);
   const r = runCompleteness({ cases: short, args, stopRequested: null });
   assert.equal(r.complete, false);
@@ -199,4 +204,15 @@ test("runCompleteness: exactly the planned repetitions per kind x boundary, not-
     );
   assert.equal(runCompleteness({ cases: null, args, stopRequested: null }).complete, false);
   assert.equal(runCompleteness({ cases: full, args: null, stopRequested: null }).complete, false);
+});
+
+test("runCompleteness: a kept case that fired no action is not usable, so the cell is not complete", () => {
+  const args = { kinds: ["cancel"], boundaries: ["indexing"], reps: 2 };
+  const ok = { kind: "cancel", boundary: "indexing", notApplicable: null, record: { action: { kind: "cancel" } } };
+  const none = { ...ok, record: { action: null } };
+  assert.equal(runCompleteness({ cases: [ok, ok], args, stopRequested: null }).complete, true);
+  const r = runCompleteness({ cases: [ok, none], args, stopRequested: null });
+  assert.equal(r.complete, false);
+  assert.match(r.problems.join(), /1 kept case\(s\) fired no action/);
+  assert.deepEqual(r.perCell["cancel@indexing"], { kept: 2, notApplicable: 0, usable: 1, planned: 2 });
 });
