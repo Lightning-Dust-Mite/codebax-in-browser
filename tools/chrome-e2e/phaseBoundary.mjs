@@ -27,13 +27,34 @@ const TERMINAL = new Set(TERMINAL_PHASES);
 const rank = (p) => BOUNDARY_PHASES.indexOf(p);
 const finite = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0;
 const text = (x) => (typeof x === "string" ? x : x === null ? "null" : typeof x);
+/** Runs `fn`; a throw (a getter, a revoked proxy, a hostile value) becomes `fallback`, so hostile input fails closed instead of throwing. */
+const safely = (fn, fallback) => {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+};
+/** A limit is usable only when it is a finite non-negative number at or below the acceptance default: a record or caller can tighten
+ * the policy but never loosen it past the 250 ms / 200 ms defaults. */
+const withinCeiling = (x, ceiling) => finite(x) && x <= ceiling;
+const deepFreeze = (o) => {
+  if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const k of Object.keys(o)) deepFreeze(o[k]);
+  }
+  return o;
+};
 
 /**
  * One observer per job. `identity` ({ jobId, navIndex }) is bound at creation and every observation and action must carry it again,
  * so evidence for one job can never be attributed to another. Pure state machine: no timers, no I/O.
  */
 export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBeforeGapMs } = {}) {
-  if (!finite(maxBeforeGapMs)) throw new TypeError("maxBeforeGapMs must be a finite non-negative number");
+  if (!withinCeiling(maxBeforeGapMs, DEFAULTS.maxBeforeGapMs))
+    throw new TypeError(
+      `maxBeforeGapMs must be a finite non-negative number no larger than ${DEFAULTS.maxBeforeGapMs}`,
+    );
   const jobId = identity?.jobId;
   const navIndex = identity?.navIndex;
   if (typeof jobId !== "string" || jobId === "" || !Number.isInteger(navIndex) || navIndex < 1)
@@ -83,8 +104,13 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       action = { kind, sentMs, before, beforeIndex: observations.length - 1 };
       return true;
     },
+    /** Records a problem found by the driver (an injected effect threw). The record can then never be PASS. */
+    note(message) {
+      return refuse(`driver: ${typeof message === "string" ? message : "non-string problem"}`);
+    },
     /** What the action returned: `ok` true and `error` null, or the error text. A swallowed failure is never recorded as ok. */
-    result({ ok, error = null, ackMs = null } = {}) {
+    result(res) {
+      const { ok, error = null, ackMs = null } = res !== null && typeof res === "object" ? res : {};
       if (action === null) return refuse("a result with no action");
       if (ack !== null) return refuse("a second result for the same action");
       if (typeof ok !== "boolean") return refuse(`result ok is ${text(ok)}, not a boolean`);
@@ -107,7 +133,15 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
     /** What was observed about the target after the action (alive/absent, document count, ...). Any plain object; judged by the summary. */
     probeAfter(state) {
       if (action === null) return refuse("an after-probe with no action");
-      afterProbe = state === undefined ? null : state;
+      if (state === undefined || state === null) {
+        afterProbe = null;
+        return true;
+      }
+      try {
+        afterProbe = deepFreeze(structuredClone(state));
+      } catch {
+        return refuse("the after-state cannot be copied, so it is not recorded");
+      }
       return true;
     },
     /** The immutable record. Built from accepted evidence only; `problems` lists every refused item. */
@@ -120,10 +154,10 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
         observations: [...observations],
         problems: [...problems],
       };
-      if (action === null) return Object.freeze({ ...rec, action: null });
+      if (action === null) return deepFreeze({ ...rec, action: null });
       // The first sample accepted AFTER the act call, never the before sample itself (equal clock readings must not blur them).
       const after = observations[action.beforeIndex + 1] ?? null;
-      return Object.freeze({
+      return deepFreeze({
         ...rec,
         action: {
           kind: action.kind,
@@ -160,11 +194,11 @@ export function bindPhase(rec) {
   const gap = a.sentMs - a.before.tMs;
   // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
   // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
-  if (!finite(limit) || !finite(gap))
+  if (!withinCeiling(limit, DEFAULTS.maxBeforeGapMs) || !finite(gap))
     return {
       exact: false,
       phase: null,
-      why: "the stale-sample limit or the send-to-sample gap is not a usable number",
+      why: "the stale-sample limit (finite, 0..200) or the send-to-sample gap is not a usable number",
     };
   if (gap > limit)
     return {
@@ -193,10 +227,11 @@ function shapeProblems(rec) {
   const out = [];
   const obs = rec.observations;
   let prev = null;
-  obs.forEach((o, i) => {
+  for (let i = 0; i < obs.length; i += 1) {
+    const o = obs[i];
     if (o === null || typeof o !== "object" || !finite(o.tMs) || !(RUNNING.has(o.phase) || TERMINAL.has(o.phase))) {
       out.push(`observation ${i} is malformed`);
-      return;
+      continue;
     }
     if (prev !== null) {
       if (o.tMs < prev.tMs) out.push(`observation ${i} runs the clock backwards`);
@@ -205,7 +240,7 @@ function shapeProblems(rec) {
         out.push(`observation ${i} runs the phase backwards`);
     }
     prev = o;
-  });
+  }
   const a = rec.action;
   if (a === null || a === undefined) return out;
   if (typeof a !== "object") return [...out, "action is not an object"];
@@ -246,8 +281,9 @@ function recordProblems(rec, kind) {
     return ["record has no observations or problems list"];
   if (typeof rec.jobId !== "string" || rec.jobId === "") out.push("record has no jobId");
   if (!Number.isInteger(rec.navIndex) || rec.navIndex < 1) out.push("record has no valid navIndex");
-  if (!finite(rec.maxBeforeGapMs)) out.push("record has no usable maxBeforeGapMs");
-  for (const p of rec.problems) out.push(`recorder refused evidence: ${p}`);
+  if (!withinCeiling(rec.maxBeforeGapMs, DEFAULTS.maxBeforeGapMs)) out.push("record has no usable maxBeforeGapMs");
+  for (const p of rec.problems)
+    out.push(`recorder refused evidence: ${typeof p === "string" ? p : "(non-string problem)"}`);
   if (rec.action === null || rec.action === undefined) out.push("no action was fired");
   else if (rec.action.kind !== kind) out.push(`action kind ${text(rec.action.kind)} is not ${kind}`);
   try {
@@ -264,42 +300,53 @@ function recordProblems(rec, kind) {
  * measured late ack, an ack-timeout or a terminal status other than `cancelled` after an ack is FAIL for that boundary and wins over
  * any gap. An unbound, unacknowledged or unterminated record is NOT_VERIFIED. Returns one verdict per boundary plus the overall one.
  */
-export function summariseBoundaryCancel(records, { ackLimitMs = DEFAULTS.ackLimitMs } = {}) {
-  const limitOk = finite(ackLimitMs);
+export function summariseBoundaryCancel(records, options) {
+  const ackLimitMs = options?.ackLimitMs === undefined ? DEFAULTS.ackLimitMs : options.ackLimitMs;
+  // The acceptance limit is 250 ms: a caller may tighten it but a looser one is unusable, never a PASS against a custom limit.
+  const limitOk = withinCeiling(ackLimitMs, DEFAULTS.ackLimitMs);
   const list = Array.isArray(records) ? records : [];
   const perPhase = Object.fromEntries(BOUNDARY_PHASES.map((p) => [p, { passes: [], failures: [], gaps: [] }]));
   const stray = [];
   const seen = new Set();
   for (const rec of list) {
-    const probs = recordProblems(rec, "cancel");
-    const key = `${rec?.jobId}#${rec?.navIndex}`;
-    if (rec?.schema === PHASE_RECORD_SCHEMA && seen.has(key)) probs.push(`job ${key} appears twice`);
-    seen.add(key);
-    const b = bindPhase(rec);
-    const slot = b.exact ? perPhase[b.phase] : null;
-    if (probs.length > 0 || !b.exact) {
-      const why = [...probs, ...(b.exact ? [] : [b.why])];
-      (slot ?? { gaps: stray }).gaps.push(`${key}: ${why.join("; ")}`);
-      continue;
+    try {
+      const probs = safely(() => recordProblems(rec, "cancel"), ["record could not be validated"]);
+      const key = safely(
+        () =>
+          `${typeof rec?.jobId === "string" ? rec.jobId : "?"}#${Number.isInteger(rec?.navIndex) ? rec.navIndex : "?"}`,
+        "?#?",
+      );
+      if (safely(() => rec?.schema === PHASE_RECORD_SCHEMA, false) && seen.has(key))
+        probs.push(`job ${key} appears twice`);
+      seen.add(key);
+      const b = safely(() => bindPhase(rec), { exact: false, phase: null, why: "the record could not be bound" });
+      const slot = b.exact ? perPhase[b.phase] : null;
+      if (probs.length > 0 || !b.exact) {
+        const why = [...probs, ...(b.exact ? [] : [b.why])];
+        (slot ?? { gaps: stray }).gaps.push(`${key}: ${why.join("; ")}`);
+        continue;
+      }
+      const a = rec.action;
+      const term = rec.observations.length > a.beforeIndex + 1 ? rec.observations.at(-1) : undefined;
+      if (a.ok === null || a.ok === undefined) {
+        slot.gaps.push(`${key}: no result was recorded for the cancel`);
+        continue;
+      }
+      if (a.ok !== true) {
+        slot.failures.push(`${key}: cancel not acknowledged (${a.error ?? "no result"})`);
+        continue;
+      }
+      if (a.ackLatencyMs === null || !finite(a.ackLatencyMs)) slot.gaps.push(`${key}: no usable ack time`);
+      else if (!limitOk) slot.gaps.push(`${key}: unusable limit`);
+      else if (a.ackLatencyMs > ackLimitMs)
+        slot.failures.push(`${key}: ack took ${a.ackLatencyMs} ms, above ${ackLimitMs} ms`);
+      else if (TERMINAL.has(term?.phase) && term.phase !== "cancelled")
+        slot.failures.push(`${key}: acked but the job ended ${term.phase}, not cancelled`);
+      else if (term?.phase !== "cancelled") slot.gaps.push(`${key}: no cancelled status was observed after the ack`);
+      else slot.passes.push(`${key}: ${a.ackLatencyMs} ms`);
+    } catch {
+      stray.push("a record could not be judged");
     }
-    const a = rec.action;
-    const term = rec.observations.length > a.beforeIndex + 1 ? rec.observations.at(-1) : undefined;
-    if (a.ok === null || a.ok === undefined) {
-      slot.gaps.push(`${key}: no result was recorded for the cancel`);
-      continue;
-    }
-    if (a.ok !== true) {
-      slot.failures.push(`${key}: cancel not acknowledged (${a.error ?? "no result"})`);
-      continue;
-    }
-    if (a.ackLatencyMs === null || !finite(a.ackLatencyMs)) slot.gaps.push(`${key}: no usable ack time`);
-    else if (!limitOk) slot.gaps.push(`${key}: unusable limit`);
-    else if (a.ackLatencyMs > ackLimitMs)
-      slot.failures.push(`${key}: ack took ${a.ackLatencyMs} ms, above ${ackLimitMs} ms`);
-    else if (TERMINAL.has(term?.phase) && term.phase !== "cancelled")
-      slot.failures.push(`${key}: acked but the job ended ${term.phase}, not cancelled`);
-    else if (term?.phase !== "cancelled") slot.gaps.push(`${key}: no cancelled status was observed after the ack`);
-    else slot.passes.push(`${key}: ${a.ackLatencyMs} ms`);
   }
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
@@ -328,7 +375,8 @@ export function summariseBoundaryCancel(records, { ackLimitMs = DEFAULTS.ackLimi
  * caller, because only the caller knows what the right after-state is) is true. An action that reported an error, or an after-state
  * that fails `expectAfter`, is FAIL; missing evidence is NOT_VERIFIED. A missing `expectAfter` never defaults to true.
  */
-export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
+export function summariseBoundaryActions(records, kind, options) {
+  const expectAfter = options?.expectAfter;
   if (!ACTION_KINDS.includes(kind) || kind === "cancel")
     throw new TypeError(`kind must be one of ${ACTION_KINDS.filter((k) => k !== "cancel").join(", ")}`);
   const list = Array.isArray(records) ? records : [];
@@ -336,39 +384,49 @@ export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
   const stray = [];
   const seen = new Set();
   for (const rec of list) {
-    const probs = recordProblems(rec, kind);
-    const key = `${rec?.jobId}#${rec?.navIndex}`;
-    if (rec?.schema === PHASE_RECORD_SCHEMA && seen.has(key)) probs.push(`job ${key} appears twice`);
-    seen.add(key);
-    const b = bindPhase(rec);
-    const slot = b.exact ? per[b.phase] : null;
-    if (probs.length > 0 || !b.exact) {
-      (slot ?? { gaps: stray }).gaps.push(`${key}: ${[...probs, ...(b.exact ? [] : [b.why])].join("; ")}`);
-      continue;
-    }
-    const a = rec.action;
-    if (a.ok === null || a.ok === undefined) slot.gaps.push(`${key}: no result was recorded for the ${kind}`);
-    else if (a.ok !== true || a.error !== null)
-      slot.failures.push(`${key}: ${kind} reported ${a.error ?? "no success"}`);
-    else if (a.afterProbe === null || a.afterProbe === undefined) slot.gaps.push(`${key}: no after-state was recorded`);
-    else if (typeof expectAfter !== "function") slot.gaps.push(`${key}: no expectAfter judge supplied`);
-    else {
-      let verdict;
-      try {
-        verdict = expectAfter(a.afterProbe);
-      } catch {
-        slot.gaps.push(`${key}: the expectAfter judge threw on the recorded after-state`);
+    try {
+      const probs = safely(() => recordProblems(rec, kind), ["record could not be validated"]);
+      const key = safely(
+        () =>
+          `${typeof rec?.jobId === "string" ? rec.jobId : "?"}#${Number.isInteger(rec?.navIndex) ? rec.navIndex : "?"}`,
+        "?#?",
+      );
+      if (safely(() => rec?.schema === PHASE_RECORD_SCHEMA, false) && seen.has(key))
+        probs.push(`job ${key} appears twice`);
+      seen.add(key);
+      const b = safely(() => bindPhase(rec), { exact: false, phase: null, why: "the record could not be bound" });
+      const slot = b.exact ? per[b.phase] : null;
+      if (probs.length > 0 || !b.exact) {
+        (slot ?? { gaps: stray }).gaps.push(`${key}: ${[...probs, ...(b.exact ? [] : [b.why])].join("; ")}`);
         continue;
       }
-      if (verdict !== true) {
-        let shown;
+      const a = rec.action;
+      if (a.ok === null || a.ok === undefined) slot.gaps.push(`${key}: no result was recorded for the ${kind}`);
+      else if (a.ok !== true || a.error !== null)
+        slot.failures.push(`${key}: ${kind} reported ${a.error ?? "no success"}`);
+      else if (a.afterProbe === null || a.afterProbe === undefined)
+        slot.gaps.push(`${key}: no after-state was recorded`);
+      else if (typeof expectAfter !== "function") slot.gaps.push(`${key}: no expectAfter judge supplied`);
+      else {
+        let verdict;
         try {
-          shown = JSON.stringify(a.afterProbe);
+          verdict = expectAfter(structuredClone(a.afterProbe));
         } catch {
-          shown = "(unserializable)";
+          slot.gaps.push(`${key}: the expectAfter judge threw on the recorded after-state`);
+          continue;
         }
-        slot.failures.push(`${key}: after-state ${shown} is not the expected one`);
-      } else slot.passes.push(key);
+        if (verdict !== true) {
+          let shown;
+          try {
+            shown = JSON.stringify(a.afterProbe);
+          } catch {
+            shown = "(unserializable)";
+          }
+          slot.failures.push(`${key}: after-state ${shown} is not the expected one`);
+        } else slot.passes.push(key);
+      }
+    } catch {
+      stray.push("a record could not be judged");
     }
   }
   const boundaries = {};
@@ -400,6 +458,12 @@ export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
  */
 /** The explicit acknowledgement contract: the action must resolve to `{ acknowledged: true }` (and, when it echoes a job id, the same
  * one). A resolved undefined, `true`, `{ ok: true }`, `{ acknowledged: false }` or a reply for another job is NOT an acknowledgement. */
+const errText = (e) =>
+  safely(
+    () => (e instanceof Error ? e.message : typeof e === "string" ? e : "non-error rejection"),
+    "unreadable error",
+  );
+
 function acknowledgement(reply, jobId, now) {
   if (reply === null || typeof reply !== "object")
     return { ok: false, error: `no explicit acknowledgement (reply was ${text(reply)})` };
@@ -433,39 +497,42 @@ export async function runBoundaryCase({
   const obs = createPhaseObserver(id);
   let fired = false;
   let finished = false;
-  for (let i = 0; i < maxPolls; i += 1) {
-    const seen = await poll();
-    const tMs = now();
-    if (seen !== null && seen !== undefined) {
-      const accepted = obs.observe({ ...id, phase: seen, tMs });
-      if (accepted && !fired && seen === phase) {
-        fired = true;
-        const sentMs = now();
-        if (obs.act(kind, sentMs, id)) {
-          // Start the action, then read the status again BEFORE waiting for its reply: that read is the "after" side of the bracket, so
-          // it is taken while the action is still in flight rather than after the job has already moved on because of it.
-          const pending = (async () => act())().then(
-            (reply) => acknowledgement(reply, jobId, now),
-            (e) => ({
-              ok: false,
-              error: e instanceof Error ? e.message : String(e),
-            }),
-          );
-          const again = await poll();
-          if (
-            again !== null &&
-            again !== undefined &&
-            obs.observe({ ...id, phase: again, tMs: now() }) &&
-            TERMINAL.has(again)
-          )
-            finished = true;
-          obs.result(await pending);
-          obs.probeAfter(await probeAfter());
+  try {
+    for (let i = 0; i < maxPolls; i += 1) {
+      const seen = await poll();
+      const tMs = now();
+      if (seen !== null && seen !== undefined) {
+        const accepted = obs.observe({ ...id, phase: seen, tMs });
+        if (accepted && !fired && seen === phase) {
+          fired = true;
+          const sentMs = now();
+          if (obs.act(kind, sentMs, id)) {
+            // Start the action, then read the status again BEFORE waiting for its reply: that read is the "after" side of the bracket, so
+            // it is taken while the action is still in flight rather than after the job has already moved on because of it.
+            const pending = (async () => act())().then(
+              (reply) =>
+                safely(() => acknowledgement(reply, jobId, now), { ok: false, error: "the reply could not be read" }),
+              (e) => ({ ok: false, error: errText(e) }),
+            );
+            const again = await poll();
+            if (
+              again !== null &&
+              again !== undefined &&
+              obs.observe({ ...id, phase: again, tMs: now() }) &&
+              TERMINAL.has(again)
+            )
+              finished = true;
+            obs.result(await pending);
+            obs.probeAfter(await probeAfter());
+          }
         }
+        if (finished || (accepted && TERMINAL.has(seen))) break;
       }
-      if (finished || (accepted && TERMINAL.has(seen))) break;
+      await sleep(pollMs);
     }
-    await sleep(pollMs);
+  } catch (e) {
+    // An injected effect (poll, now, sleep, probeAfter) threw: keep the evidence gathered so far and mark the record, never PASS.
+    obs.note(`an injected effect failed (${errText(e)})`);
   }
   return obs.record();
 }
