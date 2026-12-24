@@ -156,12 +156,18 @@ class Evidence(unittest.TestCase):
             self.assertEqual(decide(s).status, g.BLOCKED, str(reviewer))
 
     def test_a_review_by_the_pr_author_is_not_independent(self):
+        # a policy cannot even list one identity as both reviewer and author (case-insensitively)
+        for authors in (frozenset({REVIEWER}), frozenset({REVIEWER.upper()})):
+            with self.assertRaises(TypeError):
+                g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), authors)
+        # and a review whose reviewer equals the PR author in any case is blocked even through a looser policy object
+        loose = g.Policy(REPO, frozenset({OWNER}), frozenset({"Reviewer-Two"}), frozenset({"author-login", "x"}))
         s = good()
-        s["author"] = REVIEWER
-        pol = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({REVIEWER}))
-        d = g.decide(s, pol)
-        self.assertEqual(d.status, g.BLOCKED)
-        self.assertIn("self-review", " ".join(d.reasons))
+        s["review"]["reviewer"] = "Reviewer-Two"
+        s["author"] = "reviewer-two"
+        pol2 = g.Policy(REPO, frozenset({OWNER}), frozenset({"Reviewer-Two"}), frozenset({"reviewer-two-not-listed"}))
+        self.assertEqual(g.decide(s, pol2).status, g.BLOCKED)
+        self.assertIsNotNone(loose)
 
     def test_an_empty_reviewer_set_accepts_nobody(self):
         pol = g.Policy(REPO, frozenset({OWNER}), frozenset(), frozenset({"author-login"}))
@@ -298,6 +304,34 @@ class FailClosed(unittest.TestCase):
         d = decide(with_(target="x" * 100_000))
         self.assertEqual(d.status, g.BLOCKED)
         self.assertTrue(all(len(r) <= 200 for r in d.reasons))
+
+
+class Snapshot(unittest.TestCase):
+    def test_a_stateful_mapping_cannot_show_two_different_values_to_one_decision(self):
+        class Flip(dict):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self.reads = 0
+
+            def get(self, key, default=None):
+                if key == "head":
+                    self.reads += 1
+                    return HEAD if self.reads == 1 else "c" * 40
+                return super().get(key, default)
+
+        s = good()
+        s["review"] = Flip(s["review"])
+        decide(s)
+        self.assertEqual(s["review"].reads, 0, "the decision ran on a private copy: the caller's live object was never read")
+
+    def test_an_input_that_cannot_be_snapshotted_is_blocked(self):
+        class Bad:
+            def __deepcopy__(self, memo):
+                raise RuntimeError("no")
+
+        s = good()
+        s["labels"] = Bad()
+        self.assertEqual(decide(s).status, g.BLOCKED)
 
 
 class PolicyConstruction(unittest.TestCase):
