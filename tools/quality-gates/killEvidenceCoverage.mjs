@@ -372,22 +372,40 @@ function cancelEvidence(session, cancel) {
 
 // ---- growth (analyze-session.js): linked to the session by re-deriving its series from the session's own samples ------------------
 const SERIES_SAMPLE = { "ext@pre": "pre", "tree@pre": "pre", "ext@post_+0s": "post_+0s", "ext@post_+30s": "post_+30s" };
-const treeMb = (smp) =>
-  isObj(smp) &&
-  safeGet(smp, "failedCount") === 0 &&
-  finite(safeGet(smp, "okCount")) &&
-  safeGet(smp, "okCount") > 0 &&
-  finite(safeGet(smp, "mb"))
-    ? smp.mb
-    : null;
+// Mirrors bench/src/schema.ts sampleProblems: a sample the analyzer's own validator would refuse is never a measured point.
+const validProc = (q) =>
+  isObj(q) &&
+  finite(safeGet(q, "pid")) &&
+  typeof safeGet(q, "kind") === "string" &&
+  ((q.status === "ok" && finite(q.mb)) ||
+    q.status === "exited" ||
+    (q.status === "failed" && typeof q.reason === "string"));
+function sampleSound(smp) {
+  if (
+    !isObj(smp) ||
+    typeof safeGet(smp, "name") !== "string" ||
+    !finite(safeGet(smp, "cycle")) ||
+    !finite(safeGet(smp, "mb"))
+  )
+    return false;
+  const procs = arr(smp, "procs");
+  if (!procs?.every(validProc)) return false;
+  const count = (status) => procs.filter((q) => q.status === status).length;
+  if (smp.failedCount !== count("failed") || smp.exitedCount !== count("exited") || smp.okCount !== count("ok"))
+    return false;
+  const sum = Math.round(procs.reduce((a, q) => a + (q.status === "ok" ? q.mb : 0), 0) * 10) / 10;
+  if (Math.abs(sum - smp.mb) > 0.11) return false;
+  return new Set(procs.map((q) => q.pid)).size === procs.length;
+}
+// treePoint / extPoint of bench/src/session-growth.ts, on sound samples only; anything else is null (not measured, never 0).
+const treeMb = (smp) => (sampleSound(smp) && smp.failedCount === 0 && smp.okCount > 0 ? smp.mb : null);
 const extMb = (smp) => {
-  const procs = isObj(smp) ? arr(smp, "procs") : undefined;
-  if (!procs) return null;
-  const ext = procs.filter((q) => isObj(q) && typeof safeGet(q, "kind") === "string" && q.kind.includes("+ext"));
-  if (ext.some((q) => safeGet(q, "status") === "failed")) return null;
-  const ok = ext.filter((q) => safeGet(q, "status") === "ok");
+  if (!sampleSound(smp)) return null;
+  const ext = smp.procs.filter((q) => q.kind.includes("+ext"));
+  if (ext.some((q) => q.status === "failed")) return null;
+  const ok = ext.filter((q) => q.status === "ok");
   if (ok.length === 0) return null;
-  return Math.round(ok.reduce((sum, q) => sum + (finite(q.mb) ? q.mb : 0), 0) * 10) / 10;
+  return Math.round(ok.reduce((sum, q) => sum + q.mb, 0) * 10) / 10;
 };
 function derivedSeries(session, name) {
   const want = SERIES_SAMPLE[name];
@@ -397,6 +415,33 @@ function derivedSeries(session, name) {
       by.set(smp.cycle, smp);
   const pick = name === "tree@pre" ? treeMb : extMb;
   return Array.from({ length: REQUIRED_CYCLES }, (_, i) => ({ nav: i + 1, mb: pick(by.get(i + 1)) }));
+}
+// bench/src/chunked.ts GROWTH (proposed parameters; a tripwire reads the source) and judgeSeries() of session-growth.ts.
+export const GROWTH_PARAMS = Object.freeze({ netBoundMb: 10, maxIncreasingRun: 10, block: 10 });
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+/** The judgement the analyzer would give a complete, fully measured series; null when a point is not measured. */
+export function judgeGrowthSeries(series, params = GROWTH_PARAMS) {
+  if (!Array.isArray(series) || series.length !== REQUIRED_CYCLES || series.some((pt) => !isObj(pt) || !finite(pt.mb)))
+    return null;
+  let longest = 0;
+  let run = 1;
+  let prev = null;
+  for (const pt of series) {
+    run = prev !== null && pt.mb > prev ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    prev = pt.mb;
+  }
+  const vals = series.map((pt) => pt.mb);
+  const net = mean(vals.slice(-params.block)) - mean(vals.slice(0, params.block));
+  const fail = [];
+  if (net > params.netBoundMb) fail.push("net growth exceeds the bound");
+  if (longest >= params.maxIncreasingRun) fail.push("strictly increasing run reaches the bound");
+  return {
+    measured: vals.length,
+    netMb: net,
+    longestIncreasingRun: longest,
+    verdict: fail.length > 0 ? "FAIL" : "PASS",
+  };
 }
 function derivedRelease(session) {
   const limit = safeGet(safeGet(session, "plan"), "releaseLimitMs");
@@ -425,13 +470,18 @@ function derivedRelease(session) {
 
 function growthProblems(session, growth) {
   const problems = [];
+  const failedSeries = [];
   if (safeGet(growth, "verdict") !== "PASS")
     problems.push(`growth verdict ${JSON.stringify(safeGet(growth, "verdict"))} is not PASS`);
   if (safeGet(growth, "parametersRatified") !== true)
     problems.push(
       "growth parameters are proposed, not ratified (parametersRatified is not true): a growth verdict under them is not acceptance",
     );
-  if (!isObj(session)) return problems;
+  if (!isObj(session)) return { problems, failedSeries };
+  if (!isDeepStrictEqual(safeGet(growth, "thresholds"), GROWTH_PARAMS))
+    problems.push(
+      "the growth report's thresholds are not the analyzer's proposed parameters (net bound, run length, block)",
+    );
   if (safeGet(growth, "sessionOutcome") !== safeGet(session, "outcome"))
     problems.push("the growth report's session outcome does not match the session");
   if (!isDeepStrictEqual(safeGet(growth, "perturbations") ?? [], safeGet(session, "perturbations") ?? []))
@@ -455,19 +505,31 @@ function growthProblems(session, growth) {
         problems.push(`no judgement for ${nm}`);
         continue;
       }
-      if (j.verdict !== "PASS") problems.push(`${nm} verdict ${String(j.verdict)} is not PASS`);
-      if (j.measured !== REQUIRED_CYCLES)
-        problems.push(`${nm} measured ${String(j.measured)} of ${REQUIRED_CYCLES} points`);
-      if (!finite(j.netMb) || !Number.isInteger(j.longestIncreasingRun))
-        problems.push(`${nm} has no net growth or increasing-run figure`);
-      const got = arr(j, "series");
       const exp = derivedSeries(session, nm);
-      if (exp.some((pt) => pt.mb === null))
-        problems.push(`${nm}: the session's samples do not give a measured point for every navigation`);
-      else if (!got || !isDeepStrictEqual(got, exp))
+      const got = arr(j, "series");
+      const derived = judgeGrowthSeries(exp);
+      if (derived === null) {
+        problems.push(`${nm}: the session's samples do not give a measured, sound point for every navigation`);
+        continue;
+      }
+      if (derived.verdict === "FAIL") {
+        failedSeries.push(nm);
+        continue;
+      }
+      if (!got || !isDeepStrictEqual(got, exp))
         problems.push(`${nm}: the growth series does not match the session's samples (a different run, or edited)`);
+      if (j.verdict !== "PASS") problems.push(`${nm} verdict ${String(j.verdict)} is not PASS`);
+      if (!isDeepStrictEqual(safeGet(j, "reasons"), [])) problems.push(`${nm} carries reasons (a PASS has none)`);
+      if (j.measured !== derived.measured)
+        problems.push(`${nm} measured ${String(j.measured)}, the samples give ${derived.measured}`);
+      if (!(finite(j.netMb) && Math.abs(j.netMb - derived.netMb) <= 1e-9))
+        problems.push(`${nm} netMb ${String(j.netMb)} is not the net growth of its series (${derived.netMb})`);
+      if (j.longestIncreasingRun !== derived.longestIncreasingRun)
+        problems.push(
+          `${nm} longestIncreasingRun ${String(j.longestIncreasingRun)} is not the series' (${derived.longestIncreasingRun})`,
+        );
     }
-  return problems;
+  return { problems, failedSeries };
 }
 
 function releaseAndGrowth(session, cancel, growth) {
@@ -480,7 +542,14 @@ function releaseAndGrowth(session, cancel, growth) {
   const problems = [];
   if (ce.status !== STATUS.PASS) problems.push(`cancel and release evidence is ${ce.status}: ${ce.reason}`);
   if (gAbsent) problems.push("growth report missing");
-  else problems.push(...growthProblems(session, growth));
+  else {
+    const g = growthProblems(session, growth);
+    if (g.failedSeries.length > 0)
+      return failed(
+        `growth derived from the session's own samples fails for ${g.failedSeries.join(", ")} (net growth or increasing run beyond the proposed bound)`,
+      );
+    problems.push(...g.problems);
+  }
   if (problems.length > 0) return unverified(join(problems));
   return {
     status: STATUS.PASS,
