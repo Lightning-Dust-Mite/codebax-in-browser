@@ -12,6 +12,7 @@ scheduled or deployed; there is no API call, no secret, no workflow edit and no 
 | Read-only git | `ReadOnlyGit` | exactly `rev-parse`, `merge-base`, `rev-list`; any other command is refused before a process starts |
 | Detect and plan | `detect`, `plan_key`, `shadow_plan` | a target is behind when the source tip is not its ancestor (truth is ancestry, not the ledger); one wave per source tip; key `source@sha->target@targettip` (a moved target is a fresh plan; older keys are reported as `voided_keys`, never reused) |
 | Staleness | `is_superseded` | a moved source tip or target tip voids the plan and any hand-off made at the old tip |
+| Exact-head hand-off decision | `exact_head_gate.decide`, `handoff_key` | pure label-triggered decision for one sync PR: trigger only from an allow-listed actor, holds stop everything, review PASS for exactly the current head and base tip, every required check (real-chrome included) SUCCESS, gate PASS with no denies, one hand-off per (PR, head, base tip); never merges |
 | Holds | `holds_for` | `sync:hold`, `sync:needs-human` and caller-supplied implicit holds stop every action on the item |
 | State machine | `STATES`, `TRANSITIONS`, `check_transition` | DETECTED to RECORDED; `MERGED` is only ever OBSERVED and only after `HANDED_OFF`; the agent never merges |
 | Journal | `Journal` | append-only, one new exclusively-created file per transition, never edited or deleted; replay resumes after a crash with no repeated step |
