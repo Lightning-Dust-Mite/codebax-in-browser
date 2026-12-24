@@ -33,6 +33,7 @@ const text = (x) => (typeof x === "string" ? x : x === null ? "null" : typeof x)
  * so evidence for one job can never be attributed to another. Pure state machine: no timers, no I/O.
  */
 export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBeforeGapMs } = {}) {
+  if (!finite(maxBeforeGapMs)) throw new TypeError("maxBeforeGapMs must be a finite non-negative number");
   const jobId = identity?.jobId;
   const navIndex = identity?.navIndex;
   if (typeof jobId !== "string" || jobId === "" || !Number.isInteger(navIndex) || navIndex < 1)
@@ -155,8 +156,17 @@ export function bindPhase(rec) {
       phase: null,
       why: `the last observation before the send was ${text(a.before?.phase)}`,
     };
+  const limit = rec.maxBeforeGapMs;
   const gap = a.sentMs - a.before.tMs;
-  if (gap > (rec.maxBeforeGapMs ?? DEFAULTS.maxBeforeGapMs))
+  // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
+  // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
+  if (!finite(limit) || !finite(gap))
+    return {
+      exact: false,
+      phase: null,
+      why: "the stale-sample limit or the send-to-sample gap is not a usable number",
+    };
+  if (gap > limit)
     return {
       exact: false,
       phase: null,
@@ -234,6 +244,9 @@ function recordProblems(rec, kind) {
     return ["not a phase-boundary record"];
   if (!Array.isArray(rec.observations) || !Array.isArray(rec.problems))
     return ["record has no observations or problems list"];
+  if (typeof rec.jobId !== "string" || rec.jobId === "") out.push("record has no jobId");
+  if (!Number.isInteger(rec.navIndex) || rec.navIndex < 1) out.push("record has no valid navIndex");
+  if (!finite(rec.maxBeforeGapMs)) out.push("record has no usable maxBeforeGapMs");
   for (const p of rec.problems) out.push(`recorder refused evidence: ${p}`);
   if (rec.action === null || rec.action === undefined) out.push("no action was fired");
   else if (rec.action.kind !== kind) out.push(`action kind ${text(rec.action.kind)} is not ${kind}`);
