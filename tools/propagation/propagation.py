@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
-VERSION_BRANCH = re.compile(r"^mvp-\d+\.\d+$")
+VERSION_BRANCH = re.compile(r"mvp-\d+\.\d+")  # always used with fullmatch (a trailing newline must not pass)
 EXCLUDED_TARGETS = ("main", "master")
 
 # ---- the version DAG -------------------------------------------------------------------------------------------------------------
@@ -53,15 +53,28 @@ def parse_dag(text: str) -> dict[str, dict]:
             continue
         if not raw.startswith("  "):
             break  # a new top-level key ends the nodes section
-        node = re.match(r"^  ([A-Za-z0-9._-]+):\s*(#.*)?$", raw)
+        node = re.fullmatch(r"  ([A-Za-z0-9._-]+):\s*(#.*)?", raw)
         if node:
             current = node.group(1)
+            if current in nodes:
+                raise DagError(f"duplicate node {current!r}")
             nodes[current] = {}
             continue
+        if current is None:
+            raise DagError(f"unexpected line before the first node: {raw!r}")
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 2 or indent == 3:
+            # a line at the node level that is not a well-formed node header (a name with odd characters, for example) must not
+            # silently attach its fields to the previous node
+            raise DagError(f"malformed node header: {raw!r}")
         field = re.match(r"^    (source_branch|branch_exists|kind|branch):\s*([^\s#]+)", raw)
-        if field and current is not None:
+        if field and indent == 4:
+            name = field.group(1)
+            if name in nodes[current]:
+                raise DagError(f"duplicate field {name!r} in node {current!r}")
             value = field.group(2).strip().strip('"')
-            nodes[current][field.group(1)] = {"true": True, "false": False, "null": None}.get(value, value)
+            nodes[current][name] = {"true": True, "false": False, "null": None}.get(value, value)
+        # every other line indented four or more spaces is another field or a continuation: not read by this module
     release = {
         name: {
             "source_branch": spec.get("source_branch"),
@@ -69,7 +82,7 @@ def parse_dag(text: str) -> dict[str, dict]:
             "kind": spec.get("kind"),
         }
         for name, spec in nodes.items()
-        if spec.get("kind") == "release_version" and VERSION_BRANCH.match(name)
+        if spec.get("kind") == "release_version" and VERSION_BRANCH.fullmatch(name)
     }
     if not release:
         raise DagError("no release_version node found")
@@ -88,7 +101,7 @@ def downstream_targets(dag: Mapping[str, Mapping], source_branch: str) -> list[s
         if spec.get("source_branch") == source_branch
         and spec.get("branch_exists") is True
         and name not in EXCLUDED_TARGETS
-        and VERSION_BRANCH.match(name)
+        and VERSION_BRANCH.fullmatch(name)
     ]
     return out
 
@@ -119,7 +132,10 @@ class ReadOnlyGit:
         return out if r.returncode == 0 and SHA40.match(out) else None
 
     def is_ancestor(self, ancestor: str, descendant: str) -> bool:
-        return self._git("merge-base", "--is-ancestor", ancestor, descendant).returncode == 0
+        rc = self._git("merge-base", "--is-ancestor", ancestor, descendant).returncode
+        if rc not in (0, 1):  # 1 means "not an ancestor"; anything else is an error and must not be read as "behind"
+            raise RuntimeError(f"merge-base --is-ancestor failed with exit {rc}")
+        return rc == 0
 
     def behind(self, target: str, source: str) -> int:
         """Commits reachable from `source` and not from `target`."""
@@ -136,7 +152,7 @@ def plan_key(source_branch: str, source_sha: str, target: str) -> str:
     """The dedup key of one unit of work: (source branch, source tip, target). Stable and printable."""
     if not SHA40.match(source_sha or ""):
         raise ValueError("source_sha must be 40 lowercase hex characters")
-    if target in EXCLUDED_TARGETS or not VERSION_BRANCH.match(target):
+    if target in EXCLUDED_TARGETS or not VERSION_BRANCH.fullmatch(target):
         raise ValueError(f"target {target!r} is not a plannable version branch")
     return f"{source_branch}@{source_sha}->{target}"
 
@@ -218,7 +234,7 @@ class TransitionError(ValueError):
     pass
 
 
-def check_transition(current: str | None, new: str) -> None:
+def check_transition(current: str | None, new: str, resume_to: str | None = None) -> None:
     if new not in STATES:
         raise TransitionError(f"unknown state {new!r}")
     if current is None:
@@ -229,40 +245,82 @@ def check_transition(current: str | None, new: str) -> None:
         raise TransitionError(f"unknown current state {current!r}")
     if new not in TRANSITIONS[current]:
         raise TransitionError(f"{current} -> {new} is not allowed")
+    if current in ("HELD", "BLOCKED") and new != resume_to:
+        # a parked key goes back to exactly where it was parked, never forward past review, gate or hand-off
+        raise TransitionError(f"{current} may only resume to {resume_to!r}, not {new}")
 
 
 # ---- the durable journal ---------------------------------------------------------------------------------------------------------
 
 
 class Journal:
-    """Append-only: one NEW file per transition, created exclusively, never edited, never deleted. Replay reads them in name order."""
+    """Append-only: one NEW file per transition, created exclusively, never edited, never deleted. Replay reads them in name order and
+    VALIDATES the whole history (a foreign, forged, reordered or torn file stops everything with ValueError; resuming on a journal that
+    cannot be trusted would be a guess). A key parked at HELD or BLOCKED resumes only to the exact state it was parked from."""
+
+    NAME = re.compile(r"(\d{8})-([0-9a-f]{12})\.json")
 
     def __init__(self, directory: str):
         os.makedirs(directory, exist_ok=True)
         self.dir = directory
 
     def _names(self) -> list[str]:
-        return sorted(n for n in os.listdir(self.dir) if re.match(r"^\d{8}-[0-9a-f]{12}\.json$", n))
+        return sorted(n for n in os.listdir(self.dir) if self.NAME.fullmatch(n))
+
+    @staticmethod
+    def _digest(key: str) -> str:
+        return hashlib.sha256(key.encode()).hexdigest()[:12]
 
     def append(self, key: str, state: str, evidence: Mapping | None = None, next_wake: Mapping | None = None) -> str:
-        current = self.state_of(key)
-        check_transition(current, state)
-        seq = len(self._names()) + 1
-        digest = hashlib.sha256(key.encode()).hexdigest()[:12]
-        path = os.path.join(self.dir, f"{seq:08d}-{digest}.json")
-        record = {"seq": seq, "key": key, "state": state, "evidence": dict(evidence or {}), "next_wake": dict(next_wake) if next_wake else None}
+        latest = self.replay().get(key)  # validates the whole history first
+        current = None if latest is None else latest["state"]
+        resume_to = None if latest is None else latest["resume_to"]
+        check_transition(current, state, resume_to)
+        names = self._names()
+        seq = len(names) + 1
+        path = os.path.join(self.dir, f"{seq:08d}-{self._digest(key)}.json")
+        parked_from = current if state in ("HELD", "BLOCKED") else None
+        record = {
+            "seq": seq,
+            "key": key,
+            "state": state,
+            "from": current,
+            # where a parked key may resume: the state it was parked from (kept while it stays parked is impossible: parked -> parked is refused)
+            "resume_to": parked_from,
+            "evidence": dict(evidence or {}),
+            "next_wake": dict(next_wake) if next_wake else None,
+        }
         with open(path, "x", encoding="utf-8") as f:  # exclusive: an existing file is never overwritten
             f.write(json.dumps(record, sort_keys=True, indent=1) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
         return path
 
     def replay(self) -> dict[str, dict]:
-        """key -> the latest record. A torn or foreign file is reported by raising, not skipped: resuming on a bad journal would be a guess."""
+        """key -> the latest record, after checking every file: name, sequence (contiguous, matching the name), key digest, key type, state
+        and the transition against the key's previous state (including the resume-to rule)."""
         latest: dict[str, dict] = {}
-        for name in self._names():
-            with open(os.path.join(self.dir, name), encoding="utf-8") as f:
-                rec = json.load(f)
-            if not isinstance(rec, dict) or rec.get("key") is None or rec.get("state") not in STATES:
+        for index, name in enumerate(self._names(), start=1):
+            m = self.NAME.fullmatch(name)
+            try:
+                with open(os.path.join(self.dir, name), encoding="utf-8") as f:
+                    rec = json.load(f)
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
+                raise ValueError(f"journal file {name} cannot be read ({type(e).__name__})") from e
+            if not isinstance(rec, dict) or not isinstance(rec.get("key"), str) or rec.get("state") not in STATES:
                 raise ValueError(f"journal file {name} is not a valid record")
+            if int(m.group(1)) != index or rec.get("seq") != index:
+                raise ValueError(f"journal file {name} breaks the contiguous sequence at {index}")
+            if m.group(2) != self._digest(rec["key"]):
+                raise ValueError(f"journal file {name} does not belong to its key")
+            prev = latest.get(rec["key"])
+            try:
+                check_transition(None if prev is None else prev["state"], rec["state"], None if prev is None else prev.get("resume_to"))
+            except TransitionError as e:
+                raise ValueError(f"journal file {name}: {e}") from e
+            if rec.get("from") != (None if prev is None else prev["state"]):
+                raise ValueError(f"journal file {name} names the wrong previous state")
+            rec.setdefault("resume_to", None)
             latest[rec["key"]] = rec
         return latest
 
