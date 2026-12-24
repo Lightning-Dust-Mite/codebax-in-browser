@@ -30,6 +30,7 @@ import {
   expectKillAfter,
   parseArgs,
   RUN_SCHEMA,
+  runCompleteness,
 } from "./phaseBoundaryRunLib.mjs";
 import {
   answerFixtureRequest,
@@ -353,8 +354,10 @@ try {
     const baseJob = await startJob(takeIdentity());
     const baseRun = await follow(baseJob);
     const baselineIndexed = baseRun.terminal === "complete" ? (baseRun.reply?.indexed ?? null) : null;
-    if (baselineIndexed === null)
-      throw new Error(`the undisturbed baseline job ended ${baseRun.terminal}, not complete`);
+    if (!Number.isInteger(baselineIndexed) || baselineIndexed < 1)
+      throw new Error(
+        `the undisturbed baseline job ended ${baseRun.terminal} with indexed ${String(baselineIndexed)}, not a complete index of at least one file`,
+      );
     await waitIdle();
     for (const kind of args.kinds) {
       for (const boundary of args.boundaries) {
@@ -445,6 +448,11 @@ try {
               sleep: sleepMs,
               pollMs: args.pollMs,
               maxPolls: kind === "cancel" ? args.cancelMaxPolls : args.killMaxPolls,
+              // Producer timeouts (not the 250 ms acceptance cap): one injected effect may take 4 min (a kill's probeAfter follows the lost job up to 60 s,
+              // waits for idle up to 15 s, then runs a whole recovery job up to 120 s), the whole case 10 min (soft: checked per poll). The timer is unref'd so a lost race never keeps the process alive.
+              after: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref()),
+              effectTimeoutMs: 240_000,
+              deadlineMs: 600_000,
             });
             await waitIdle();
             // A job that finished before the action could land (raced), or never showed the wanted phase, is not a result: it is kept as a
@@ -483,15 +491,22 @@ try {
     // A case whose action could not exist (no offscreen document at that phase) is reported under `notApplicable`, never as a failure.
     const byKind = (k) => cases.filter((c) => c.kind === k && c.notApplicable === null).map((c) => c.record);
     const summaries = {};
-    if (args.kinds.includes("cancel")) summaries.cancel = summariseBoundaryCancel(byKind("cancel"));
+    if (args.kinds.includes("cancel"))
+      summaries.cancel = summariseBoundaryCancel(byKind("cancel"), { minPerBoundary: args.reps });
     for (const k of args.kinds.filter((x) => x !== "cancel"))
-      summaries[k] = summariseBoundaryActions(byKind(k), k, { expectAfter: expectKillAfter });
+      summaries[k] = summariseBoundaryActions(byKind(k), k, {
+        expectAfter: expectKillAfter,
+        minPerBoundary: args.reps,
+      });
     body = {
       schema: RUN_SCHEMA,
       mode: "run",
       provenance,
       baseline: { terminal: baseRun.terminal, indexed: baselineIndexed, seen: baseRun.seen },
       coverage: describeCoverage(cases, args),
+      // Complete = every wanted kind x boundary holds exactly the planned repetitions (a not-applicable case counts) and the run was not
+      // interrupted. A summary verdict on an incomplete run is not evidence of the planned coverage.
+      completeness: runCompleteness({ cases, args, stopRequested }),
       notApplicable: cases
         .filter((c) => c.notApplicable !== null)
         .map((c) => ({ kind: c.kind, boundary: c.boundary, nav: c.nav, reason: c.notApplicable })),
