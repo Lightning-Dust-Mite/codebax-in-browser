@@ -663,6 +663,20 @@ class ScrubBoundary(unittest.TestCase):
                 for frag in (secret_text[:12], secret_text[-12:]):
                     self.assertNotIn(frag, out, f"{secret_text[:6]} @ {offset}")
 
+    def test_a_token_split_by_the_window_edge_never_reaches_the_output_after_early_redaction_shrinks_the_text(self):
+        limit = 200
+        window = limit + 4096
+        pem = PEM_BEGIN + "\n" + "MIIBbody" * 300 + "\n" + PEM_END  # a large early block that redaction collapses to a few characters
+        token = "gh" + "p_" + "A" * 30
+        for back in (3, 6, 12, 25):
+            opener = 'password="'
+            filler = opener + "y" * (window - len(pem) - 1 - len(opener) - 2 - back) + '" '  # collapses to one [removed] too
+            text = pem + " " + filler + token + " end"
+            self.assertEqual(text.index(token), window - back, "the token starts `back` characters before the window edge")
+            out = a.scrub(text, limit)
+            self.assertNotIn("ghp_", out, back)
+            self.assertNotIn("AAAA", out, back)
+
     def test_an_unterminated_quote_or_key_block_is_removed_to_the_end(self):
         out = a.scrub('before password="leaky words here with spaces\nnext')
         self.assertNotIn("leaky", out)
