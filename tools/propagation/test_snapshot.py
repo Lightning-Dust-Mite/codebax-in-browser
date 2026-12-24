@@ -485,6 +485,38 @@ class SiblingsAndProvenance(unittest.TestCase):
             missing = sorted(u for u in used if u not in sn.REQUIRED_PATHS[check] and u != "tools/propagation")
             self.assertEqual(missing, [], f"{check}: tool trees the workflow runs but REQUIRED_PATHS omits")
 
+    def test_every_workspace_package_the_workflows_run_is_a_listed_verifier_path(self):
+        # pnpm runs `--filter './apps/*' --filter './tools/*'` (minus the website): the trees are not named in the workflow text, so they
+        # are enumerated from the workspace itself. A package added later must be listed here (or exempted below) or this test fails.
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        exempt = {"apps/website"}  # the workflow filters it out of test, typecheck and build
+        found = 0
+        for base in ("apps", "tools"):
+            top = os.path.join(root, base)
+            if not os.path.isdir(top):
+                continue
+            for name in sorted(os.listdir(top)):
+                if not os.path.exists(os.path.join(top, name, "package.json")):
+                    continue
+                found += 1
+                rel = f"{base}/{name}"
+                if rel in exempt:
+                    continue
+                listed = rel in sn.REQUIRED_PATHS["checks"] or f"{rel}/package.json" in sn.REQUIRED_PATHS["checks"]
+                self.assertTrue(listed, f"{rel} is a workspace package the checks job runs but REQUIRED_PATHS omits it")
+        if not found:
+            self.skipTest("no workspace packages in this checkout")
+
+    def test_real_chrome_lists_the_extension_build_chain_it_runs(self):
+        for path in (
+            "apps/extension/package.json",
+            "apps/extension/wxt.config.ts",
+            "apps/extension/tsconfig.json",
+            "apps/extension/scripts",
+        ):
+            self.assertIn(path, sn.REQUIRED_PATHS["real-chrome"], path)
+        self.assertIn("apps/extension/py-engine.lock.json", sn.REQUIRED_PATHS["real-chrome"])
+
     def test_the_verifier_configuration_paths_are_listed_for_the_checks_job(self):
         for path in (
             "biome.json",
@@ -495,6 +527,14 @@ class SiblingsAndProvenance(unittest.TestCase):
             "tools/scorer",
             "tools/campaign",
             "tools/panel-driver",
+            "tools/bench",
+            "tools/pyright-browser",
+            "apps/extension/tsconfig.json",
+            "apps/extension/py-engine.lock.json",
+            "ruff.toml",
+            "pyrightconfig.json",
+            "biome.jsonc",
+            ".pnpmfile.mjs",
         ):
             self.assertIn(path, sn.REQUIRED_PATHS["checks"], path)
 
