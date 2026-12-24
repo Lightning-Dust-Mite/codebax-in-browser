@@ -7,6 +7,7 @@ import {
   AC1_PARTS,
   CRITERIA,
   classifyKillCoverage,
+  DEFAULT_PRIMARY,
   expectedAfterKill,
   KILL_SCHEMA,
   NO_PRODUCER,
@@ -17,6 +18,7 @@ import {
   QUOTA_SCHEMA,
   REQUIRED_ASSERTIONS,
   STATUS,
+  sessionProblems,
 } from "./killEvidenceCoverage.mjs";
 
 // In-memory records only: nothing here launches a process, a browser or a signal, and nothing is written or removed. A tool must not import
@@ -75,6 +77,7 @@ const navRec = (i, over = {}) => {
   return {
     nav: i,
     sha: navSha(i),
+    indexReply: { status: "started", jobId: `job-${i}` },
     cancel: { sentMs: b + 1000, ackLatencyMs: 50, outcome: "acked", ...(over.cancel ?? {}) },
     terminal: { phase: "cancelled", tMs: b + 1500, ...(over.terminal ?? {}) },
     offscreen: {
@@ -108,11 +111,13 @@ const sampleRec = (name, cycle, ext) => {
 };
 function session100({ mutate } = {}) {
   const s = {
+    schemaVersion: 1,
     kind: "product-path-session",
     outcome: "complete",
     plan: { navigations: 100, releaseLimitMs: 30_000, offsetsS: [0, 30] },
     provenance: { cancel: true },
     perturbations: [],
+    cleanupFailures: [],
     navs: Array.from({ length: 100 }, (_, i) => navRec(i + 1)),
     samples: Array.from({ length: 100 }, (_, i) => [
       sampleRec("pre", i + 1, false),
@@ -986,6 +991,133 @@ test("growth thresholds must be the analyzer's proposed parameters; relaxed or m
     );
 });
 
+// ---- review round 4: the acceptance verdict needs exactly the analyzer's default pair, and a session the producer would accept ----
+const rising = (smp) => {
+  // the extension process grows 1 MB per navigation: the analyzer would FAIL ext@post_+0s
+  const procs = smp.procs.map((q) => (q.kind.includes("+ext") ? { ...q, mb: 60 + smp.cycle } : q));
+  return { ...smp, procs, mb: Math.round(procs.reduce((a, q) => a + (q.status === "ok" ? q.mb : 0), 0) * 10) / 10 };
+};
+const releaseOf = (session, growth) =>
+  classifyKillCoverage({ session, cancel: cancelOf(session), growth }).criteria["release-30s-and-no-growth"];
+
+test("REPRODUCTION: a subset or repeat of the primary series cannot hide a failing series", () => {
+  const s = session100();
+  const good = growthOf(s);
+  assert.equal(releaseOf(s, good).status, STATUS.PASS);
+  assert.equal(releaseOf(s, growthOf(s, { primarySeries: ["ext@post_+0s", "tree@pre"] })).status, STATUS.PASS); // order is not a claim
+  for (const primary of [
+    ["tree@pre"],
+    ["ext@post_+0s"],
+    ["tree@pre", "tree@pre"],
+    ["ext@post_+0s", "ext@post_+0s"],
+    [],
+    ["tree@pre", "ext@post_+0s", "tree@pre"],
+    ["tree@pre", "ext@pre"],
+    ["tree@pre", "ext@post_+0s", "ext@post_+30s"],
+  ])
+    assert.equal(
+      releaseOf(s, growthOf(s, { primarySeries: primary })).status,
+      STATUS.NOT_VERIFIED,
+      JSON.stringify(primary),
+    );
+  // a judgement removed for either default series
+  for (const drop of ["tree@pre", "ext@post_+0s"]) {
+    const judgements = { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judged(s, "ext@post_+0s") };
+    delete judgements[drop];
+    assert.equal(releaseOf(s, growthOf(s, { judgements })).status, STATUS.NOT_VERIFIED, `no judgement for ${drop}`);
+  }
+  // ext@post_+0s fails in the session's own samples while the report keeps only tree@pre and claims PASS: still FAIL
+  const failingExt = session100({
+    mutate: (x) => (x.samples = x.samples.map((smp) => (smp.name === "post_+0s" ? rising(smp) : smp))),
+  });
+  const hidden = growthOf(failingExt, {
+    primarySeries: ["tree@pre"],
+    judgements: { "tree@pre": judged(failingExt, "tree@pre") },
+  });
+  assert.equal(releaseOf(failingExt, hidden).status, STATUS.FAIL);
+  assert.match(releaseOf(failingExt, hidden).reason, /ext@post_\+0s/);
+  // and with the full pair listed, the claimed PASS for the failing series is also FAIL
+  const claimsPass = growthOf(failingExt, {
+    judgements: { "tree@pre": judged(failingExt, "tree@pre"), "ext@post_+0s": judged(session100(), "ext@post_+0s") },
+  });
+  assert.equal(releaseOf(failingExt, claimsPass).status, STATUS.FAIL);
+});
+
+test("the producer's validateSession: one malformed field at a time can never yield release, growth or cancel PASS", () => {
+  const rows = [
+    ["schemaVersion missing", (x) => delete x.schemaVersion],
+    ["schemaVersion 2", (x) => (x.schemaVersion = 2)],
+    ["schemaVersion a string", (x) => (x.schemaVersion = "1")],
+    ["kind missing", (x) => delete x.kind],
+    ["unknown outcome", (x) => (x.outcome = "finished")],
+    ["plan missing", (x) => delete x.plan],
+    ["offsetsS missing", (x) => delete x.plan.offsetsS],
+    ["offsetsS not an array", (x) => (x.plan.offsetsS = "0,30")],
+    ["navigations a string", (x) => (x.plan.navigations = "100")],
+    ["releaseLimitMs missing", (x) => delete x.plan.releaseLimitMs],
+    ["provenance missing", (x) => delete x.provenance],
+    ["perturbations missing", (x) => delete x.perturbations],
+    ["perturbations not an array", (x) => (x.perturbations = "none")],
+    ["cleanupFailures missing", (x) => delete x.cleanupFailures],
+    ["cleanupFailures not an array", (x) => (x.cleanupFailures = {})],
+    ["navs missing", (x) => delete x.navs],
+    ["a navigation without its indexReply", (x) => delete x.navs[60].indexReply],
+    ["a navigation with a string indexReply", (x) => (x.navs[60].indexReply = "started")],
+    ["a navigation with a non-string sha", (x) => (x.navs[60].sha = 7)],
+    ["a navigation without offscreen", (x) => delete x.navs[60].offscreen],
+    ["a navigation with a non-numeric nav", (x) => (x.navs[60].nav = "61")],
+    ["samples missing", (x) => delete x.samples],
+    ["samples not an array", (x) => (x.samples = {})],
+    ["an UNRELATED sample is malformed (not used by any series)", (x) => x.samples.push({ name: "other", cycle: 3 })],
+    ["an unrelated sample has mb NaN", (x) => x.samples.push({ ...x.samples[0], name: "other", mb: Number.NaN })],
+    [
+      "an unrelated sample has inconsistent counts",
+      (x) => x.samples.push({ ...x.samples[0], name: "other", okCount: 9 }),
+    ],
+    [
+      "an unrelated sample has cycle 101 (out of range)",
+      (x) => x.samples.push({ ...x.samples[0], name: "other", cycle: 101 }),
+    ],
+    ["an unrelated sample has a negative cycle", (x) => x.samples.push({ ...x.samples[0], name: "other", cycle: -1 })],
+    ["a sample without tStartMs", (x) => delete x.samples[5].tStartMs],
+    ["a sample without durMs", (x) => delete x.samples[5].durMs],
+    ["a sample with duplicate pids", (x) => (x.samples[5].procs[1].pid = 1)],
+  ];
+  for (const [name, mutate] of rows) {
+    const s = session100({ mutate });
+    const r = classifyKillCoverage({ session: s, cancel: cancelOf(session100()), growth: growthOf(session100()) });
+    assert.notEqual(st(r, "release-30s-and-no-growth"), STATUS.PASS, name);
+    assert.notEqual(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS, name);
+    assert.notEqual(r.overall, STATUS.PASS, name);
+  }
+  // a session that fails validateSession is NOT_VERIFIED with the producer's reason, never a silent pass
+  const noIndexReply = session100({ mutate: (x) => delete x.navs[60].indexReply });
+  assert.match(
+    classifyKillCoverage({ session: noIndexReply, cancel: cancelOf(noIndexReply) }).criteria[
+      "cancel-ack-250ms-fixed-delay"
+    ].reason,
+    /validateSession.*navs\[60\] malformed/,
+  );
+  // the unmutated record is a valid session and still passes
+  assert.equal(
+    classifyKillCoverage({ session: session100(), cancel: cancelOf(session100()), growth: growthOf(session100()) })
+      .criteria["release-30s-and-no-growth"].status,
+    STATUS.PASS,
+  );
+});
+
+test("sessionProblems is empty for the producer-shaped fixture and names the problem otherwise", () => {
+  assert.deepEqual(sessionProblems(session100()), []);
+  assert.deepEqual(sessionProblems("x"), ["session is not an object"]);
+  assert.deepEqual(sessionProblems(session100({ mutate: (x) => (x.schemaVersion = 0) })), ["schemaVersion is not 1"]);
+  const aborted = session100({
+    mutate: (x) => {
+      x.outcome = "aborted";
+    },
+  });
+  assert.equal(sessionProblems(aborted).length, 1); // an outcome other than complete needs an error message
+});
+
 test("hostile records never throw and never produce PASS", () => {
   const boom = () => {
     throw new Error("getter");
@@ -1194,4 +1326,23 @@ test("tripwire: the growth parameters and the sample validator still match the a
       growth.includes('Math.round(ok.reduce((a, p) => a + (p.status === "ok" ? p.mb : 0), 0) * 10) / 10'),
     "extReading's rounding changed",
   );
+});
+
+test("tripwire: validateSession, DEFAULT_PRIMARY and the session schema version still match the analyzer source", () => {
+  const growth = read("../bench/src/session-growth.ts");
+  for (const marker of [
+    "export const SESSION_SCHEMA = 1;",
+    'export const DEFAULT_PRIMARY: readonly SeriesName[] = ["tree@pre", "ext@post_+0s"];',
+    'input["schemaVersion"] !== SESSION_SCHEMA',
+    'input["kind"] !== "product-path-session"',
+    "unknown outcome",
+    '!Array.isArray(plan["offsetsS"])',
+    '"provenance missing"',
+    '"perturbations must be an array"',
+    '"cleanupFailures must be an array"',
+    '!isObj(n["indexReply"])',
+    "errors.push(...sampleProblems(s, i, maxNav))",
+  ])
+    assert.ok(growth.includes(marker), `session-growth.ts no longer contains ${marker}: re-check sessionProblems`);
+  assert.deepEqual([...DEFAULT_PRIMARY], ["tree@pre", "ext@post_+0s"]);
 });
