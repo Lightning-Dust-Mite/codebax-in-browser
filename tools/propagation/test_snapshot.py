@@ -61,7 +61,14 @@ def runs(*crs, total=None) -> dict:
 
 def workflows(overrides: dict | None = None) -> dict:
     def wf(path):
-        return {"path": path, "head_sha": HEAD, "repository": {"full_name": REPO}, "status": "completed", "conclusion": "success"}
+        return {
+            "path": path,
+            "head_sha": HEAD,
+            "repository": {"full_name": REPO},
+            "status": "completed",
+            "conclusion": "success",
+            "event": "pull_request",
+        }
 
     w = {11: wf(CI), 22: wf(E2E)}
     w.update(overrides or {})
@@ -72,14 +79,19 @@ def page(items) -> dict:
     return {"items": items, "complete": True}
 
 
-def comment(cid=1, head=HEAD, verdict="PASS", blocking=0, login=COMMENTER, reviewer=REVIEWER, base=BASE, body=None) -> dict:
+STAMP = "2026-12-24T19:00:00Z"
+
+
+def comment(cid=1, head=HEAD, verdict="PASS", blocking=0, login=COMMENTER, reviewer=REVIEWER, base=BASE, body=None, **kw) -> dict:
     tail = f" base={base}" if base else ""
     text = (
         body
         if body is not None
         else f"OWNER-MERGE-REVIEW head={head} verdict={verdict} blocking={blocking} reviewer={reviewer}{tail}\nprose"
     )
-    return {"id": cid, "user": {"login": login}, "body": text}
+    c = {"id": cid, "user": {"login": login}, "body": text, "created_at": STAMP, "updated_at": STAMP}
+    c.update(kw)
+    return c
 
 
 def event(eid, kind, name, login=OWNER) -> dict:
@@ -128,8 +140,10 @@ class EndToEnd(unittest.TestCase):
     def test_the_pr_and_the_base_tip_are_read_before_and_after_everything_else(self):
         r = reader()
         evaluate(r)
-        self.assertEqual((r.calls[0], r.calls[-1]), ("pull", "label_events"))
+        self.assertEqual((r.calls[0], r.calls[-1]), ("pull", "gate"))
         self.assertEqual((r.calls.count("pull"), r.calls.count("branch_tip")), (2, 2))
+        for sibling in ("check_runs", "comments", "label_events", "gate"):
+            self.assertEqual(r.calls.count(sibling), 2, f"{sibling} is read twice")
 
     def test_a_handoff_already_emitted_is_a_noop(self):
         self.assertEqual(evaluate(reader(), [g.handoff_key(907, HEAD, BASE)]).status, g.NOOP)
@@ -138,7 +152,8 @@ class EndToEnd(unittest.TestCase):
         r = reader()
         evaluate(r)
         self.assertTrue(
-            set(r.calls) <= {"pull", "branch_tip", "behind_by", "check_runs", "workflow_run", "comments", "label_events", "gate"}
+            set(r.calls)
+            <= {"pull", "branch_tip", "behind_by", "check_runs", "workflow_run", "file_sha", "comments", "label_events", "gate"}
         )
 
 
@@ -209,7 +224,7 @@ class Consistency(unittest.TestCase):
         later = page([event(1, "labeled", "sync:wave", OWNER), event(2, "labeled", "sync:wave", "stranger")])
         d = evaluate(reader(events=[first, later]))
         self.assertEqual(d.status, g.BLOCKED)
-        self.assertIn("label events changed", " ".join(d.reasons))
+        self.assertIn("changed while", " ".join(d.reasons))
 
     def test_a_gate_record_for_another_head_or_branch_is_refused(self):
         for patch in ({"head": OTHER}, {"base": "main"}, {"repo": "Someone/else"}):
@@ -276,6 +291,59 @@ class CheckRuns(unittest.TestCase):
             self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), cr))).status, g.BLOCKED, str(url))
 
 
+class SiblingsAndProvenance(unittest.TestCase):
+    def test_a_newer_fail_comment_appearing_during_the_read_is_refused(self):
+        first = page([comment(cid=1)])
+        later = page([comment(cid=1), comment(cid=2, verdict="FAIL", blocking=1)])
+        d = evaluate(reader(issue_comments=[first, later]))
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("changed while", " ".join(d.reasons))
+
+    def test_a_check_run_changing_during_the_read_is_refused(self):
+        failing = runs(check_run("checks"), check_run("real-chrome", "failure"))
+        self.assertEqual(evaluate(reader(runs=[runs(), failing])).status, g.BLOCKED)
+
+    def test_a_gate_record_changing_during_the_read_is_refused(self):
+        deny = gate_record()
+        deny["decision"]["denies"] = ["X"]
+        self.assertEqual(evaluate(reader(gate_record=[gate_record(), deny])).status, g.BLOCKED)
+
+    def test_an_edited_or_untimestamped_review_comment_is_never_pass(self):
+        for kw in ({"updated_at": "2026-12-24T20:00:00Z"}, {"created_at": None}, {"updated_at": None}):
+            d = evaluate(reader(issue_comments=page([comment(**kw)])))
+            self.assertNotEqual(d.status, g.ELIGIBLE, str(kw))
+        # an edited comment without any review marker is irrelevant
+        other = comment(cid=2, body="thanks", updated_at="2026-12-24T20:00:00Z")
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(cid=1), other]))).status, g.ELIGIBLE)
+
+    def test_the_workflow_file_must_be_identical_at_the_base_tip_and_the_head(self):
+        for shas in ({(BASE, E2E): "x", (HEAD, E2E): "y"}, {(BASE, CI): "x", (HEAD, CI): "y"}):
+            d = evaluate(reader(file_shas=shas))
+            self.assertEqual(d.status, g.BLOCKED, str(shas))
+            self.assertIn("UNATTESTED", " ".join(d.reasons))
+        self.assertEqual(evaluate(reader(file_shas={(BASE, E2E): "same", (HEAD, E2E): "same"})).status, g.ELIGIBLE)
+        for bad in ("", None):
+            self.assertEqual(evaluate(reader(file_shas={(BASE, E2E): bad, (HEAD, E2E): bad})).status, g.BLOCKED, repr(bad))
+
+    def test_only_pull_request_and_dispatch_runs_are_provenance(self):
+        for event in ("push", "pull_request_target", "schedule", "workflow_run", None, ""):
+            wf = workflows({22: {**workflows()[22], "event": event}})
+            self.assertEqual(evaluate(reader(workflows=wf)).status, g.BLOCKED, repr(event))
+        for event in ("pull_request", "workflow_dispatch"):
+            wf = workflows({11: {**workflows()[11], "event": event}, 22: {**workflows()[22], "event": event}})
+            self.assertEqual(evaluate(reader(workflows=wf)).status, g.ELIGIBLE, event)
+
+    def test_the_run_path_with_the_ref_suffix_the_api_returns_is_matched_on_the_file_part(self):
+        wf = workflows({22: {**workflows()[22], "path": E2E + "@refs/pull/7/merge"}})
+        self.assertEqual(evaluate(reader(workflows=wf)).status, g.ELIGIBLE)
+        wf2 = workflows({22: {**workflows()[22], "path": ".github/workflows/other.yml@refs/pull/7/merge"}})
+        self.assertEqual(evaluate(reader(workflows=wf2)).status, g.BLOCKED)
+
+    def test_the_required_workflow_map_cannot_be_mutated(self):
+        with self.assertRaises(TypeError):
+            sn.REQUIRED_WORKFLOWS["real-chrome"] = "x"  # type: ignore[index]
+
+
 class Reviews(unittest.TestCase):
     def test_a_trusted_commenters_string_gives_no_substring_trust(self):
         for bad in ("repo-identity", "r", set(), frozenset(), frozenset({""}), frozenset({1}), None, ["repo-identity"]):
@@ -316,6 +384,15 @@ class Reviews(unittest.TestCase):
         for body in ("OWNER-MERGE-REVIEW head=" + HEAD + " verdict=pass_with_notes blocking=0 reviewer=x", "OWNER-MERGE-REVIEW garbage"):
             pg = page([comment(cid=1), comment(cid=2, body=body)])
             self.assertNotEqual(evaluate(reader(issue_comments=pg)).status, g.ELIGIBLE, body[:40])
+
+    def test_a_malformed_line_beside_a_valid_pass_in_one_comment_is_never_eligible_in_either_order(self):
+        good = f"OWNER-MERGE-REVIEW head={HEAD} verdict=PASS blocking=0 reviewer={REVIEWER} base={BASE}"
+        bad = f"OWNER-MERGE-REVIEW head={HEAD} verdict=fail blocking=1 reviewer={REVIEWER}"
+        for lines in ((bad, good), (good, bad)):
+            d = evaluate(reader(issue_comments=page([comment(body="\n".join(lines))])))
+            self.assertNotEqual(d.status, g.ELIGIBLE, str(lines))
+        # the same pair split over two comments: the later one decides
+        self.assertNotEqual(evaluate(reader(issue_comments=page([comment(cid=1), comment(cid=2, body=bad)]))).status, g.ELIGIBLE)
 
     def test_one_comment_with_different_verdicts_for_the_head_is_a_conflict_in_either_order(self):
         both = [
