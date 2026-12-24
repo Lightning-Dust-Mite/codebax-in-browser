@@ -30,11 +30,11 @@ class Forged(str):
 
 
 class OfficialRows(unittest.TestCase):
-    def test_only_an_official_run_under_an_active_pin_passes(self):
+    def test_only_an_official_run_under_an_active_pin_is_a_candidate(self):
         for row in sorted(es.OFFICIAL_ROWS):
             self.assertEqual(es.classify(row, official(row)).status, es.OFFICIAL_CANDIDATE, row)
 
-    def test_a_ci_fixture_shadow_or_decision_n_pass_is_never_a_result(self):
+    def test_a_ci_fixture_shadow_or_decision_n_claim_is_never_a_candidate(self):
         for source in ("ci", "fixture", "shadow", "decision-n", "synthetic", "unit-test", "unknown", "", None, 5):
             for row in sorted(es.OFFICIAL_ROWS):
                 v = es.classify(row, official(row, source=source))
@@ -56,11 +56,11 @@ class OfficialRows(unittest.TestCase):
         for result in (None, "", "PASS", "ok", True):
             self.assertEqual(es.classify("42-7", official("42-7", result=result)).status, es.NOT_VERIFIED, repr(result))
 
-    def test_a_row_outside_the_official_set_is_never_passed(self):
+    def test_a_row_outside_the_official_set_is_never_a_candidate(self):
         for row in ("42-1", "42-10", "", None, 5, ["42-5"]):
             self.assertEqual(es.classify(row, official()).status, es.NOT_VERIFIED, repr(row))
 
-    def test_no_evidence_or_a_malformed_record_is_never_a_pass(self):
+    def test_no_evidence_or_a_malformed_record_is_never_a_candidate(self):
         for bad in (None, [], "x", 3):
             self.assertEqual(es.classify("42-5", bad).status, es.NOT_RUN, repr(bad))
 
@@ -84,6 +84,14 @@ class NotAcceptance(unittest.TestCase):
                 v = es.classify(row, official(row, **kw))
                 self.assertEqual(v.status, es.OFFICIAL_CANDIDATE, f"{row} {kw}")
                 self.assertIn("acceptance is decided elsewhere", v.reason)
+
+    def test_cycles_is_never_read_so_an_omitted_field_classifies_like_any_value(self):
+        for row in ("42-7", "42-9"):
+            omitted = official(row)
+            del omitted["cycles"]  # the helper's default record carries cycles=100: remove it explicitly
+            self.assertNotIn("cycles", omitted)
+            self.assertEqual(es.classify(row, omitted).status, es.OFFICIAL_CANDIDATE, row)
+            self.assertEqual(es.classify(row, omitted), es.classify(row, official(row, cycles=0)), row)
 
     def test_the_module_states_that_it_is_not_row_acceptance(self):
         self.assertIn("NOT ROW ACCEPTANCE", es.__doc__)
@@ -158,7 +166,7 @@ class Purity(unittest.TestCase):
         calls = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
         self.assertFalse(calls & {"open", "exec", "eval", "__import__", "compile", "input"}, calls)
 
-    def test_accept_does_not_modify_the_evidence(self):
+    def test_classify_does_not_modify_the_evidence(self):
         record = official("42-5")
         before = dict(record)
         es.classify("42-5", record)
