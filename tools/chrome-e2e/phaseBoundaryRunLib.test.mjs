@@ -11,6 +11,7 @@ import {
   expectKillAfter,
   KINDS,
   parseArgs,
+  runCompleteness,
 } from "./phaseBoundaryRunLib.mjs";
 
 test("parseArgs: --out is required, defaults are bounded, every value is validated", () => {
@@ -159,4 +160,43 @@ test("expectKillAfter: partial is honest only when it is really smaller than the
     args,
   );
   assert.deepEqual(c.missing, ["offscreen-close@downloading"]);
+});
+
+test("expectKillAfter: a negative or fractional partial count is not a count", () => {
+  for (const indexed of [-1, -50, 0.5, Number.NaN, Number.NEGATIVE_INFINITY])
+    assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed }), false, String(indexed));
+  assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed: 0 }), true);
+});
+
+test("runCompleteness: exactly the planned repetitions per kind x boundary, not-applicable counted, interruptions and bad counts refuse", () => {
+  const args = { kinds: ["cancel", "offscreen-close"], boundaries: ["downloading", "indexing"], reps: 2 };
+  const mk = (kind, boundary, n, notApplicable = null) =>
+    Array.from({ length: n }, () => ({ kind, boundary, notApplicable }));
+  const full = [
+    ...mk("cancel", "downloading", 2),
+    ...mk("cancel", "indexing", 2),
+    ...mk("offscreen-close", "downloading", 2, "no offscreen"),
+    ...mk("offscreen-close", "indexing", 2),
+  ];
+  assert.equal(runCompleteness({ cases: full, args, stopRequested: null }).complete, true);
+  const c = runCompleteness({ cases: full, args, stopRequested: null });
+  assert.deepEqual(c.perCell["offscreen-close@downloading"], { kept: 0, notApplicable: 2, planned: 2 });
+  const short = full.slice(1);
+  const r = runCompleteness({ cases: short, args, stopRequested: null });
+  assert.equal(r.complete, false);
+  assert.match(r.problems.join(), /cancel@downloading: 1 of 2 planned/);
+  assert.equal(
+    runCompleteness({ cases: [...full, ...mk("cancel", "indexing", 1)], args, stopRequested: null }).complete,
+    false,
+    "too many is not exact",
+  );
+  assert.equal(runCompleteness({ cases: full, args, stopRequested: "interrupted by SIGINT" }).complete, false);
+  for (const reps of [0, -1, 1.5, "2", undefined, Number.NaN])
+    assert.equal(
+      runCompleteness({ cases: full, args: { ...args, reps }, stopRequested: null }).complete,
+      false,
+      String(reps),
+    );
+  assert.equal(runCompleteness({ cases: null, args, stopRequested: null }).complete, false);
+  assert.equal(runCompleteness({ cases: full, args: null, stopRequested: null }).complete, false);
 });

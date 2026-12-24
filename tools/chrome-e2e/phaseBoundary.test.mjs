@@ -1144,3 +1144,86 @@ test("a witness contradicted by the record's own running-phase samples inside it
   };
   assert.notEqual((await fullSet("extracting")).boundaries.downloading.verdict, "PASS");
 });
+
+test("minPerBoundary: a boundary passes only with the planned number of records; unusable counts pass nothing", async () => {
+  const one = [
+    await run("downloading", "cancel", {}, 1),
+    await run("extracting", "cancel", {}, 2),
+    await run("indexing", "cancel", {}, 3),
+  ];
+  assert.equal(summariseBoundaryCancel(one).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(one, { minPerBoundary: 1 }).verdict, "PASS");
+  const short = summariseBoundaryCancel(one, { minPerBoundary: 3 });
+  assert.equal(short.verdict, "NOT_VERIFIED");
+  assert.match(short.boundaries.downloading.gaps.join(), /only 1 of the 3 required/);
+  const three = [];
+  for (const [i, phase] of ["downloading", "extracting", "indexing"].entries())
+    for (let rep = 0; rep < 3; rep += 1)
+      three.push(await run(phase, "cancel", {}, 1 + i * 3 + rep, `job-${phase}-${rep}`));
+  assert.equal(summariseBoundaryCancel(three, { minPerBoundary: 3 }).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(three, { minPerBoundary: 4 }).verdict, "NOT_VERIFIED");
+  for (const bad of [0, -1, 1.5, "3", null, Number.NaN, 101, Number.POSITIVE_INFINITY])
+    assert.notEqual(summariseBoundaryCancel(three, { minPerBoundary: bad }).verdict, "PASS", String(bad));
+  const kind = "sw-terminate";
+  const kills = [
+    await run("downloading", kind, {}, 1),
+    await run("extracting", kind, {}, 2),
+    await run("indexing", kind, {}, 3),
+  ];
+  const judge = { expectAfter: () => true };
+  assert.equal(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: 1 }).verdict, "PASS");
+  assert.notEqual(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: 2 }).verdict, "PASS");
+  assert.notEqual(summariseBoundaryActions(kills, kind, { ...judge, minPerBoundary: -3 }).verdict, "PASS");
+});
+
+test("the sample time is when the poll started: a slow poll makes the before sample older, not newer", async () => {
+  let t = 1000;
+  let polls = 0;
+  const slow = {
+    now: () => t,
+    poll: async () => {
+      polls += 1;
+      t += 150; // the reply takes 150 ms
+      return polls < 6 ? "downloading" : "cancelled";
+    },
+    sleep: async (ms) => {
+      t += ms;
+    },
+    act: async () => {
+      t += 1;
+      return { acknowledged: true };
+    },
+    probeAfter: async () => ({}),
+  };
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...slow,
+    pollMs: 10,
+  });
+  assert.equal(r.observations[0].tMs, 1000, "the first sample is stamped with the start of its poll");
+  assert.equal(r.action.before.tMs, 1000);
+  assert.equal(r.action.sentMs, 1150, "the send came after the reply: the gap counts the whole poll");
+  assert.equal(bindPhase(r).exact, true, "150 ms is inside the 200 ms limit");
+  const slower = {
+    ...slow,
+    poll: async () => {
+      t += 250;
+      return "downloading";
+    },
+  };
+  t = 1000;
+  const r2 = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...slower,
+    pollMs: 10,
+    maxPolls: 3,
+  });
+  assert.equal(bindPhase(r2).exact, false);
+  assert.match(bindPhase(r2).why, /250 ms old/);
+});
