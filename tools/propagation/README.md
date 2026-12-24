@@ -1,0 +1,38 @@
+# Version propagation (shadow mode, phase 1)
+
+Keeps the downstream version branches (`mvp-2.0`, `mvp-2.1`, `mvp-3.0`) in step with their source (`mvp-1.1`). This directory is the
+deterministic, read-only core of the design in `.claude/dispatch/design-compat-ci-agent-*/DESIGN-NOTE.md`. Nothing here is enabled,
+scheduled or deployed; there is no API call, no secret, no workflow edit and no merge.
+
+## What exists
+
+| Piece | File | What it does |
+|---|---|---|
+| DAG reader | `propagation.py` `parse_dag`, `downstream_targets` | strict reader of the yaml block of `docs/engineering/VERSION-DAG.md`; only existing `release_version` branches are targets; `main`, release branches and tags are never targets |
+| Read-only git | `ReadOnlyGit` | exactly `rev-parse`, `merge-base`, `rev-list`; any other command is refused before a process starts |
+| Detect and plan | `detect`, `plan_key`, `shadow_plan` | a target is behind when the source tip is not its ancestor (truth is ancestry, not the ledger); one wave per source tip; key `source@sha->target` |
+| Staleness | `is_superseded` | a moved source tip or target tip voids the plan and any hand-off made at the old tip |
+| Holds | `holds_for` | `sync:hold`, `sync:needs-human` and caller-supplied implicit holds stop every action on the item |
+| State machine | `STATES`, `TRANSITIONS`, `check_transition` | DETECTED to RECORDED; `MERGED` is only ever OBSERVED and only after `HANDED_OFF`; the agent never merges |
+| Journal | `Journal` | append-only, one new exclusively-created file per transition, never edited or deleted; replay resumes after a crash with no repeated step |
+| CLI | `shadow.py` | prints (and with `--out` writes once) what the agent would do for the current wave |
+
+Run: `python3 tools/propagation/shadow.py --repo . --source mvp-1.1` and `python3 -m unittest -v tools/propagation/test_propagation.py`
+(30 offline tests on throwaway git repositories; no network).
+
+## Not built yet (each needs the owner's decision, see DESIGN-NOTE section 17)
+
+Generating the sync branch and PR, CI repair, review routing, the hand-off record, the ledger writer, any model call, labels, the
+separate author identity. The merge is never an action of this agent: the independent merger (Codex through the GitHub connector)
+merges after a fresh gate; the agent only verifies afterwards.
+
+## Reusable skill interface and release-skill stage
+
+`propagate(config, request) -> Result` (DESIGN-NOTE section 5): `request.kind` is one of detect, plan, generate, repair, route_review,
+handoff, verify, record, resume; `Result.status` is DONE, WAITING, BLOCKED, NOOP or HOLD with evidence ids and the next wake. This
+module implements `detect`, `plan` and `resume` (journal replay) in shadow mode; the CIB adapter is `parse_dag` + `ReadOnlyGit`.
+
+Release-skill integration (one stage, no file in the skills tree is changed here): before the release-entry checklist a per-version
+release run calls `propagate(kind=detect)` for every downstream node of the DAG and proceeds only when the result is NOOP (every
+downstream branch already contains the source tip), or lists the waiting waves as BLOCKED with their keys. A release itself, a tag or a
+publication is never a step of this module.
