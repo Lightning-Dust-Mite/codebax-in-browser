@@ -18,7 +18,7 @@ import propagation as p  # noqa: E402
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--repo", required=True)
     ap.add_argument("--source", default="mvp-1.1")
     ap.add_argument("--dag", default=None)

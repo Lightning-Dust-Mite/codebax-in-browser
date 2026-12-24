@@ -19,8 +19,8 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from typing import Callable, Iterable, Mapping
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 VERSION_BRANCH = re.compile(r"mvp-\d+\.\d+")  # always used with fullmatch (a trailing newline must not pass)
@@ -64,7 +64,7 @@ def parse_dag(text: str) -> dict[str, dict]:
                 # a node header that is not well formed (odd characters, for example) must not silently attach its fields to the
                 # previous node
                 raise DagError(f"malformed node header: {raw!r}")
-            current = node.group(1)
+            current = str(node.group(1))
             if current in nodes:
                 raise DagError(f"duplicate node {current!r}")
             nodes[current] = {}
@@ -198,7 +198,7 @@ def detect(git: ReadOnlyGit, dag: Mapping[str, Mapping], source_branch: str) -> 
 
 
 def is_superseded(git: ReadOnlyGit, item: Item) -> bool:
-    """A plan made at a source tip is stale once the source moved (a new wave exists) or the target moved (a hand-off at the old tip is void)."""
+    """A plan is stale once the source moved (a new wave exists) or the target moved (a hand-off at the old tip is void)."""
     return git.tip(f"origin/{item.source_branch}") != item.source_sha or git.tip(f"origin/{item.target}") != item.target_tip
 
 
@@ -217,11 +217,36 @@ def holds_for(labels: Iterable[str], implicit: Iterable[str] = ()) -> list[str]:
 # ---- the state machine -----------------------------------------------------------------------------------------------------------
 
 STATES = (
-    "DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "REPAIRING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE",
-    "HANDED_OFF", "MERGED", "VERIFIED", "RECORDED", "SUPERSEDED", "HELD", "BLOCKED",
+    "DETECTED",
+    "PLANNED",
+    "GENERATED",
+    "CI_PENDING",
+    "CI_RED",
+    "REPAIRING",
+    "REVIEW_REQUESTED",
+    "REVIEW_PASS",
+    "GATE_ELIGIBLE",
+    "HANDED_OFF",
+    "MERGED",
+    "VERIFIED",
+    "RECORDED",
+    "SUPERSEDED",
+    "HELD",
+    "BLOCKED",
 )
 # States a key can be parked from (and resume to): every working stage. A parked key resumes to exactly where it was parked.
-PARKABLE = ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "REPAIRING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF")
+PARKABLE = (
+    "DETECTED",
+    "PLANNED",
+    "GENERATED",
+    "CI_PENDING",
+    "CI_RED",
+    "REPAIRING",
+    "REVIEW_REQUESTED",
+    "REVIEW_PASS",
+    "GATE_ELIGIBLE",
+    "HANDED_OFF",
+)
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "DETECTED": ("PLANNED", "SUPERSEDED", "HELD", "BLOCKED"),
     "PLANNED": ("GENERATED", "SUPERSEDED", "HELD", "BLOCKED"),
@@ -300,7 +325,7 @@ class Journal:
             "key": key,
             "state": state,
             "from": current,
-            # where a parked key may resume: the state it was parked from (kept while it stays parked is impossible: parked -> parked is refused)
+            # where a parked key may resume: the state it was parked from (parked -> parked is refused)
             "resume_to": parked_from,
             "evidence": dict(evidence or {}),
             "next_wake": dict(next_wake) if next_wake else None,
@@ -317,6 +342,8 @@ class Journal:
         latest: dict[str, dict] = {}
         for index, name in enumerate(self._names(), start=1):
             m = self.NAME.fullmatch(name)
+            if m is None:  # _names() only lists matching names; this keeps the type checker and a racing rename honest
+                raise ValueError(f"journal file {name} has an unexpected name")
             try:
                 with open(os.path.join(self.dir, name), encoding="utf-8") as f:
                     rec = json.load(f)
@@ -340,7 +367,9 @@ class Journal:
                     raise ValueError(f"journal file {name}: a parked key must resume to the state it was parked from")
             elif rec.get("resume_to") is not None:
                 raise ValueError(f"journal file {name}: only a parked record names a resume state")
-            if not isinstance(rec.get("evidence", {}), dict) or not (rec.get("next_wake") is None or isinstance(rec.get("next_wake"), dict)):
+            if not isinstance(rec.get("evidence", {}), dict) or not (
+                rec.get("next_wake") is None or isinstance(rec.get("next_wake"), dict)
+            ):
                 raise ValueError(f"journal file {name}: evidence or next_wake has the wrong type")
             rec.setdefault("resume_to", None)
             latest[rec["key"]] = rec
@@ -354,8 +383,14 @@ class Journal:
 # ---- the shadow plan -------------------------------------------------------------------------------------------------------------
 
 
-def shadow_plan(git: ReadOnlyGit, dag_text: str, source_branch: str, labels: Mapping[str, Iterable[str]] | None = None,
-                implicit_holds: Iterable[str] = (), journal: Journal | None = None) -> dict:
+def shadow_plan(
+    git: ReadOnlyGit,
+    dag_text: str,
+    source_branch: str,
+    labels: Mapping[str, Iterable[str]] | None = None,
+    implicit_holds: Iterable[str] = (),
+    journal: Journal | None = None,
+) -> dict:
     """What the agent WOULD do for the current wave. Pure of side effects except the optional journal (a fresh directory the caller chose);
     returns the wave, per-item status (PLAN / HELD / ALREADY_DONE) and notes. Never an action on a repository."""
     dag = parse_dag(dag_text)

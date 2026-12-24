@@ -13,8 +13,15 @@ import propagation as p  # noqa: E402
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DAG_TEXT = open(os.path.join(REPO_ROOT, "docs", "engineering", "VERSION-DAG.md"), encoding="utf-8").read()
-ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
-       "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+ENV = {
+    **os.environ,
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.invalid",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_SYSTEM": os.devnull,
+}
 
 
 class Repo:
@@ -27,7 +34,14 @@ class Repo:
         self.n = 0
 
     def git(self, *args, cwd=None):
-        r = subprocess.run(["git", *args] if cwd else ["git", "-C", self.path, *args], cwd=cwd, env=ENV, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        r = subprocess.run(
+            ["git", *args] if cwd else ["git", "-C", self.path, *args],
+            cwd=cwd,
+            env=ENV,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+        )
         assert r.returncode == 0, (args, r.stderr)
         return r.stdout.strip()
 
@@ -42,7 +56,9 @@ class Repo:
         return sha
 
     def _empty_tree(self):
-        r = subprocess.run(["git", "-C", self.path, "hash-object", "-t", "tree", "-w", "--stdin"], input="", env=ENV, capture_output=True, text=True)
+        r = subprocess.run(
+            ["git", "-C", self.path, "hash-object", "-t", "tree", "-w", "--stdin"], input="", env=ENV, capture_output=True, text=True
+        )
         return r.stdout.strip()
 
     def tip(self, branch):
@@ -67,7 +83,14 @@ class ParseDag(unittest.TestCase):
         self.assertNotIn("mvp-1.2", p.downstream_targets(dag, "mvp-1.1"), "a candidate with no branch is never a target")
 
     def test_garbage_fails_closed(self):
-        for bad in [None, 5, "", "no yaml here", "```yaml\nschema: 1\n```", "```yaml\nnodes:\n  mvp-9.9:\n    kind: release_version\n    source_branch: mvp-0.0\n```"]:
+        for bad in [
+            None,
+            5,
+            "",
+            "no yaml here",
+            "```yaml\nschema: 1\n```",
+            "```yaml\nnodes:\n  mvp-9.9:\n    kind: release_version\n    source_branch: mvp-0.0\n```",
+        ]:
             with self.assertRaises(p.DagError, msg=repr(bad)):
                 p.parse_dag(bad)
 
@@ -177,7 +200,16 @@ class ReadOnly(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
         git = p.ReadOnlyGit("/nonexistent", runner=spy)
-        for cmd in [("push", "origin", "main"), ("merge", "x"), ("commit", "-m", "x"), ("update-ref", "x", "y"), ("tag", "v1"), ("checkout", "x"), ("branch", "x"), ()]:
+        for cmd in [
+            ("push", "origin", "main"),
+            ("merge", "x"),
+            ("commit", "-m", "x"),
+            ("update-ref", "x", "y"),
+            ("tag", "v1"),
+            ("checkout", "x"),
+            ("branch", "x"),
+            (),
+        ]:
             with self.assertRaises(PermissionError, msg=str(cmd)):
                 git._git(*cmd)
         self.assertEqual(calls, [])
@@ -196,7 +228,19 @@ class ReadOnly(unittest.TestCase):
             src = f.read()
         code = re.sub(r'"""[\s\S]*?"""', "", src)  # docstrings may name what is forbidden
         code = re.sub(r"^FORBIDDEN_ACTIONS = .*$", "", code, flags=re.M)  # the list of things it must never do names them
-        for bad in ['"push"', '"merge",', '"commit"', '"tag"', "gh pr", "requests", "urllib", "anthropic", "os.remove", "shutil.rmtree", "os.unlink"]:
+        for bad in [
+            '"push"',
+            '"merge",',
+            '"commit"',
+            '"tag"',
+            "gh pr",
+            "requests",
+            "urllib",
+            "anthropic",
+            "os.remove",
+            "shutil.rmtree",
+            "os.unlink",
+        ]:
             self.assertNotIn(bad, code, bad)
         self.assertIn("merge", p.FORBIDDEN_ACTIONS)
 
@@ -219,7 +263,13 @@ class StateMachine(unittest.TestCase):
     def test_terminal_states_have_no_exits_and_nothing_skips_a_stage(self):
         for terminal in ["RECORDED", "SUPERSEDED"]:
             self.assertEqual(p.TRANSITIONS[terminal], ())
-        for a, b in [("PLANNED", "CI_PENDING"), ("GENERATED", "REVIEW_PASS"), ("CI_PENDING", "GATE_ELIGIBLE"), ("REVIEW_REQUESTED", "HANDED_OFF"), ("GATE_ELIGIBLE", "VERIFIED")]:
+        for a, b in [
+            ("PLANNED", "CI_PENDING"),
+            ("GENERATED", "REVIEW_PASS"),
+            ("CI_PENDING", "GATE_ELIGIBLE"),
+            ("REVIEW_REQUESTED", "HANDED_OFF"),
+            ("GATE_ELIGIBLE", "VERIFIED"),
+        ]:
             with self.assertRaises(p.TransitionError, msg=f"{a}->{b}"):
                 p.check_transition(a, b)
 
@@ -256,7 +306,19 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(len(os.listdir(self.dir)), 1)
 
     def test_resume_after_a_crash_in_every_state_gives_the_same_final_state_and_no_duplicate_action(self):
-        path = ["DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF", "MERGED", "VERIFIED", "RECORDED"]
+        path = [
+            "DETECTED",
+            "PLANNED",
+            "GENERATED",
+            "CI_PENDING",
+            "REVIEW_REQUESTED",
+            "REVIEW_PASS",
+            "GATE_ELIGIBLE",
+            "HANDED_OFF",
+            "MERGED",
+            "VERIFIED",
+            "RECORDED",
+        ]
         for cut in range(1, len(path)):
             d = os.path.join(tempfile.mkdtemp(prefix="prop-resume-"), "j")
             first = p.Journal(d)
@@ -319,8 +381,9 @@ if __name__ == "__main__":
 
 class ShadowCli(unittest.TestCase):
     def test_prints_a_plan_writes_one_new_file_and_never_overwrites(self):
-        import io
         import contextlib
+        import io
+
         import shadow
 
         r = build(self)
@@ -340,8 +403,9 @@ class ShadowCli(unittest.TestCase):
         self.assertEqual(r.git("for-each-ref", "--format=%(refname) %(objectname)"), refs_before, "no ref was touched")
 
     def test_refuses_an_unknown_source_and_an_unreadable_dag(self):
-        import io
         import contextlib
+        import io
+
         import shadow
 
         r = build(self)
@@ -390,11 +454,20 @@ class ReviewFindings(unittest.TestCase):
 
         for name, rec in [
             ("00000001-000000000000.json", {"seq": 1, "key": "z", "state": "MERGED", "from": None}),  # wrong digest, illegal start
-            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": "z", "state": "MERGED", "from": None}),  # right digest, illegal start
+            (
+                "00000001-" + p.Journal._digest("z") + ".json",
+                {"seq": 1, "key": "z", "state": "MERGED", "from": None},
+            ),  # right digest, illegal start
             ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 7, "key": "z", "state": "DETECTED", "from": None}),  # seq mismatch
-            ("00000002-" + p.Journal._digest("z") + ".json", {"seq": 2, "key": "z", "state": "DETECTED", "from": None}),  # gap in the sequence
+            (
+                "00000002-" + p.Journal._digest("z") + ".json",
+                {"seq": 2, "key": "z", "state": "DETECTED", "from": None},
+            ),  # gap in the sequence
             ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": ["z"], "state": "DETECTED", "from": None}),  # unhashable key
-            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": "z", "state": "DETECTED", "from": "PLANNED"}),  # wrong previous state
+            (
+                "00000001-" + p.Journal._digest("z") + ".json",
+                {"seq": 1, "key": "z", "state": "DETECTED", "from": "PLANNED"},
+            ),  # wrong previous state
         ]:
             d = os.path.join(tempfile.mkdtemp(prefix="prop-forged-"), "j")
             os.makedirs(d)
@@ -425,7 +498,11 @@ class ReviewFindings(unittest.TestCase):
             self.j.replay()
 
     def test_the_dag_parser_does_not_attach_fields_to_the_wrong_node(self):
-        good = "```yaml\nnodes:\n  mvp-1.1:\n    kind: release_version\n    source_branch: main\n    branch_exists: true\n  mvp-2.0:\n    kind: release_version\n    source_branch: mvp-1.1\n    branch_exists: true\n```"
+        good = (
+            "```yaml\nnodes:\n"
+            "  mvp-1.1:\n    kind: release_version\n    source_branch: main\n    branch_exists: true\n"
+            "  mvp-2.0:\n    kind: release_version\n    source_branch: mvp-1.1\n    branch_exists: true\n```"
+        )
         self.assertEqual(p.parse_dag(good)["mvp-2.0"]["source_branch"], "mvp-1.1")
         hostile = good.replace("  mvp-2.0:", "  mvp-2.0; rm -rf /:")
         with self.assertRaises(p.DagError):
@@ -433,7 +510,9 @@ class ReviewFindings(unittest.TestCase):
         with self.assertRaises(p.DagError):
             p.parse_dag(good.replace("  mvp-2.0:", "  mvp-1.1:"))  # duplicate node
         with self.assertRaises(p.DagError):
-            p.parse_dag(good.replace("    branch_exists: true\n  mvp-2.0", "    branch_exists: true\n    branch_exists: false\n  mvp-2.0"))  # duplicate field
+            p.parse_dag(
+                good.replace("    branch_exists: true\n  mvp-2.0", "    branch_exists: true\n    branch_exists: false\n  mvp-2.0")
+            )  # duplicate field
         with self.assertRaises(p.DagError):
             p.parse_dag(good.replace("  mvp-2.0:", "   mvp-2.0:"))  # an odd indent
 
@@ -466,7 +545,10 @@ class ReviewRound2(unittest.TestCase):
     def test_a_forged_parked_record_cannot_name_a_resume_state_other_than_where_it_was_parked(self):
         k = "mvp-1.1@" + "c" * 40 + "->mvp-2.0"
         self.j.append(k, "DETECTED")
-        self.write(f"00000002-{p.Journal._digest(k)}.json", {"seq": 2, "key": k, "state": "HELD", "from": "DETECTED", "resume_to": "HANDED_OFF", "evidence": {}, "next_wake": None})
+        self.write(
+            f"00000002-{p.Journal._digest(k)}.json",
+            {"seq": 2, "key": k, "state": "HELD", "from": "DETECTED", "resume_to": "HANDED_OFF", "evidence": {}, "next_wake": None},
+        )
         with self.assertRaises(ValueError):
             self.j.state_of(k)
         with self.assertRaises(ValueError):
@@ -474,9 +556,12 @@ class ReviewRound2(unittest.TestCase):
 
     def test_only_a_parked_record_may_carry_a_resume_state_and_types_are_checked(self):
         k = "mvp-1.1@" + "d" * 40 + "->mvp-2.1"
-        for i, (state, frm, extra) in enumerate(
-            [("DETECTED", None, {"resume_to": "PLANNED"}), ("DETECTED", None, {"evidence": []}), ("DETECTED", None, {"next_wake": "later"})]
-        ):
+        cases = [
+            ("DETECTED", None, {"resume_to": "PLANNED"}),
+            ("DETECTED", None, {"evidence": []}),
+            ("DETECTED", None, {"next_wake": "later"}),
+        ]
+        for state, frm, extra in cases:
             d = os.path.join(tempfile.mkdtemp(prefix="prop-forged2-"), "j")
             os.makedirs(d)
             rec = {"seq": 1, "key": k, "state": state, "from": frm, "resume_to": None, "evidence": {}, "next_wake": None, **extra}
@@ -507,7 +592,9 @@ class ReviewRound2(unittest.TestCase):
         cases = {
             "a tab indented header": real.replace("  mvp-2.1:\n", "\tmvp-2.1:\n", 1),
             "a one-space header": real.replace("  mvp-2.0:\n", " mvp-2.0:\n", 1),
-            "a six-space field": real.replace("    source_branch: mvp-1.1          # created", "      source_branch: mvp-1.1          # created", 1),
+            "a six-space field": real.replace(
+                "    source_branch: mvp-1.1          # created", "      source_branch: mvp-1.1          # created", 1
+            ),
             "junk after a value": real.replace("    branch_exists: true", "    branch_exists: true junk", 1),
             "an unindented junk line": real.replace("  mvp-2.1:\n", "garbage line\n  mvp-2.1:\n", 1),
             "a second yaml fence": "```yaml\nnodes:\n  mvp-9.9:\n    kind: release_version\n```\n\n" + real,
