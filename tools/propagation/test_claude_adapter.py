@@ -583,6 +583,36 @@ class PreambleAndCharges(unittest.TestCase):
         self.assertIsInstance(out2, a.Refusal)
         self.assertGreaterEqual(b2.spent, a.MAX_OUTPUT_TOKENS["conflict"])
 
+    def test_a_reply_whose_text_cannot_be_read_after_valid_usage_is_charged_the_reservation(self):
+        class Odd(dict):
+            def get(self, key, default=None):
+                if key == "text":
+                    raise RuntimeError("hostile text")
+                return super().get(key, default)
+
+        b = a.Budget(10**6)
+        t = a.FakeTransport([Odd(usage={"input_tokens": 1, "output_tokens": 1}, text="x")])
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertGreaterEqual(b.spent, a.MAX_OUTPUT_TOKENS["conflict"])
+
+    def test_a_multi_file_patch_without_git_headers_cannot_hide_names_after_the_first_hunk(self):
+        p = (
+            "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-x\n+y\n"
+            "Index: .github/w.yml\n===\n--- a/src/b.ts\n+++ b/src/b.ts\n@@ -1 +1 @@\n-x\n+y\n"
+        )
+        for junk in ("Index: .github/w.yml\n===\n", "*** .github/w.yml\n"):
+            with self.assertRaises(a.AdapterError, msg=junk):
+                a.validate(
+                    "conflict",
+                    {
+                        "text": json.dumps(
+                            {"kind": "conflict", "patch": p.replace("Index: .github/w.yml\n===\n", junk), "files": ["src/b.ts", "src/x.ts"]}
+                        )
+                    },
+                    ("src/x.ts", "src/b.ts"),
+                )
+
     def test_scrub_caps_before_matching_so_huge_input_stays_bounded(self):
         import time
 
@@ -591,6 +621,56 @@ class PreambleAndCharges(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 2.0)
         self.assertLessEqual(len(out), a.MAX_UNTRUSTED_CHARS + 100)
         self.assertIn("[truncated:", out)
+
+
+class HunkCounting(unittest.TestCase):
+    H = "--- a/src/x.ts\n+++ b/src/x.ts\n"
+
+    def check(self, patch):
+        return a.validate("conflict", {"text": json.dumps({"kind": "conflict", "patch": patch, "files": ["src/x.ts"]})}, ("src/x.ts",))
+
+    def test_multi_hunk_patch_with_counts_and_no_newline_marker_is_accepted(self):
+        p = self.H + "@@ -1,2 +1,2 @@\n ctx\n-a\n+b\n@@ -10 +10,2 @@\n-c\n+d\n+e\n\\ No newline at end of file\n"
+        self.assertEqual(self.check(p)["files"], ["src/x.ts"])
+
+    def test_junk_after_a_completed_hunk_is_refused(self):
+        for junk in ("Index: .github/x\n", "*** .github/x\n", "random\n", "diff --cc x\n"):
+            with self.assertRaises(a.AdapterError, msg=junk):
+                self.check(self.H + "@@ -1 +1 @@\n-a\n+b\n" + junk)
+
+    def test_counts_must_match_exactly(self):
+        for p in (
+            self.H + "@@ -1 +1 @@\n-a\n+b\n+extra\n",  # a line after the hunk's counted lines
+            self.H + "@@ -1,2 +1,2 @@\n-a\n+b\n",  # ends inside the hunk
+            self.H + "@@ -1 +1 @@\n-a\n-b\n+c\n",  # old count exceeded
+            self.H + "@@ garbage @@\n-a\n+b\n",
+            "@@ -1 +1 @@\n-a\n+b\n",  # a hunk before any ---/+++ pair
+            "--- a/src/x.ts\n@@ -1 +1 @@\n-a\n+b\n",  # only half a pair
+            self.H + "@@ -1 +1 @@\n-a\nIndex: .github/x\n+b\n",  # junk inside a hunk
+        ):
+            with self.assertRaises(a.AdapterError, msg=p):
+                self.check(p)
+
+
+class ScrubBoundary(unittest.TestCase):
+    def test_a_secret_straddling_the_limit_is_removed_not_cut_in_half(self):
+        secret = "gh" + "p_" + "q" * 36
+        for secret_text in (secret, "password=" + "w" * 60, "xox" + "b-" + "1234567890abcdef"):
+            for offset in (-20, -5, 0, 5):
+                limit = 200
+                text = "x" * (limit - 10 + offset) + " " + secret_text + " tail"
+                out = a.scrub(text, limit)
+                for frag in (secret_text[:12], secret_text[-12:]):
+                    self.assertNotIn(frag, out, f"{secret_text[:6]} @ {offset}")
+
+    def test_an_unterminated_quote_or_key_block_is_removed_to_the_end(self):
+        out = a.scrub('before password="leaky words here with spaces\nnext')
+        self.assertNotIn("leaky", out)
+        self.assertNotIn("spaces", out)
+        self.assertIn("next", out)
+        pem = "-----" + "BEGIN RSA PRIV" + "ATE KEY-----\n" + "MIIBlongbody" * 400
+        out2 = a.scrub("a\n" + pem, 100)
+        self.assertNotIn("MIIB", out2)
 
 
 if __name__ == "__main__":
