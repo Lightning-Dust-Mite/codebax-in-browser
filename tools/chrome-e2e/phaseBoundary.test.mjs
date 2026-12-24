@@ -976,3 +976,147 @@ test("kill-like replay validates the shared record shape: ok/error combos, ack m
     assert.equal(s.boundaries.extracting.verdict, falsy === false ? "PASS" : "FAIL", String(falsy));
   }
 });
+
+const witnessed = (witness, { afterPhase = "cancelled", sentMs = 150, withAfter = true } = {}) => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 140 });
+  o.act("cancel", sentMs, idx);
+  if (withAfter) o.observe({ ...idx, phase: afterPhase, tMs: sentMs + 2 });
+  o.result({ ok: true, ackMs: sentMs + 1 });
+  if (witness) o.witness(witness);
+  return o.record();
+};
+const W = { source: "fixture-tarball-request-open", phase: "downloading", fromMs: 100, toMs: 400 };
+
+test("a witness that the job was in the phase across the send binds an action whose after sample shows another phase", () => {
+  const r = witnessed(W);
+  assert.equal(bindPhase(r).exact, true);
+  assert.match(bindPhase(r).why, /witnessed in downloading by fixture-tarball-request-open/);
+  assert.equal(r.witnesses.length, 1);
+  assert.equal(Object.isFrozen(r.witnesses[0]), true);
+  const noW = witnessed(null);
+  assert.equal(bindPhase(noW).exact, false);
+  assert.match(bindPhase(noW).why, /moved from downloading to cancelled/);
+});
+
+test("a witness also binds a kill that leaves no after sample at all, and only when it covers the send", () => {
+  assert.equal(bindPhase(witnessed(W, { withAfter: false })).exact, true);
+  assert.equal(bindPhase(witnessed(null, { withAfter: false })).exact, false);
+  for (const bad of [
+    { ...W, phase: "extracting" },
+    { ...W, fromMs: 151, toMs: 400 },
+    { ...W, fromMs: 100, toMs: 149 },
+  ]) {
+    const r = witnessed(bad, { withAfter: false });
+    assert.equal(bindPhase(r).exact, false, JSON.stringify(bad));
+  }
+  assert.equal(bindPhase(witnessed({ ...W, fromMs: 150, toMs: 150 })).exact, true, "the interval ends are inclusive");
+});
+
+test("malformed witnesses are refused at record time and fail closed at replay; a stale before sample is not rescued", async () => {
+  const o = createPhaseObserver(idx);
+  for (const bad of [
+    null,
+    "x",
+    {},
+    { ...W, source: "" },
+    { ...W, phase: "cancelled" },
+    { ...W, fromMs: -1 },
+    { ...W, toMs: 50 },
+    { ...W, fromMs: "1" },
+  ])
+    assert.equal(o.witness(bad), false, JSON.stringify(bad));
+  assert.equal(o.record().problems.length, 8);
+  const forged = JSON.parse(JSON.stringify(await cancels()));
+  assert.equal(summariseBoundaryCancel(forged).verdict, "PASS");
+  for (const bad of ["x", { ...W, phase: "bogus" }, { ...W, toMs: 1, fromMs: 2 }, null]) {
+    const set = JSON.parse(JSON.stringify(forged));
+    set[0].witnesses = bad === "x" ? "x" : [bad];
+    assert.notEqual(summariseBoundaryCancel(set).verdict, "PASS", JSON.stringify(bad));
+  }
+  const stale = witnessed(W, { sentMs: 150 });
+  const forgedStale = JSON.parse(JSON.stringify(stale));
+  forgedStale.action.sentMs = 900;
+  forgedStale.witnesses = [{ ...W, toMs: 1000 }];
+  assert.equal(
+    bindPhase(forgedStale).exact,
+    false,
+    "the before sample is 760 ms old, so a witness cannot make it current",
+  );
+});
+
+test("runBoundaryCase passes the send time to the witness source and records its witnesses; a failing source is a problem", async () => {
+  let seen;
+  const w = world(T);
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "sw-terminate",
+    ...w,
+    witnesses: async (info) => {
+      seen = info;
+      return [{ source: "test", phase: "downloading", fromMs: 0, toMs: 1e9 }];
+    },
+    pollMs: 100,
+  });
+  assert.equal(seen.sentMs, r.action.sentMs);
+  assert.equal(r.witnesses.length, 1);
+  const w2 = world(T);
+  const bad = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w2,
+    witnesses: async () => {
+      throw new Error("source died");
+    },
+    pollMs: 100,
+  });
+  assert.match(bad.problems.join(), /witness source failed/);
+  assert.notEqual(summariseBoundaryCancel([bad]).boundaries.downloading.verdict, "PASS");
+});
+
+test("runBoundaryCase fires only once the driver's extra ready condition holds; a ready that never holds fires nothing", async () => {
+  let calls = 0;
+  const w = world(T);
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w,
+    ready: async () => {
+      calls += 1;
+      return calls >= 3;
+    },
+    pollMs: 100,
+  });
+  assert.equal(calls, 3);
+  assert.equal(r.action.before.phase, "downloading");
+  const w2 = world(T);
+  const never = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w2,
+    ready: async () => false,
+    pollMs: 100,
+    maxPolls: 5,
+  });
+  assert.equal(never.action, null);
+  const w3 = world(T);
+  const truthy = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w3,
+    ready: async () => 1,
+    pollMs: 100,
+    maxPolls: 5,
+  });
+  assert.equal(truthy.action, null, "only a boolean true counts");
+});
