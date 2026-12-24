@@ -177,6 +177,93 @@ function putPhase(kill) {
 }
 
 // ---- cancel / release / growth (productPathRun --cancel) ---------------------------------------------------------------------------
+// Producer rules mirrored from productPathCancel.mjs classifyNav (a tripwire checks the markers): a navigation is a proven cancellation
+// only when it was acked, within the declared ack limit, ended `cancelled`, carries no contradicting index reply, error or earliestMs, and
+// its release timings are coherent and proven within the release limit. A negative releaseMs is legitimate (the document was destroyed
+// before the 500 ms poll first saw the terminal status), so it is not a problem on its own.
+const TERMINAL_OTHER = new Set(["complete", "partial", "failed"]);
+const hasValue = (x) => x !== undefined && x !== null;
+
+/** { cls: "ok" | "violation" | "gap", why, ack?, upper? } for one navigation record, against the declared limits. */
+function navVerdict(n, ackLimit, relLimit) {
+  const c = safeGet(n, "cancel");
+  const t = safeGet(n, "terminal");
+  const o = safeGet(n, "offscreen");
+  if (!isObj(c)) return { cls: "gap", why: "no cancel record" };
+  const outcome = safeGet(c, "outcome");
+  if (outcome === "ack-timeout")
+    return { cls: "violation", why: "ack-timeout: the product did not acknowledge the cancel" };
+  if (outcome === "not-running") return { cls: "gap", why: "not-running: no cancellation was exercised" };
+  if (outcome !== "acked") return { cls: "gap", why: `cancel outcome ${JSON.stringify(outcome)} is not acked` };
+  const ack = safeGet(c, "ackLatencyMs");
+  const ackBad = !finite(ack) || ack < 0;
+  const phase = isObj(t) ? (safeGet(t, "phase") ?? null) : null;
+  if (!ackBad && ack > ackLimit) return { cls: "violation", why: `ack took ${ack} ms, above ${ackLimit} ms` };
+  if (TERMINAL_OTHER.has(phase)) return { cls: "violation", why: `acked but the job ended ${phase}, not cancelled` };
+  if (ackBad) return { cls: "gap", why: `unusable ack latency ${String(ack)}` };
+  if (phase !== "cancelled") return { cls: "gap", why: `terminal phase ${JSON.stringify(phase)} is not cancelled` };
+  const ir = safeGet(n, "indexReply");
+  if (hasValue(ir) && (!isObj(ir) || (hasValue(safeGet(ir, "status")) && safeGet(ir, "status") !== "started")))
+    return { cls: "gap", why: "the index reply contradicts a started job" };
+  const err = safeGet(n, "error");
+  if (hasValue(err) && err !== "") return { cls: "gap", why: "the navigation record carries an error" };
+  const seen = safeGet(t, "tMs");
+  const earliest = safeGet(t, "earliestMs");
+  if (earliest !== undefined && (!finite(earliest) || earliest < 0 || earliest > seen))
+    return { cls: "gap", why: "terminal earliestMs is outside 0..tMs" };
+  if (!isObj(o) || !hasValue(safeGet(o, "createdMs"))) return { cls: "gap", why: "no offscreen document observed" };
+  const released = safeGet(o, "released");
+  if (released === false) {
+    const clean =
+      finite(safeGet(o, "createdMs")) &&
+      safeGet(o, "createdMs") >= 0 &&
+      !hasValue(safeGet(o, "destroyedMs")) &&
+      !hasValue(safeGet(o, "releaseMs")) &&
+      !hasValue(safeGet(o, "lifetimeMs"));
+    return clean
+      ? { cls: "violation", why: "the offscreen document was created and never seen released" }
+      : { cls: "gap", why: "inconsistent never-released evidence" };
+  }
+  if (released !== true) return { cls: "gap", why: "the released flag is not a boolean" };
+  const sent = safeGet(c, "sentMs");
+  const created = safeGet(o, "createdMs");
+  const destroyed = safeGet(o, "destroyedMs");
+  const lifetime = safeGet(o, "lifetimeMs");
+  const lifetimeBad =
+    hasValue(lifetime) &&
+    finite(created) &&
+    finite(destroyed) &&
+    created <= destroyed &&
+    (!finite(lifetime) || lifetime < 0 || Math.abs(lifetime - (destroyed - created)) > 1);
+  if (
+    !finite(sent) ||
+    sent < 0 ||
+    !finite(seen) ||
+    !finite(destroyed) ||
+    !finite(created) ||
+    sent > seen ||
+    seen < sent + ack - 0.001 ||
+    created < 0 ||
+    created > destroyed ||
+    lifetimeBad
+  )
+    return {
+      cls: "gap",
+      why: "the release timings are not coherent (sent, acked, terminal observed, created, destroyed, lifetime)",
+    };
+  const releaseMs = safeGet(o, "releaseMs");
+  if (!finite(releaseMs) || Math.abs(releaseMs - (destroyed - seen)) > 1)
+    return { cls: "gap", why: "releaseMs does not match destroyed minus the terminal observation" };
+  if (destroyed - seen > relLimit)
+    return {
+      cls: "violation",
+      why: `offscreen released at least ${destroyed - seen} ms after the terminal status, above ${relLimit} ms`,
+    };
+  if (destroyed - sent > relLimit)
+    return { cls: "gap", why: `release straddles the ${relLimit} ms limit (not proven within it)` };
+  return { cls: "ok", ack, upper: destroyed - sent };
+}
+
 // The cancel summary (.cancel.json) has no run id of its own, so it is linked to the session by re-deriving its key numbers from the raw
 // per-navigation records: the maximum ack latency, the maximum release upper bound (destroyed minus cancel sent) and the counts.
 function cancelEvidence(session, cancel) {
@@ -193,24 +280,23 @@ function cancelEvidence(session, cancel) {
   const problems = [];
   const navs = arr(session, "navs");
   const rows = (navs ?? []).filter(isObj);
-  // measured violations in the raw records stay FAIL whatever the summary says
-  const late = rows.filter(
-    (n) =>
-      finite(safeGet(safeGet(n, "cancel"), "ackLatencyMs")) &&
-      safeGet(safeGet(n, "cancel"), "ackLatencyMs") > ACK_LIMIT_MS,
+  const plan = safeGet(session, "plan");
+  const planLimit = isObj(plan) ? plan.releaseLimitMs : undefined;
+  const lim = isObj(cancel) ? safeGet(cancel, "limits") : undefined;
+  const declAck = isObj(lim) ? lim.ackLimitMs : undefined;
+  const declRel = isObj(lim) ? lim.releaseLimitMs : undefined;
+  // the limits every raw row is judged against: the stricter of the acceptance bound and anything the session or the summary declares
+  const ackLimit = finite(declAck) && declAck > 0 ? Math.min(declAck, ACK_LIMIT_MS) : ACK_LIMIT_MS;
+  const relLimit = Math.min(
+    RELEASE_LIMIT_MS,
+    finite(planLimit) && planLimit > 0 ? planLimit : RELEASE_LIMIT_MS,
+    finite(declRel) && declRel > 0 ? declRel : RELEASE_LIMIT_MS,
   );
-  if (late.length > 0)
+  const verdicts = rows.map((n) => ({ n, v: navVerdict(n, ackLimit, relLimit) }));
+  const violations = verdicts.filter((x) => x.v.cls === "violation");
+  if (violations.length > 0)
     return failed(
-      `${late.length} navigation(s) measured an ack latency above ${ACK_LIMIT_MS} ms (first: navigation ${String(safeGet(late[0], "nav"))})`,
-    );
-  const slow = rows.filter((n) => {
-    const sent = safeGet(safeGet(n, "cancel"), "sentMs");
-    const gone = safeGet(safeGet(n, "offscreen"), "destroyedMs");
-    return finite(sent) && finite(gone) && gone - sent > RELEASE_LIMIT_MS;
-  });
-  if (slow.length > 0)
-    return failed(
-      `${slow.length} navigation(s) released the offscreen document more than ${RELEASE_LIMIT_MS} ms after the cancel was sent`,
+      `${violations.length} navigation(s) measured a violation (first: navigation ${String(safeGet(violations[0].n, "nav"))}: ${violations[0].v.why})`,
     );
   if (!isObj(cancel)) problems.push("cancel summary missing");
   if (safeGet(session, "kind") !== "product-path-session") problems.push("session kind is not product-path-session");
@@ -223,7 +309,6 @@ function cancelEvidence(session, cancel) {
     problems.push(`session outcome ${JSON.stringify(safeGet(session, "outcome"))} is not complete`);
   const err = safeGet(session, "error");
   if (err !== undefined && err !== null && err !== "") problems.push("session carries an error");
-  const plan = safeGet(session, "plan");
   if (!isObj(plan) || plan.navigations !== REQUIRED_CYCLES)
     problems.push(`planned navigations is not ${REQUIRED_CYCLES}`);
   const ids = new Set(rows.map((n) => safeGet(n, "nav")));
@@ -238,41 +323,30 @@ function cancelEvidence(session, cancel) {
     const wrongSha = rows.filter((n) => safeGet(n, "sha") !== navSha(safeGet(n, "nav")));
     if (wrongSha.length > 0)
       problems.push(`${wrongSha.length} navigation(s) carry a sha that is not their deterministic identity`);
-    const bad = rows.filter((n) => {
-      const c = safeGet(n, "cancel");
-      const o = safeGet(n, "offscreen");
-      return !(
-        finite(safeGet(c, "ackLatencyMs")) &&
-        finite(safeGet(c, "sentMs")) &&
-        safeGet(safeGet(n, "terminal"), "phase") === "cancelled" &&
-        safeGet(o, "released") === true &&
-        finite(safeGet(o, "destroyedMs"))
-      );
-    });
-    if (bad.length > 0) problems.push(`${bad.length} navigation(s) are not a measured, cancelled and released record`);
   }
-  const planLimit = isObj(plan) ? plan.releaseLimitMs : undefined;
+  const gaps = verdicts.filter((x) => x.v.cls === "gap");
+  if (gaps.length > 0)
+    problems.push(
+      `${gaps.length} navigation(s) are not a proven cancellation (first: navigation ${String(safeGet(gaps[0].n, "nav"))}: ${gaps[0].v.why})`,
+    );
   if (!(finite(planLimit) && planLimit > 0 && planLimit <= RELEASE_LIMIT_MS))
     problems.push(`session release limit ${String(planLimit)} is not within 0..${RELEASE_LIMIT_MS} ms`);
   if (isObj(cancel)) {
     if (safeGet(cancel, "verdict") !== "PASS")
       problems.push(`cancel verdict ${JSON.stringify(safeGet(cancel, "verdict"))} is not PASS`);
-    const lim = safeGet(cancel, "limits");
-    const ackLimit = isObj(lim) ? lim.ackLimitMs : undefined;
-    const relLimit = isObj(lim) ? lim.releaseLimitMs : undefined;
-    if (!(finite(ackLimit) && ackLimit > 0 && ackLimit <= ACK_LIMIT_MS))
-      problems.push(`ack limit ${String(ackLimit)} is not within 0..${ACK_LIMIT_MS} ms`);
-    if (!(finite(relLimit) && relLimit > 0 && relLimit <= RELEASE_LIMIT_MS))
-      problems.push(`release limit ${String(relLimit)} is not within 0..${RELEASE_LIMIT_MS} ms`);
-    else if (relLimit !== planLimit) problems.push("the cancel summary's release limit differs from the session plan");
+    if (!(finite(declAck) && declAck > 0 && declAck <= ACK_LIMIT_MS))
+      problems.push(`ack limit ${String(declAck)} is not within 0..${ACK_LIMIT_MS} ms`);
+    if (!(finite(declRel) && declRel > 0 && declRel <= RELEASE_LIMIT_MS))
+      problems.push(`release limit ${String(declRel)} is not within 0..${RELEASE_LIMIT_MS} ms`);
+    else if (declRel !== planLimit) problems.push("the cancel summary's release limit differs from the session plan");
     const c = safeGet(cancel, "counts");
     if (!isObj(c)) problems.push("cancel summary has no counts");
     else {
       for (const k of ["expected", "navigations", "cancelled"])
         if (c[k] !== REQUIRED_CYCLES) problems.push(`counts.${k} is ${String(c[k])}, not ${REQUIRED_CYCLES}`);
       for (const k of ZERO_COUNTS) if (c[k] !== 0) problems.push(`counts.${k} is ${String(c[k])}, not 0`);
-      if (coverage) {
-        const maxAck = Math.max(...rows.map((n) => safeGet(safeGet(n, "cancel"), "ackLatencyMs")));
+      if (coverage && gaps.length === 0) {
+        const maxAck = Math.max(...verdicts.map((x) => x.v.ack));
         if (c.maxAckLatencyMs !== maxAck)
           problems.push("counts.maxAckLatencyMs does not match the session (a different run, or edited)");
       }
@@ -280,10 +354,8 @@ function cancelEvidence(session, cancel) {
     const rel = safeGet(cancel, "release");
     if (!isObj(rel) || !finite(rel.provenUpperBoundMaxMs))
       problems.push("cancel summary has no proven release upper bound");
-    else if (coverage) {
-      const upper = Math.max(
-        ...rows.map((n) => safeGet(safeGet(n, "offscreen"), "destroyedMs") - safeGet(safeGet(n, "cancel"), "sentMs")),
-      );
+    else if (coverage && gaps.length === 0) {
+      const upper = Math.max(...verdicts.map((x) => x.v.upper));
       if (rel.provenUpperBoundMaxMs !== upper)
         problems.push("release.provenUpperBoundMaxMs does not match the session (a different run, or edited)");
       if (rel.provenUpperBoundMaxMs > RELEASE_LIMIT_MS)
@@ -293,8 +365,109 @@ function cancelEvidence(session, cancel) {
   if (problems.length > 0) return unverified(join(problems));
   return {
     status: STATUS.PASS,
-    reason: `100 of 100 navigations cancelled (ack and release re-derived from the session), summary matches the session`,
+    reason:
+      "100 of 100 navigations proven cancelled (ack, state, timings and release re-derived from the session), summary matches the session",
   };
+}
+
+// ---- growth (analyze-session.js): linked to the session by re-deriving its series from the session's own samples ------------------
+const SERIES_SAMPLE = { "ext@pre": "pre", "tree@pre": "pre", "ext@post_+0s": "post_+0s", "ext@post_+30s": "post_+30s" };
+const treeMb = (smp) =>
+  isObj(smp) &&
+  safeGet(smp, "failedCount") === 0 &&
+  finite(safeGet(smp, "okCount")) &&
+  safeGet(smp, "okCount") > 0 &&
+  finite(safeGet(smp, "mb"))
+    ? smp.mb
+    : null;
+const extMb = (smp) => {
+  const procs = isObj(smp) ? arr(smp, "procs") : undefined;
+  if (!procs) return null;
+  const ext = procs.filter((q) => isObj(q) && typeof safeGet(q, "kind") === "string" && q.kind.includes("+ext"));
+  if (ext.some((q) => safeGet(q, "status") === "failed")) return null;
+  const ok = ext.filter((q) => safeGet(q, "status") === "ok");
+  if (ok.length === 0) return null;
+  return Math.round(ok.reduce((sum, q) => sum + (finite(q.mb) ? q.mb : 0), 0) * 10) / 10;
+};
+function derivedSeries(session, name) {
+  const want = SERIES_SAMPLE[name];
+  const by = new Map();
+  for (const smp of arr(session, "samples") ?? [])
+    if (isObj(smp) && safeGet(smp, "name") === want && finite(safeGet(smp, "cycle")) && smp.cycle >= 1)
+      by.set(smp.cycle, smp);
+  const pick = name === "tree@pre" ? treeMb : extMb;
+  return Array.from({ length: REQUIRED_CYCLES }, (_, i) => ({ nav: i + 1, mb: pick(by.get(i + 1)) }));
+}
+function derivedRelease(session) {
+  const limit = safeGet(safeGet(session, "plan"), "releaseLimitMs");
+  let within = 0;
+  let late = 0;
+  let not = 0;
+  let observed = 0;
+  const rows = arr(session, "navs") ?? [];
+  for (const n of rows) {
+    const o = safeGet(n, "offscreen");
+    if (!isObj(o) || safeGet(o, "createdMs") === null || safeGet(o, "createdMs") === undefined) continue;
+    observed += 1;
+    if (!safeGet(o, "released") || !finite(safeGet(o, "releaseMs"))) not += 1;
+    else if (o.releaseMs <= limit) within += 1;
+    else late += 1;
+  }
+  return {
+    navigations: rows.length,
+    offscreenObserved: observed,
+    releasedWithinLimit: within,
+    releasedLate: late,
+    notReleased: not,
+    limitMs: limit,
+  };
+}
+
+function growthProblems(session, growth) {
+  const problems = [];
+  if (safeGet(growth, "verdict") !== "PASS")
+    problems.push(`growth verdict ${JSON.stringify(safeGet(growth, "verdict"))} is not PASS`);
+  if (safeGet(growth, "parametersRatified") !== true)
+    problems.push(
+      "growth parameters are proposed, not ratified (parametersRatified is not true): a growth verdict under them is not acceptance",
+    );
+  if (!isObj(session)) return problems;
+  if (safeGet(growth, "sessionOutcome") !== safeGet(session, "outcome"))
+    problems.push("the growth report's session outcome does not match the session");
+  if (!isDeepStrictEqual(safeGet(growth, "perturbations") ?? [], safeGet(session, "perturbations") ?? []))
+    problems.push("the growth report's perturbations do not match the session (a different run)");
+  const rel = safeGet(growth, "release");
+  const want = derivedRelease(session);
+  if (!isObj(rel)) problems.push("the growth report has no release summary");
+  else
+    for (const k of Object.keys(want))
+      if (rel[k] !== want[k])
+        problems.push(`growth release.${k} is ${String(rel[k])}, the session gives ${String(want[k])}`);
+  const primary = arr(growth, "primarySeries");
+  const judgements = safeGet(growth, "judgements");
+  if (!primary || primary.length === 0 || !primary.every((nm) => Object.hasOwn(SERIES_SAMPLE, nm)))
+    problems.push("the growth report has no valid primarySeries");
+  else if (!isObj(judgements)) problems.push("the growth report has no judgements");
+  else
+    for (const nm of primary) {
+      const j = safeGet(judgements, nm);
+      if (!isObj(j)) {
+        problems.push(`no judgement for ${nm}`);
+        continue;
+      }
+      if (j.verdict !== "PASS") problems.push(`${nm} verdict ${String(j.verdict)} is not PASS`);
+      if (j.measured !== REQUIRED_CYCLES)
+        problems.push(`${nm} measured ${String(j.measured)} of ${REQUIRED_CYCLES} points`);
+      if (!finite(j.netMb) || !Number.isInteger(j.longestIncreasingRun))
+        problems.push(`${nm} has no net growth or increasing-run figure`);
+      const got = arr(j, "series");
+      const exp = derivedSeries(session, nm);
+      if (exp.some((pt) => pt.mb === null))
+        problems.push(`${nm}: the session's samples do not give a measured point for every navigation`);
+      else if (!got || !isDeepStrictEqual(got, exp))
+        problems.push(`${nm}: the growth series does not match the session's samples (a different run, or edited)`);
+    }
+  return problems;
 }
 
 function releaseAndGrowth(session, cancel, growth) {
@@ -307,36 +480,99 @@ function releaseAndGrowth(session, cancel, growth) {
   const problems = [];
   if (ce.status !== STATUS.PASS) problems.push(`cancel and release evidence is ${ce.status}: ${ce.reason}`);
   if (gAbsent) problems.push("growth report missing");
-  else {
-    if (safeGet(growth, "verdict") !== "PASS")
-      problems.push(`growth verdict ${JSON.stringify(safeGet(growth, "verdict"))} is not PASS`);
-    if (safeGet(growth, "parametersRatified") !== true)
-      problems.push(
-        "growth parameters are proposed, not ratified (parametersRatified is not true): a growth verdict under them is not acceptance",
-      );
-    if (isObj(session)) {
-      if (safeGet(growth, "sessionOutcome") !== safeGet(session, "outcome"))
-        problems.push("the growth report's session outcome does not match the session");
-      if (!isDeepStrictEqual(safeGet(growth, "perturbations") ?? [], safeGet(session, "perturbations") ?? []))
-        problems.push("the growth report's perturbations do not match the session (a different run)");
-    }
-  }
+  else problems.push(...growthProblems(session, growth));
   if (problems.length > 0) return unverified(join(problems));
   return {
     status: STATUS.PASS,
     reason:
-      "cancel and release verified from the session, growth PASS under ratified parameters, report matches the session",
+      "cancel and release verified from the session, growth PASS under ratified parameters, its series and release summary re-derived from the session's samples",
   };
 }
+
+// ---- quota (storeQuotaRun) ---------------------------------------------------------------------------------------------------------
+export const QUOTA_SCHEMA = "cbx-store-quota-run/1";
+export const QUOTA_SCENARIOS = Object.freeze([
+  "quota-pressure",
+  "budget-lru",
+  "two-tab-put",
+  "delete-verification",
+  "lookup-latency",
+]);
+// The 26 assertion ids storeQuotaRun.mjs pushes (a tripwire reads the runner source and fails if this list drifts).
+export const QUOTA_ASSERTIONS = Object.freeze([
+  "quota-override-applied",
+  "quota-forces-eviction",
+  "eviction-order-lru",
+  "active-snapshot-protected",
+  "pressure-no-corruption",
+  "pressure-survivors-verified",
+  "oversize-put-rejected",
+  "oversize-put-not-visible",
+  "quota-error-no-corruption",
+  "quota-error-pinned-intact",
+  "store-usable-after-quota-error",
+  "quota-error-survivors-verified",
+  "budget-eviction-order-lru",
+  "budget-respected-pinned-kept",
+  "budget-no-corruption",
+  "two-tab-both-puts-ok",
+  "two-tab-one-stored-copy",
+  "two-tab-no-corruption",
+  "two-tab-bytes-verified",
+  "delete-usage-grew-with-puts",
+  "delete-snapshot-verified",
+  "delete-repository-verified",
+  "delete-all-verified",
+  "delete-usage-fell",
+  "lookup-store-filled-near-80-percent",
+  "lookup-reads-correct",
+]);
 
 function quotaRecord(quota) {
   if (quota === undefined || quota === null) return notRun("no storeQuotaRun result supplied");
   if (!isObj(quota)) return unverified("quota result is not an object");
-  const verdict = safeGet(quota, "verdict");
-  if (verdict === "FAIL") return failed("quota run failed");
-  if (verdict === "PASS" && safeGet(quota, "outcome") === "complete")
-    return { status: STATUS.PASS, reason: "quota run complete and PASS" };
-  return unverified("quota run is not a complete PASS");
+  const assertions = arr(quota, "assertions");
+  if (safeGet(quota, "verdict") === "FAIL") return failed("the quota run reports verdict FAIL");
+  const bad = (assertions ?? []).filter((a) => isObj(a) && safeGet(a, "status") === "FAIL");
+  if (bad.length > 0)
+    return failed(
+      `quota assertion(s) failed: ${bad
+        .map((a) => String(safeGet(a, "id")))
+        .slice(0, 4)
+        .join(", ")}`,
+    );
+  const problems = [];
+  if (safeGet(quota, "schema") !== QUOTA_SCHEMA) problems.push(`schema is not ${QUOTA_SCHEMA}`);
+  if (safeGet(quota, "verdict") !== "PASS")
+    problems.push(`verdict ${JSON.stringify(safeGet(quota, "verdict"))} is not PASS`);
+  if (safeGet(quota, "outcome") !== "complete")
+    problems.push(`outcome ${JSON.stringify(safeGet(quota, "outcome"))} is not complete`);
+  if (!isDeepStrictEqual(safeGet(quota, "scenarioErrors"), [])) problems.push("scenarioErrors is not an empty list");
+  const scenarios = safeGet(quota, "scenarios");
+  if (!isObj(scenarios) || !isDeepStrictEqual(Object.keys(scenarios).sort(), [...QUOTA_SCENARIOS].sort()))
+    problems.push(`scenarios are not exactly ${QUOTA_SCENARIOS.join(", ")}`);
+  else
+    for (const nm of QUOTA_SCENARIOS)
+      if (scenarios[nm] === undefined || scenarios[nm] === null) problems.push(`scenario ${nm} has no result`);
+  if (assertions === undefined) problems.push("no assertions list");
+  else {
+    for (const id of QUOTA_ASSERTIONS) {
+      const found = assertions.filter((a) => isObj(a) && safeGet(a, "id") === id);
+      if (found.length !== 1) problems.push(`assertion ${id} appears ${found.length} times (exactly 1 required)`);
+      else if (safeGet(found[0], "status") !== "PASS")
+        problems.push(`assertion ${id} is ${String(safeGet(found[0], "status"))}`);
+    }
+    const unknown = assertions.filter((a) => !isObj(a) || !QUOTA_ASSERTIONS.includes(safeGet(a, "id")));
+    if (unknown.length > 0)
+      problems.push(`${unknown.length} assertion(s) are not among the runner's ${QUOTA_ASSERTIONS.length}`);
+    if (safeGet(quota, "passed") !== assertions.length || safeGet(quota, "failed") !== 0)
+      problems.push("passed and failed do not match the assertions");
+  }
+  if (problems.length > 0) return unverified(join(problems));
+  return {
+    status: STATUS.PASS,
+    reason: "quota run complete: all 26 assertions PASS across the five scenarios, no scenario errors",
+  };
 }
 
 function aggregate(parts) {
