@@ -771,3 +771,208 @@ test("a judge that throws on a recorded after-state is a gap, never a throw and 
   assert.notEqual(s.verdict, "PASS");
   assert.match(s.boundaries.downloading.gaps.join(), /judge threw/);
 });
+
+const liveSet = async () => cancels();
+
+test("hostile in-memory records (Symbol or null-prototype problems/jobId/navIndex, throwing getters) never throw and never PASS", async () => {
+  const hostile = [
+    (r) => Object.assign(r, { problems: [Symbol("x")] }),
+    (r) => Object.assign(r, { problems: [Object.create(null)] }),
+    (r) => Object.assign(r, { jobId: Symbol("a") }),
+    (r) => Object.assign(r, { navIndex: Object.create(null) }),
+    (r) =>
+      Object.defineProperty(r, "schema", {
+        get() {
+          throw new Error("getter");
+        },
+      }),
+    (r) =>
+      Object.defineProperty(r, "action", {
+        get() {
+          throw new Error("getter");
+        },
+      }),
+  ];
+  for (const h of hostile) {
+    const set = (await liveSet()).map((r) => ({ ...r }));
+    h(set[0]);
+    let s;
+    assert.doesNotThrow(() => {
+      s = summariseBoundaryCancel(set);
+    }, h.toString());
+    assert.notEqual(s.verdict, "PASS", h.toString());
+    let k;
+    assert.doesNotThrow(() => {
+      k = summariseBoundaryActions(set, "sw-terminate", { expectAfter: () => true });
+    }, h.toString());
+    assert.notEqual(k.verdict, "PASS");
+  }
+});
+
+test("policy limits cannot be loosened: maxBeforeGapMs above 200 and ackLimitMs above 250 are unusable; tighter values are kept", async () => {
+  assert.throws(() => createPhaseObserver(idx, { maxBeforeGapMs: 201 }), TypeError);
+  assert.doesNotThrow(() => createPhaseObserver(idx, { maxBeforeGapMs: 200 }));
+  const set = JSON.parse(JSON.stringify(await liveSet()));
+  assert.equal(summariseBoundaryCancel(set).verdict, "PASS");
+  set[0].maxBeforeGapMs = 1e300;
+  assert.notEqual(summariseBoundaryCancel(set).verdict, "PASS");
+  set[0].maxBeforeGapMs = 201;
+  assert.notEqual(summariseBoundaryCancel(set).verdict, "PASS");
+  for (const ackLimitMs of [251, 1e12, Number.POSITIVE_INFINITY])
+    assert.notEqual(summariseBoundaryCancel(await liveSet(), { ackLimitMs }).verdict, "PASS", String(ackLimitMs));
+  assert.equal(summariseBoundaryCancel(await liveSet(), { ackLimitMs: 250 }).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(await liveSet(), { ackLimitMs: 20 }).verdict, "PASS");
+  assert.equal(summariseBoundaryCancel(await liveSet(), { ackLimitMs: 19 }).verdict, "FAIL");
+});
+
+test("null options and a null result do not throw", async () => {
+  assert.doesNotThrow(() => summariseBoundaryCancel([], null));
+  assert.doesNotThrow(() => summariseBoundaryActions([], "sw-terminate", null));
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 1 });
+  o.act("cancel", 2, idx);
+  assert.doesNotThrow(() => o.result(null));
+  assert.equal(o.record().action.ok, null);
+});
+
+test("the returned record is deep-frozen, the after-state is a copy, and the judge cannot rewrite it", async () => {
+  const live = { alive: false };
+  const w = world(T);
+  const r = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "indexing",
+    kind: "sw-terminate",
+    ...w,
+    probeAfter: async () => live,
+    pollMs: 100,
+  });
+  assert.equal(Object.isFrozen(r.action), true);
+  assert.equal(Object.isFrozen(r.action.afterProbe), true);
+  live.alive = true;
+  assert.equal(r.action.afterProbe.alive, false, "later driver mutation does not change the record");
+  const set = [r];
+  const s = summariseBoundaryActions(set, "sw-terminate", {
+    expectAfter: (p) => {
+      p.alive = true;
+      return p.alive === false;
+    },
+  });
+  assert.notEqual(s.boundaries.indexing.verdict, "PASS");
+  assert.equal(r.action.afterProbe.alive, false);
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 1 });
+  o.act("sw-terminate", 2, idx);
+  assert.equal(o.probeAfter({ f() {} }), false, "an uncloneable after-state is refused");
+  assert.match(o.record().problems.join(), /cannot be copied/);
+});
+
+test("runBoundaryCase keeps the evidence and marks the record when an injected effect throws or rejects with a hostile value", async () => {
+  for (const bad of [new Error("probe died"), Object.create(null), Symbol("s"), "text"]) {
+    const w = world(T);
+    const r = await runBoundaryCase({
+      jobId: "j",
+      navIndex: 1,
+      phase: "downloading",
+      kind: "cancel",
+      ...w,
+      probeAfter: async () => {
+        throw bad;
+      },
+      pollMs: 100,
+    });
+    assert.equal(r.action.ok, true);
+    assert.match(r.problems.join(), /injected effect failed/);
+    assert.notEqual(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "PASS");
+  }
+  const w2 = world(T);
+  const e = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w2,
+    poll: async () => {
+      throw Object.create(null);
+    },
+    pollMs: 100,
+  });
+  assert.match(e.problems.join(), /injected effect failed/);
+  const w3 = world(T, {
+    reply: {
+      get acknowledged() {
+        throw new Error("getter");
+      },
+    },
+  });
+  const g = await runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...w3,
+    pollMs: 100,
+  });
+  assert.equal(g.action.ok, false);
+});
+
+test("kill-like replay validates the shared record shape: ok/error combos, ack mismatch, mid-record terminal, before/kind mismatch, falsy present after-states", async () => {
+  const kind = "sw-terminate";
+  const mk = async () =>
+    JSON.parse(
+      JSON.stringify([
+        await run("downloading", kind, {}, 1),
+        await run("extracting", kind, {}, 2),
+        await run("indexing", kind, {}, 3),
+      ]),
+    );
+  const judge = { expectAfter: () => true };
+  assert.equal(summariseBoundaryActions(await mk(), kind, judge).verdict, "PASS");
+  const bads = [
+    (r) => {
+      r.action.error = "x";
+    },
+    (r) => {
+      r.action.ok = "true";
+    },
+    (r) => {
+      r.action.ackLatencyMs = 1;
+    },
+    (r) => {
+      r.action.ackMs = r.action.sentMs - 1;
+    },
+    (r) => {
+      r.observations.splice(1, 0, { phase: "cancelled", tMs: r.observations[1].tMs });
+    },
+    (r) => {
+      r.action.before = { phase: "indexing", tMs: r.action.before.tMs };
+    },
+    (r) => {
+      r.action.kind = "offscreen-close";
+    },
+    (r) => {
+      r.action = false;
+    },
+    (r) => {
+      r.action = [];
+    },
+    (r) => {
+      r.observations[0].tMs = Number.POSITIVE_INFINITY;
+    },
+  ];
+  for (const bad of bads) {
+    const set = await mk();
+    bad(set[1]);
+    let s;
+    assert.doesNotThrow(() => {
+      s = summariseBoundaryActions(set, kind, judge);
+    }, bad.toString());
+    assert.notEqual(s.verdict, "PASS", bad.toString());
+  }
+  for (const falsy of [false, 0, ""]) {
+    const set = await mk();
+    set[1].action.afterProbe = falsy;
+    const s = summariseBoundaryActions(set, kind, { expectAfter: (p) => p === false });
+    assert.equal(s.boundaries.extracting.verdict, falsy === false ? "PASS" : "FAIL", String(falsy));
+  }
+});
