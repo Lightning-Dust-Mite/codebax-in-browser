@@ -12,6 +12,8 @@
 // Nothing here launches Chrome, signals a process or touches a runner. A PASS here is a statement about a RECORD, not a real run: the
 // real 100-cycle, 250 ms and 30 s acceptance and Decision N are separate and are not implied.
 
+import { isDeepStrictEqual } from "node:util";
+
 export const PHASE_RECORD_SCHEMA = "cbx-phase-boundary/1";
 /** The running phases of an index job, in order (apps/extension/src/lazy/indexClient.ts IndexPhase; the SW reports downloading,
  * extracting, then the analysis itself). A tripwire test reads that source as text, so a new phase cannot be added silently. */
@@ -59,6 +61,8 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       if (terminalSeen) return refuse(`observation of ${o.phase} after a terminal status`);
       const last = observations[observations.length - 1];
       if (last !== undefined && o.tMs < last.tMs) return refuse(`clock went backwards (${o.tMs} after ${last.tMs})`);
+      if (action !== null && o.tMs < action.sentMs)
+        return refuse(`clock went backwards across the send (observation at ${o.tMs}, send at ${action.sentMs})`);
       if (last !== undefined && RUNNING.has(o.phase) && RUNNING.has(last.phase) && rank(o.phase) < rank(last.phase))
         return refuse(`phase went backwards (${o.phase} after ${last.phase})`);
       observations.push(Object.freeze({ phase: o.phase, tMs: o.tMs }));
@@ -75,17 +79,20 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       if (before === undefined) return refuse("action with no earlier observation");
       if (TERMINAL.has(before.phase)) return refuse(`action after the terminal status ${before.phase}`);
       if (sentMs < before.tMs) return refuse(`action sent at ${sentMs}, before its last observation at ${before.tMs}`);
-      action = { kind, sentMs, before };
+      action = { kind, sentMs, before, beforeIndex: observations.length - 1 };
       return true;
     },
     /** What the action returned: `ok` true and `error` null, or the error text. A swallowed failure is never recorded as ok. */
     result({ ok, error = null, ackMs = null } = {}) {
       if (action === null) return refuse("a result with no action");
       if (ack !== null) return refuse("a second result for the same action");
+      if (typeof ok !== "boolean") return refuse(`result ok is ${text(ok)}, not a boolean`);
+      if (ok === true && error !== null && error !== undefined)
+        return refuse("a successful result that also carries an error");
       if (ackMs !== null && (!finite(ackMs) || ackMs < action.sentMs))
         return refuse(`ack time ${text(ackMs)} is before the send at ${action.sentMs}`);
       ack = {
-        ok: ok === true,
+        ok,
         error: error === null || error === undefined ? null : text(error),
         ackMs,
       };
@@ -108,13 +115,15 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
         problems: [...problems],
       };
       if (action === null) return Object.freeze({ ...rec, action: null });
-      const after = observations.find((x) => x.tMs >= action.sentMs) ?? null;
+      // The first sample accepted AFTER the act call, never the before sample itself (equal clock readings must not blur them).
+      const after = observations[action.beforeIndex + 1] ?? null;
       return Object.freeze({
         ...rec,
         action: {
           kind: action.kind,
           sentMs: action.sentMs,
           before: action.before,
+          beforeIndex: action.beforeIndex,
           after,
           ok: ack?.ok ?? null,
           error: ack?.error ?? null,
@@ -149,24 +158,64 @@ export function bindPhase(rec) {
       why: `the last observation before the send is ${gap} ms old`,
     };
   const bp = a.before.phase;
-  if (bp === BOUNDARY_PHASES[BOUNDARY_PHASES.length - 1]) return { exact: true, phase: bp, why: "last running phase" };
-  if (a.after === null)
+  const aft = a.after;
+  if (aft === null || aft === undefined || typeof aft !== "object")
     return {
       exact: false,
       phase: null,
-      why: "no observation at or after the send",
+      why: "no sample was taken after the send, so the phase at the send is not bracketed",
     };
-  if (a.after.phase === bp)
-    return {
-      exact: true,
-      phase: bp,
-      why: "same phase before and after the send",
-    };
-  return {
-    exact: false,
-    phase: null,
-    why: `the job moved from ${bp} to ${a.after.phase} around the send`,
-  };
+  if (aft.phase === bp) return { exact: true, phase: bp, why: "same phase before and after the send" };
+  // Nothing follows the last running phase except a terminal status, so a before sample in it and a later sample that is the same
+  // phase or terminal cannot hide a phase change.
+  if (bp === BOUNDARY_PHASES[BOUNDARY_PHASES.length - 1] && TERMINAL.has(aft.phase))
+    return { exact: true, phase: bp, why: "last running phase, then a terminal status" };
+  return { exact: false, phase: null, why: `the job moved from ${bp} to ${text(aft.phase)} around the send` };
+}
+
+/** Problems with a serialized record, found by reconciling its action against its own observations. Never throws. */
+function shapeProblems(rec) {
+  const out = [];
+  const obs = rec.observations;
+  let prev = null;
+  obs.forEach((o, i) => {
+    if (o === null || typeof o !== "object" || !finite(o.tMs) || !(RUNNING.has(o.phase) || TERMINAL.has(o.phase))) {
+      out.push(`observation ${i} is malformed`);
+      return;
+    }
+    if (prev !== null) {
+      if (o.tMs < prev.tMs) out.push(`observation ${i} runs the clock backwards`);
+      if (TERMINAL.has(prev.phase)) out.push(`observation ${i} follows a terminal status`);
+      else if (RUNNING.has(o.phase) && rank(o.phase) < rank(prev.phase))
+        out.push(`observation ${i} runs the phase backwards`);
+    }
+    prev = o;
+  });
+  const a = rec.action;
+  if (a === null || a === undefined) return out;
+  if (typeof a !== "object") return [...out, "action is not an object"];
+  if (!finite(a.sentMs)) out.push("send time is not a finite non-negative number");
+  const bi = a.beforeIndex;
+  if (!Number.isInteger(bi) || bi < 0 || bi >= obs.length) out.push("action has no valid before-sample index");
+  else {
+    if (!isDeepStrictEqual(a.before, obs[bi])) out.push("the before sample is not the observation at its index");
+    if (finite(a.sentMs) && finite(obs[bi]?.tMs) && a.sentMs < obs[bi].tMs)
+      out.push("the send is earlier than its before sample");
+    if (a.after !== null && a.after !== undefined && !isDeepStrictEqual(a.after, obs[bi + 1]))
+      out.push("the after sample is not the observation that follows the before sample");
+    if ((a.after === null || a.after === undefined) && obs[bi + 1] !== undefined)
+      out.push("the after sample is missing though one was recorded");
+    if (finite(a.sentMs) && finite(obs[bi + 1]?.tMs) && obs[bi + 1].tMs < a.sentMs)
+      out.push("the after sample is earlier than the send");
+  }
+  if (a.ok !== null && typeof a.ok !== "boolean") out.push("result ok is not a boolean");
+  if (a.ok === true && a.error !== null && a.error !== undefined) out.push("a successful result carries an error");
+  if (a.ackMs !== null && a.ackMs !== undefined) {
+    if (!finite(a.ackMs) || (finite(a.sentMs) && a.ackMs < a.sentMs))
+      out.push("ack time is unusable or before the send");
+    else if (a.ackLatencyMs !== a.ackMs - a.sentMs) out.push("ack latency does not equal ack time minus send time");
+  } else if (a.ackLatencyMs !== null && a.ackLatencyMs !== undefined) out.push("an ack latency without an ack time");
+  return out;
 }
 
 function recordProblems(rec, kind) {
@@ -178,6 +227,11 @@ function recordProblems(rec, kind) {
   for (const p of rec.problems) out.push(`recorder refused evidence: ${p}`);
   if (rec.action === null || rec.action === undefined) out.push("no action was fired");
   else if (rec.action.kind !== kind) out.push(`action kind ${text(rec.action.kind)} is not ${kind}`);
+  try {
+    out.push(...shapeProblems(rec));
+  } catch {
+    out.push("record could not be validated");
+  }
   return out;
 }
 
@@ -206,7 +260,11 @@ export function summariseBoundaryCancel(records, { ackLimitMs = DEFAULTS.ackLimi
       continue;
     }
     const a = rec.action;
-    const term = rec.observations.at(-1);
+    const term = rec.observations.length > a.beforeIndex + 1 ? rec.observations.at(-1) : undefined;
+    if (a.ok === null || a.ok === undefined) {
+      slot.gaps.push(`${key}: no result was recorded for the cancel`);
+      continue;
+    }
     if (a.ok !== true) {
       slot.failures.push(`${key}: cancel not acknowledged (${a.error ?? "no result"})`);
       continue;
@@ -266,7 +324,9 @@ export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
       continue;
     }
     const a = rec.action;
-    if (a.ok !== true || a.error !== null) slot.failures.push(`${key}: ${kind} reported ${a.error ?? "no success"}`);
+    if (a.ok === null || a.ok === undefined) slot.gaps.push(`${key}: no result was recorded for the ${kind}`);
+    else if (a.ok !== true || a.error !== null)
+      slot.failures.push(`${key}: ${kind} reported ${a.error ?? "no success"}`);
     else if (a.afterProbe === null) slot.gaps.push(`${key}: no after-state was recorded`);
     else if (typeof expectAfter !== "function") slot.gaps.push(`${key}: no expectAfter judge supplied`);
     else if (expectAfter(a.afterProbe) !== true)
@@ -300,6 +360,18 @@ export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
  * job passes that phase unobserved the action is never fired and the record says so (no action, so never PASS). Stops at a terminal
  * status or after `maxPolls`. An exception from `act` is recorded as a failed result, never swallowed.
  */
+/** The explicit acknowledgement contract: the action must resolve to `{ acknowledged: true }` (and, when it echoes a job id, the same
+ * one). A resolved undefined, `true`, `{ ok: true }`, `{ acknowledged: false }` or a reply for another job is NOT an acknowledgement. */
+function acknowledgement(reply, jobId, now) {
+  if (reply === null || typeof reply !== "object")
+    return { ok: false, error: `no explicit acknowledgement (reply was ${text(reply)})` };
+  if (reply.acknowledged !== true)
+    return { ok: false, error: `action did not acknowledge (acknowledged is ${text(reply.acknowledged)})` };
+  if (reply.jobId !== undefined && reply.jobId !== jobId)
+    return { ok: false, error: `acknowledgement is for job ${text(reply.jobId)}, not ${jobId}` };
+  return { ok: true, ackMs: now() };
+}
+
 export async function runBoundaryCase({
   jobId,
   navIndex,
@@ -330,7 +402,7 @@ export async function runBoundaryCase({
           // Start the action, then read the status again BEFORE waiting for its reply: that read is the "after" side of the bracket, so
           // it is taken while the action is still in flight rather than after the job has already moved on because of it.
           const pending = (async () => act())().then(
-            () => ({ ok: true, ackMs: now() }),
+            (reply) => acknowledgement(reply, jobId, now),
             (e) => ({
               ok: false,
               error: e instanceof Error ? e.message : String(e),
