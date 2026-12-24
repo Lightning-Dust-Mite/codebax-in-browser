@@ -9,6 +9,8 @@ import {
   classifyKillCoverage,
   DEFAULT_PRIMARY,
   expectedAfterKill,
+  GROWTH_AUTHORITY_REASON,
+  growthEvidenceProblems,
   KILL_SCHEMA,
   NO_PRODUCER,
   navSha,
@@ -25,6 +27,11 @@ import {
 // another tool's internals (tool-boundaries.mjs), so the fixtures below are hand-built to the producers' shapes; the tripwire tests at the end
 // read the producer sources as text and fail if a shape this file relies on changes.
 const st = (r, k) => r.criteria[k].status;
+// The growth criterion is never PASS (no trusted owner decision exists). The evidence-derivation tests keep their positive and negative
+// controls through this view: PASS means the only remaining problem is the missing authority, anything else is the real status.
+const evidenceView = (c) =>
+  c.status === STATUS.NOT_VERIFIED && c.reason === GROWTH_AUTHORITY_REASON ? STATUS.PASS : c.status; // PASS = evidence clean
+const relSt = (r) => evidenceView(r.criteria["release-30s-and-no-growth"]);
 const clone = (x) => structuredClone(x);
 const GOAL_NAMES = {
   "browser-kill-at-put-phase": "NOT_VERIFIED",
@@ -364,7 +371,7 @@ test("REPRODUCTION: {cancel:{verdict:PASS}, growth:{verdict:PASS}} with no sessi
   const r = classifyKillCoverage({ cancel: { verdict: "PASS" }, growth: { verdict: "PASS" } });
   assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED);
   assert.equal(st(r, "cancel-ack-250ms"), STATUS.NOT_VERIFIED);
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.equal(relSt(r), STATUS.NOT_VERIFIED);
   assert.match(r.criteria["cancel-ack-250ms-fixed-delay"].reason, /session record missing/);
 });
 
@@ -374,27 +381,53 @@ test("a real-shaped 100-navigation cancel session is PASS for the fixed-delay ac
   assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS);
   assert.equal(st(r, "cancel-ack-250ms"), STATUS.NOT_VERIFIED);
   assert.match(r.criteria["cancel-ack-250ms"].reason, /one point .* not at each analysis boundary/);
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED); // no growth report
+  assert.equal(relSt(r), STATUS.NOT_VERIFIED); // no growth report
 });
 
-test("release and no growth: the real growth report (parametersRatified false) is never enough; a ratified one with a matching session is", () => {
+test("release and no growth: acceptance needs an owner decision no input can carry, so a clean report is never PASS", () => {
   const s = session100();
-  const real = classifyKillCoverage({
+  for (const flag of [false, undefined, null, true, "true", 1, {}, [], "yes"]) {
+    const r = classifyKillCoverage({
+      session: s,
+      cancel: cancelOf(s),
+      growth: growthOf(s, { parametersRatified: flag }),
+    });
+    const c = r.criteria["release-30s-and-no-growth"];
+    assert.equal(c.status, STATUS.NOT_VERIFIED, `parametersRatified ${JSON.stringify(flag)}`);
+    assert.equal(c.reason, GROWTH_AUTHORITY_REASON, `parametersRatified ${JSON.stringify(flag)}`);
+  }
+});
+
+test("REPRODUCTION: flipping only parametersRatified from false to true does not change the criterion", () => {
+  const s = session100();
+  const off = classifyKillCoverage({
     session: s,
     cancel: cancelOf(s),
     growth: growthOf(s, { parametersRatified: false }),
   });
-  assert.equal(st(real, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
-  assert.match(real.criteria["release-30s-and-no-growth"].reason, /not ratified/);
-  const ratified = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s) });
-  assert.equal(st(ratified, "release-30s-and-no-growth"), STATUS.PASS);
-  assert.equal(
-    st(
-      classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { parametersRatified: undefined }) }),
-      "release-30s-and-no-growth",
-    ),
-    STATUS.NOT_VERIFIED,
-  );
+  const on = classifyKillCoverage({
+    session: s,
+    cancel: cancelOf(s),
+    growth: growthOf(s, { parametersRatified: true }),
+  });
+  assert.deepEqual(on.criteria["release-30s-and-no-growth"], off.criteria["release-30s-and-no-growth"]);
+  assert.equal(st(on, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.deepEqual(growthEvidenceProblems(s, growthOf(s, { parametersRatified: true })), []); // the evidence itself is clean
+  assert.deepEqual(growthEvidenceProblems(s, growthOf(s, { parametersRatified: false })), []); // and the flag is not part of it
+});
+
+test("a real growth failure stays FAIL whatever the ratification field says", () => {
+  const s = session100({
+    mutate: (x) => (x.samples = x.samples.map((smp) => (smp.name === "post_+0s" ? rising(smp) : smp))),
+  });
+  for (const flag of [true, false]) {
+    const r = classifyKillCoverage({
+      session: s,
+      cancel: cancelOf(s),
+      growth: growthOf(s, { parametersRatified: flag }),
+    });
+    assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL, String(flag));
+  }
 });
 
 test("short, long, duplicated and out-of-range sessions are NOT_VERIFIED", () => {
@@ -411,7 +444,7 @@ test("short, long, duplicated and out-of-range sessions are NOT_VERIFIED", () =>
     const s = session100({ mutate });
     const r = classifyKillCoverage({ session: s, cancel: cancelOf(s) });
     assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED, name);
-    assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED, name);
+    assert.equal(relSt(r), STATUS.NOT_VERIFIED, name);
   }
 });
 
@@ -430,7 +463,7 @@ test("relaxed thresholds are NOT_VERIFIED, whether the summary or the session pl
   assert.equal(st(relaxedAck, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED);
   const slow = session100({ mutate: (x) => (x.plan.releaseLimitMs = 120_000) });
   const relaxedRelease = classifyKillCoverage({ session: slow, cancel: cancelOf(slow), growth: growthOf(slow) });
-  assert.equal(st(relaxedRelease, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.equal(relSt(relaxedRelease), STATUS.NOT_VERIFIED);
   assert.match(relaxedRelease.criteria["cancel-ack-250ms-fixed-delay"].reason, /release limit 120000/);
   const zero = classifyKillCoverage({ session: s, cancel: cancelOf(s, { ackLimitMs: 0 }) });
   assert.notEqual(st(zero, "cancel-ack-250ms-fixed-delay"), STATUS.PASS);
@@ -452,14 +485,14 @@ test("mismatched, edited or foreign records are NOT_VERIFIED", () => {
     cancel: cancelOf(s),
     growth: growthOf(s, { perturbations: ["service worker stopped before navigation 5"] }),
   });
-  assert.equal(st(growthOther, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.equal(relSt(growthOther), STATUS.NOT_VERIFIED);
   assert.match(growthOther.criteria["release-30s-and-no-growth"].reason, /perturbations do not match/);
   const growthOutcome = classifyKillCoverage({
     session: s,
     cancel: cancelOf(s),
     growth: growthOf(s, { sessionOutcome: "aborted" }),
   });
-  assert.equal(st(growthOutcome, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.equal(relSt(growthOutcome), STATUS.NOT_VERIFIED);
 });
 
 test("wrong arm, state or identity of the session is NOT_VERIFIED", () => {
@@ -476,7 +509,7 @@ test("wrong arm, state or identity of the session is NOT_VERIFIED", () => {
     const s = session100({ mutate });
     const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s) });
     assert.notEqual(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS, name);
-    assert.notEqual(st(r, "release-30s-and-no-growth"), STATUS.PASS, name);
+    assert.notEqual(relSt(r), STATUS.PASS, name);
   }
 });
 
@@ -485,22 +518,16 @@ test("explicit cancel, release and growth failures stay FAIL", () => {
   const r = classifyKillCoverage({ session: late, cancel: cancelOf(late), growth: growthOf(late) });
   assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.FAIL);
   assert.equal(st(r, "cancel-ack-250ms"), STATUS.FAIL);
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.equal(relSt(r), STATUS.FAIL);
   assert.equal(st(classifyKillCoverage({ cancel: { verdict: "FAIL" } }), "cancel-ack-250ms-fixed-delay"), STATUS.FAIL);
   const s = session100();
   assert.equal(
-    st(
-      classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { verdict: "FAIL" }) }),
-      "release-30s-and-no-growth",
-    ),
+    relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { verdict: "FAIL" }) })),
     STATUS.FAIL,
   );
   const short = session100({ mutate: (x) => x.navs.pop() });
   assert.equal(
-    st(
-      classifyKillCoverage({ session: short, cancel: cancelOf(short), growth: { verdict: "FAIL" } }),
-      "release-30s-and-no-growth",
-    ),
+    relSt(classifyKillCoverage({ session: short, cancel: cancelOf(short), growth: { verdict: "FAIL" } })),
     STATUS.FAIL,
   );
   assert.equal(
@@ -522,7 +549,7 @@ test("a measured late ack or late release in the raw records stays FAIL even whe
   });
   const editedRelease = { ...cancelOf(session100()), verdict: "PASS" };
   const r = classifyKillCoverage({ session: lateRelease, cancel: editedRelease });
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.equal(relSt(r), STATUS.FAIL);
   assert.match(
     r.criteria["release-30s-and-no-growth"].reason,
     /released at least 30500 ms after the terminal status, above 30000 ms/,
@@ -533,7 +560,7 @@ test("malformed growth and cancel records are NOT_VERIFIED, not PASS", () => {
   const s = session100();
   for (const bad of ["PASS", [], 0, { verdict: "pass" }, { verdict: 1 }, {}, null]) {
     const g = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: bad });
-    assert.notEqual(st(g, "release-30s-and-no-growth"), STATUS.PASS, JSON.stringify(bad));
+    assert.notEqual(relSt(g), STATUS.PASS, JSON.stringify(bad));
   }
   for (const bad of ["PASS", [], 0]) {
     const c = classifyKillCoverage({ session: s, cancel: bad });
@@ -626,7 +653,7 @@ test("REPRODUCTION: a valid session mutated on ONE non-maximum navigation, summa
   const timeout = session100({ mutate: (x) => (x.navs[0].cancel = { ...x.navs[0].cancel, outcome: "ack-timeout" }) });
   const t = classifyKillCoverage({ session: timeout, cancel: summary });
   assert.equal(st(t, "cancel-ack-250ms-fixed-delay"), STATUS.FAIL);
-  assert.equal(st(t, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.equal(relSt(t), STATUS.FAIL);
   assert.match(t.criteria["cancel-ack-250ms-fixed-delay"].reason, /ack-timeout/);
   // a negative ack latency on a row that is not the maximum: an unusable latency is a gap in the producer, so NOT_VERIFIED
   const negative = session100({ mutate: (x) => (x.navs[40].cancel = { ...x.navs[40].cancel, ackLatencyMs: -5 }) });
@@ -669,7 +696,7 @@ test("each navigation must be a proven cancellation by the producer's own rules:
     if (name === "no cancel record") s.navs[40] = nav;
     const r = classifyKillCoverage({ session: s, cancel: summary });
     assert.notEqual(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS, name);
-    assert.notEqual(st(r, "release-30s-and-no-growth"), STATUS.PASS, name);
+    assert.notEqual(relSt(r), STATUS.PASS, name);
     assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED, name);
   }
 });
@@ -702,7 +729,7 @@ test("explicit per-navigation violations stay FAIL: ended complete, never releas
     mutate: (x) =>
       (x.navs[20] = navRec(21, { offscreen: { destroyedMs: 136_000, releaseMs: 34_500, lifetimeMs: 35_600 } })),
   });
-  assert.equal(st(classifyKillCoverage({ session: late, cancel: summary }), "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.equal(relSt(classifyKillCoverage({ session: late, cancel: summary })), STATUS.FAIL);
 });
 
 test("a legitimate negative releaseMs (destroyed before the poll saw the terminal status) is still a PASS", () => {
@@ -731,13 +758,10 @@ test("REPRODUCTION: an unrelated ratified growth PASS with the same outcome and 
   const s = session100();
   const other = session100({ mutate: (x) => (x.samples = x.samples.map((smp) => ({ ...smp, mb: smp.mb + 123 }))) });
   const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(other) });
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.equal(relSt(r), STATUS.NOT_VERIFIED);
   assert.match(r.criteria["release-30s-and-no-growth"].reason, /does not match the session's samples/);
   // and the genuine report for the same session passes under ratified parameters
-  assert.equal(
-    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s) }), "release-30s-and-no-growth"),
-    STATUS.PASS,
-  );
+  assert.equal(relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s) })), STATUS.PASS);
 });
 
 test("growth must carry actual growth evidence linked to the session", () => {
@@ -823,30 +847,23 @@ test("growth must carry actual growth evidence linked to the session", () => {
         }),
     ],
     ["no release summary", () => growthOf(s, { release: undefined })],
-    ["unratified parameters", () => growthOf(s, { parametersRatified: false })],
     ["other session outcome", () => growthOf(s, { sessionOutcome: "aborted" })],
     ["other perturbations", () => growthOf(s, { perturbations: ["service worker stopped before navigation 3"] })],
   ];
   for (const [name, make] of rows)
     assert.equal(
-      st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: make() }), "release-30s-and-no-growth"),
+      relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: make() })),
       STATUS.NOT_VERIFIED,
       name,
     );
   const noSamples = session100({ mutate: (x) => (x.samples = []) });
   assert.equal(
-    st(
-      classifyKillCoverage({ session: noSamples, cancel: cancelOf(noSamples), growth: growthOf(s) }),
-      "release-30s-and-no-growth",
-    ),
+    relSt(classifyKillCoverage({ session: noSamples, cancel: cancelOf(noSamples), growth: growthOf(s) })),
     STATUS.NOT_VERIFIED,
   );
   // an explicit growth FAIL stays FAIL beside a broken linkage
   assert.equal(
-    st(
-      classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: { verdict: "FAIL" } }),
-      "release-30s-and-no-growth",
-    ),
+    relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: { verdict: "FAIL" } })),
     STATUS.FAIL,
   );
 });
@@ -857,8 +874,7 @@ test("REPRODUCTION: a valid primary judgement with only longestIncreasingRun, ne
     growthOf(s, {
       judgements: { "tree@pre": { ...judged(s, "tree@pre"), ...patch }, "ext@post_+0s": judged(s, "ext@post_+0s") },
     });
-  const verdict = (g) =>
-    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: g }), "release-30s-and-no-growth");
+  const verdict = (g) => relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: g }));
   assert.equal(verdict(mk({})), STATUS.PASS);
   for (const bad of [-1, 101, 0, 1.5, Number.NaN, "5", null, undefined])
     assert.equal(verdict(mk({ longestIncreasingRun: bad })), STATUS.NOT_VERIFIED, `run ${String(bad)}`);
@@ -891,7 +907,7 @@ test("growth is re-judged from the session's own samples: a measured violation i
     judgements: { "tree@pre": { ...judged(session100(), "tree@pre") }, "ext@post_+0s": judged(s, "ext@post_+0s") },
   });
   const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: claimsPass });
-  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.equal(relSt(r), STATUS.FAIL);
   assert.match(r.criteria["release-30s-and-no-growth"].reason, /tree@pre/);
   assert.equal(r.overall, STATUS.FAIL);
 });
@@ -937,7 +953,7 @@ test("samples the analyzer's own validator would refuse are never a measured poi
   for (const [name, f] of rows) {
     const s = mutated(f);
     const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s0) });
-    assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED, name);
+    assert.equal(relSt(r), STATUS.NOT_VERIFIED, name);
     assert.match(
       r.criteria["release-30s-and-no-growth"].reason,
       /do not give a measured, sound point|does not match the session's samples/,
@@ -959,17 +975,11 @@ test("rounding follows the analyzer: the extension point is round(sum * 10) / 10
   const series = seriesOf(s, "ext@post_+0s");
   assert.equal(series[6].mb, 40.1); // 20.04 + 20.04 = 40.08 -> round(sum * 10) / 10 = 40.1
   const right = growthOf(s, { judgements: { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judgeOf(series) } });
-  assert.equal(
-    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: right }), "release-30s-and-no-growth"),
-    STATUS.PASS,
-  );
+  assert.equal(relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: right })), STATUS.PASS);
   const wrong = JSON.parse(JSON.stringify(series));
   wrong[6] = { nav: 7, mb: 40.08 }; // unrounded
   const bad = growthOf(s, { judgements: { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judgeOf(wrong) } });
-  assert.equal(
-    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: bad }), "release-30s-and-no-growth"),
-    STATUS.NOT_VERIFIED,
-  );
+  assert.equal(relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: bad })), STATUS.NOT_VERIFIED);
 });
 
 test("growth thresholds must be the analyzer's proposed parameters; relaxed or missing ones are NOT_VERIFIED", () => {
@@ -982,10 +992,7 @@ test("growth thresholds must be the analyzer's proposed parameters; relaxed or m
     { netBoundMb: 10, maxIncreasingRun: 10, block: 1 },
   ])
     assert.equal(
-      st(
-        classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { thresholds }) }),
-        "release-30s-and-no-growth",
-      ),
+      relSt(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { thresholds }) })),
       STATUS.NOT_VERIFIED,
       JSON.stringify(thresholds),
     );
@@ -997,8 +1004,10 @@ const rising = (smp) => {
   const procs = smp.procs.map((q) => (q.kind.includes("+ext") ? { ...q, mb: 60 + smp.cycle } : q));
   return { ...smp, procs, mb: Math.round(procs.reduce((a, q) => a + (q.status === "ok" ? q.mb : 0), 0) * 10) / 10 };
 };
-const releaseOf = (session, growth) =>
-  classifyKillCoverage({ session, cancel: cancelOf(session), growth }).criteria["release-30s-and-no-growth"];
+const releaseOf = (session, growth) => {
+  const c = classifyKillCoverage({ session, cancel: cancelOf(session), growth }).criteria["release-30s-and-no-growth"];
+  return { ...c, status: evidenceView(c) };
+};
 
 test("REPRODUCTION: a subset or repeat of the primary series cannot hide a failing series", () => {
   const s = session100();
@@ -1086,7 +1095,7 @@ test("the producer's validateSession: one malformed field at a time can never yi
   for (const [name, mutate] of rows) {
     const s = session100({ mutate });
     const r = classifyKillCoverage({ session: s, cancel: cancelOf(session100()), growth: growthOf(session100()) });
-    assert.notEqual(st(r, "release-30s-and-no-growth"), STATUS.PASS, name);
+    assert.notEqual(relSt(r), STATUS.PASS, name);
     assert.notEqual(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS, name);
     assert.notEqual(r.overall, STATUS.PASS, name);
   }
@@ -1098,12 +1107,8 @@ test("the producer's validateSession: one malformed field at a time can never yi
     ].reason,
     /validateSession.*navs\[60\] malformed/,
   );
-  // the unmutated record is a valid session and still passes
-  assert.equal(
-    classifyKillCoverage({ session: session100(), cancel: cancelOf(session100()), growth: growthOf(session100()) })
-      .criteria["release-30s-and-no-growth"].status,
-    STATUS.PASS,
-  );
+  // the unmutated record is a valid session: its evidence is clean (only the owner authority is missing)
+  assert.equal(releaseOf(session100(), growthOf(session100())).status, STATUS.PASS);
 });
 
 test("sessionProblems is empty for the producer-shaped fixture and names the problem otherwise", () => {
