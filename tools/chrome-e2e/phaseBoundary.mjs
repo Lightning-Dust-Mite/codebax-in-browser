@@ -60,6 +60,7 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
   if (typeof jobId !== "string" || jobId === "" || !Number.isInteger(navIndex) || navIndex < 1)
     throw new TypeError("identity needs a non-empty string jobId and an integer navIndex >= 1");
   const observations = [];
+  const witnesses = [];
   const problems = [];
   let action = null;
   let ack = null;
@@ -130,6 +131,21 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       };
       return true;
     },
+    /**
+     * Independent evidence that the job was in `phase` for the whole interval [fromMs, toMs] on the SAME clock, from a source other than
+     * the status polls (for example the fixture server holding the tarball request open: the download phase cannot end before the server
+     * has sent the last byte). Used only to bind an action whose after sample shows a changed phase (a cancel takes effect at once, so
+     * the next status read already says cancelled).
+     */
+    witness(w) {
+      if (w === null || typeof w !== "object") return refuse("witness is not an object");
+      if (typeof w.source !== "string" || w.source === "") return refuse("witness has no source");
+      if (!RUNNING.has(w.phase)) return refuse(`witness phase ${text(w.phase)} is not a running phase`);
+      if (!finite(w.fromMs) || !finite(w.toMs) || w.toMs < w.fromMs)
+        return refuse("witness interval is not a finite ordered pair");
+      witnesses.push(Object.freeze({ source: w.source, phase: w.phase, fromMs: w.fromMs, toMs: w.toMs }));
+      return true;
+    },
     /** What was observed about the target after the action (alive/absent, document count, ...). Any plain object; judged by the summary. */
     probeAfter(state) {
       if (action === null) return refuse("an after-probe with no action");
@@ -152,6 +168,7 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
         navIndex,
         maxBeforeGapMs,
         observations: [...observations],
+        witnesses: [...witnesses],
         problems: [...problems],
       };
       if (action === null) return deepFreeze({ ...rec, action: null });
@@ -208,17 +225,50 @@ export function bindPhase(rec) {
     };
   const bp = a.before.phase;
   const aft = a.after;
-  if (aft === null || aft === undefined || typeof aft !== "object")
+  // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send even when the
+  // status reads around it cannot (a cancel takes effect before the next read; a killed worker has no next read at all).
+  // A witness is dropped when the record's own observations contradict it: any running-phase sample inside its interval that shows a
+  // different phase (a terminal sample is not a contradiction: a cancel ends the job inside the interval it just aborted).
+  const contradicted = (x) =>
+    (Array.isArray(rec.observations) ? rec.observations : []).some(
+      (o) =>
+        o !== null &&
+        typeof o === "object" &&
+        RUNNING.has(o.phase) &&
+        o.phase !== x.phase &&
+        o.tMs >= x.fromMs &&
+        o.tMs <= x.toMs,
+    );
+  const w = (Array.isArray(rec.witnesses) ? rec.witnesses : []).find(
+    (x) =>
+      x !== null &&
+      typeof x === "object" &&
+      x.phase === bp &&
+      finite(x.fromMs) &&
+      finite(x.toMs) &&
+      x.fromMs <= a.sentMs &&
+      a.sentMs <= x.toMs &&
+      !contradicted(x),
+  );
+  const witnessed = {
+    exact: true,
+    phase: bp,
+    why: `witnessed in ${bp} by ${w === undefined ? "?" : text(w.source)} across the send`,
+  };
+  if (aft === null || aft === undefined || typeof aft !== "object") {
+    if (w !== undefined) return witnessed;
     return {
       exact: false,
       phase: null,
       why: "no sample was taken after the send, so the phase at the send is not bracketed",
     };
+  }
   if (aft.phase === bp) return { exact: true, phase: bp, why: "same phase before and after the send" };
   // Nothing follows the last running phase except a terminal status, so a before sample in it and a later sample that is the same
   // phase or terminal cannot hide a phase change.
   if (bp === BOUNDARY_PHASES[BOUNDARY_PHASES.length - 1] && TERMINAL.has(aft.phase))
     return { exact: true, phase: bp, why: "last running phase, then a terminal status" };
+  if (w !== undefined) return witnessed;
   return { exact: false, phase: null, why: `the job moved from ${bp} to ${text(aft.phase)} around the send` };
 }
 
@@ -282,6 +332,22 @@ function recordProblems(rec, kind) {
   if (typeof rec.jobId !== "string" || rec.jobId === "") out.push("record has no jobId");
   if (!Number.isInteger(rec.navIndex) || rec.navIndex < 1) out.push("record has no valid navIndex");
   if (!withinCeiling(rec.maxBeforeGapMs, DEFAULTS.maxBeforeGapMs)) out.push("record has no usable maxBeforeGapMs");
+  if (rec.witnesses !== undefined) {
+    if (!Array.isArray(rec.witnesses)) out.push("witnesses is not a list");
+    else
+      rec.witnesses.forEach((w, i) => {
+        const okShape =
+          w !== null &&
+          typeof w === "object" &&
+          typeof w.source === "string" &&
+          w.source !== "" &&
+          RUNNING.has(w.phase) &&
+          finite(w.fromMs) &&
+          finite(w.toMs) &&
+          w.toMs >= w.fromMs;
+        if (!okShape) out.push(`witness ${i} is malformed`);
+      });
+  }
   for (const p of rec.problems)
     out.push(`recorder refused evidence: ${typeof p === "string" ? p : "(non-string problem)"}`);
   if (rec.action === null || rec.action === undefined) out.push("no action was fired");
@@ -487,6 +553,8 @@ export async function runBoundaryCase({
   poll,
   act,
   probeAfter,
+  witnesses,
+  ready,
   now,
   sleep,
   pollMs = 10,
@@ -503,7 +571,8 @@ export async function runBoundaryCase({
       const tMs = now();
       if (seen !== null && seen !== undefined) {
         const accepted = obs.observe({ ...id, phase: seen, tMs });
-        if (accepted && !fired && seen === phase) {
+        // `ready` is an extra condition of the driver (for example: an independent signal that pins the phase) that must hold as well.
+        if (accepted && !fired && seen === phase && (typeof ready !== "function" || (await ready()) === true)) {
           fired = true;
           const sentMs = now();
           if (obs.act(kind, sentMs, id)) {
@@ -533,6 +602,13 @@ export async function runBoundaryCase({
   } catch (e) {
     // An injected effect (poll, now, sleep, probeAfter) threw: keep the evidence gathered so far and mark the record, never PASS.
     obs.note(`an injected effect failed (${errText(e)})`);
+  }
+  if (typeof witnesses === "function") {
+    try {
+      for (const w of await witnesses({ sentMs: obs.record().action?.sentMs ?? null })) obs.witness(w);
+    } catch (e) {
+      obs.note(`the witness source failed (${errText(e)})`);
+    }
   }
   return obs.record();
 }
