@@ -6,7 +6,15 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { awaitMarker, parseMarker, raceWithTimeout, trackChild } from "./readyMarker.mjs";
+import {
+  awaitMarker,
+  CHILD_MAX_LIFE_MS,
+  fixtureSource,
+  parseMarker,
+  raceWithTimeout,
+  trackChild,
+  withBoundedChild,
+} from "./readyMarker.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BUNDLE = "/var/folders/xw/T/cbx-kill-bundle-FSBqb5";
@@ -439,9 +447,154 @@ test("the signal test uses the protocol: atomic marker write, bounded monotonic 
   assert.match(src, /trackChild\(child\)/);
   assert.match(src, /raceWithTimeout\(/);
   assert.match(src, /performance\.now/);
-  assert.match(src, /renameSync\(/);
+  const lib = readFileSync(path.join(here, "readyMarker.mjs"), "utf8");
+  assert.match(lib, /renameSync\(/);
+  assert.doesNotMatch(src, /writeFileSync\(\s*script,\s*`/);
   assert.doesNotMatch(src, /while \(!existsSync\(marker\)/);
   assert.doesNotMatch(src, /Promise\.race\(\[exited/);
   assert.doesNotMatch(src, /now: Date\.now/);
-  assert.match(src, /finally \{[\s\S]*child\.kill\("SIGKILL"\)/);
+  assert.match(src, /withBoundedChild\(child, tracked, async \(\) => \{/);
+  assert.match(src, /fixtureSource\(\{ lib, marker \}\)/);
+  assert.doesNotMatch(src, /setInterval\(\(\) => \{\}, 1000\)/);
+});
+
+// ---- the child cannot outlive a failed or dead parent without bound, and the parent never leaves its own child running ----
+
+const FIX = { lib: "/repo/tools/chrome-e2e/recoveryKillLib.mjs", marker: "/var/folders/xw/T/cbx-sigtest-AbC123/ready" };
+
+test("fixtureSource: atomic publish, then keepalive, then a bounded self-end that cleans up and exits 99", () => {
+  const s = fixtureSource(FIX);
+  const at = (needle) => s.indexOf(needle);
+  assert.ok(at("installSignalHandlers({ proc: process, cleanup })") > 0);
+  assert.ok(at("installSignalHandlers(") < at("mkdtempSync(path.join(tmpdir()"), "handlers before the temp dir exists");
+  assert.ok(at("dirs.add(bundle)") < at("writeFileSync("), "the dir is tracked before readiness is announced");
+  assert.ok(
+    at(`writeFileSync(${JSON.stringify(`${FIX.marker}.tmp`)}`) < at("renameSync("),
+    "temporary write, then rename",
+  );
+  assert.ok(at("renameSync(") < at("setInterval("));
+  assert.match(s, /bundle \+ "\\n"/);
+  assert.ok(at("setInterval(") < at("setTimeout("));
+  const timer = s.slice(at("setTimeout("));
+  assert.match(timer, /cleanup\(\);\s*process\.exit\(99\);\s*\}, 120000\);/);
+  assert.equal(CHILD_MAX_LIFE_MS, 120_000);
+  assert.equal(s.split("setInterval(").length, 2);
+  assert.equal(s.split("setTimeout(").length, 2);
+  assert.match(s, new RegExp(`from ${JSON.stringify(FIX.lib).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+});
+
+test("fixtureSource rejects an unbounded or malformed configuration and generates nothing", () => {
+  for (const maxLifeMs of [0, 999, -1, 600_001, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "120000", null, Infinity])
+    assert.throws(() => fixtureSource({ ...FIX, maxLifeMs }), RangeError, String(maxLifeMs));
+  for (const lib of [undefined, "", "relative/lib.mjs", "/a\nb", "/a\0b", 5])
+    assert.throws(() => fixtureSource({ ...FIX, lib }), RangeError, String(lib));
+  for (const marker of [undefined, "", "ready", "/a\rb", {}])
+    assert.throws(() => fixtureSource({ ...FIX, marker }), RangeError, String(marker));
+  assert.match(fixtureSource({ ...FIX, maxLifeMs: 1000 }), /\}, 1000\);/);
+  assert.match(fixtureSource({ ...FIX, maxLifeMs: 600_000 }), /\}, 600000\);/);
+});
+
+/** A fake child: records kill calls in the shared log; `throwOnKill` simulates a kill that fails. */
+const killSpyChild = (log, { throwOnKill = false } = {}) => ({
+  kill: (sig) => {
+    log.push(`kill:${sig}`);
+    if (throwOnKill) throw new Error("ESRCH");
+    return true;
+  },
+});
+
+test("withBoundedChild: success with a terminated child never kills, and returns the body's value", async () => {
+  const log = [];
+  const v = await withBoundedChild(killSpyChild(log), { state: () => ({ code: 143, signal: null }) }, async () => {
+    log.push("body");
+    return 42;
+  });
+  assert.equal(v, 42);
+  assert.deepEqual(log, ["body"]);
+});
+
+test("withBoundedChild: a readiness failure (partial marker, deadline) kills the still-running child after the body failed, once", async () => {
+  for (const scripted of [["", `${BUNDLE}`], ["x"], [undefined]]) {
+    const log = [];
+    const c = clock();
+    let reads = 0;
+    const child = killSpyChild(log);
+    await assert.rejects(
+      withBoundedChild(child, { state: () => null }, async () => {
+        const r = await awaitMarker({
+          read: () => scripted[Math.min(reads++, scripted.length - 1)],
+          childExit: () => null,
+          now: c.now,
+          sleep: c.sleep,
+          timeoutMs: 50,
+          pollMs: 10,
+        });
+        log.push(`marker:${r.ok ? "ok" : r.reason}`);
+        assert.ok(r.ok, "the child announced readiness");
+      }),
+      /announced readiness/,
+    );
+    assert.deepEqual(log, ["marker:timeout", "kill:SIGKILL"], JSON.stringify(scripted));
+  }
+});
+
+test("withBoundedChild: an early child exit never kills, and the body's failure propagates unchanged", async () => {
+  const log = [];
+  const exit = { code: 1, signal: null };
+  const c = clock();
+  const err = await withBoundedChild(killSpyChild(log), { state: () => exit }, async () => {
+    const r = await awaitMarker({
+      read: () => undefined,
+      childExit: () => exit,
+      now: c.now,
+      sleep: c.sleep,
+      timeoutMs: 50,
+      pollMs: 10,
+    });
+    log.push(`marker:${r.reason}`);
+    throw new Error("child exited early");
+  }).catch((e) => e);
+  assert.match(String(err.message), /child exited early/);
+  assert.deepEqual(log, ["marker:child-exited"]);
+});
+
+test("withBoundedChild: a body that returns while the child still runs also kills it, after the body finished", async () => {
+  const log = [];
+  await withBoundedChild(killSpyChild(log), { state: () => null }, async () => {
+    log.push("body-start");
+    await Promise.resolve();
+    log.push("body-end");
+  });
+  assert.deepEqual(log, ["body-start", "body-end", "kill:SIGKILL"]);
+});
+
+test("withBoundedChild: a failing kill neither masks the original failure nor throws by itself", async () => {
+  const log = [];
+  const err = await withBoundedChild(killSpyChild(log, { throwOnKill: true }), { state: () => null }, async () => {
+    throw new Error("original failure");
+  }).catch((e) => e);
+  assert.match(String(err.message), /original failure/);
+  assert.deepEqual(log, ["kill:SIGKILL"]);
+  const ok = await withBoundedChild(killSpyChild([], { throwOnKill: true }), { state: () => null }, async () => "fine");
+  assert.equal(ok, "fine");
+});
+
+test("withBoundedChild with trackChild: the child state turns terminal on exit, error and spawn failure, and the guard follows it", async () => {
+  for (const event of [
+    ["exit", 0, null],
+    ["error", new Error("spawn ENOENT")],
+  ]) {
+    const log = [];
+    const child = Object.assign(new EventEmitter(), killSpyChild(log));
+    const tracked = trackChild(child);
+    child.emit(...event);
+    await withBoundedChild(child, tracked, async () => {});
+    assert.deepEqual(log, [], event[0]);
+    assert.notEqual(tracked.state(), null);
+  }
+  const log = [];
+  const child = Object.assign(new EventEmitter(), killSpyChild(log));
+  const tracked = trackChild(child);
+  await withBoundedChild(child, tracked, async () => {});
+  assert.deepEqual(log, ["kill:SIGKILL"]);
 });
