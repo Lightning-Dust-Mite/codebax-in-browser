@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import inspect
 import os
 import sys
 import unittest
@@ -14,12 +15,15 @@ import snapshot as sn  # noqa: E402
 REPO = "Lightning-Dust-Mite/codebax-in-browser"
 HEAD = "a" * 40
 BASE = "b" * 40
+OTHER = "c" * 40
 OWNER = "owner-login"
 AUTHOR = "author-login"
 REVIEWER = "claude-independent-agent"
 COMMENTER = "repo-identity"
 POLICY = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({AUTHOR}))
 TRUSTED = frozenset({COMMENTER})
+CI = ".github/workflows/ci.yml"
+E2E = ".github/workflows/chrome-e2e.yml"
 
 
 def pull(**kw) -> dict:
@@ -29,6 +33,7 @@ def pull(**kw) -> dict:
         "draft": False,
         "merged": False,
         "mergeable": True,
+        "mergeable_state": "clean",
         "user": {"login": AUTHOR},
         "labels": [{"name": "sync:wave"}],
         "head": {"sha": HEAD, "repo": {"full_name": REPO}},
@@ -38,25 +43,47 @@ def pull(**kw) -> dict:
     return p
 
 
-def runs(**conclusions) -> dict:
-    conc = {"checks": "success", "real-chrome": "success"}
-    conc.update(conclusions)
-    return {
-        "check_runs": [
-            {"name": n, "status": "completed", "conclusion": c, "head_sha": HEAD, "app": {"slug": "github-actions"}}
-            for n, c in conc.items()
-        ]
-    }
+def run_url(run_id: int) -> str:
+    return f"https://github.com/{REPO}/actions/runs/{run_id}/job/1"
 
 
-def review_comment(head=HEAD, verdict="PASS", blocking=0, login=COMMENTER, reviewer=REVIEWER) -> dict:
-    return {
-        "user": {"login": login},
-        "body": (
-            f"OWNER-MERGE-REVIEW head={head} verdict={verdict} blocking={blocking} reviewer={reviewer}\n"
-            f"OWNER-MERGE-PROVENANCE head={head}\nprose"
-        ),
-    }
+def check_run(name, conclusion="success", status="completed", head=HEAD, app="github-actions", run_id=None, **kw) -> dict:
+    rid = run_id if run_id is not None else {"checks": 11, "real-chrome": 22}.get(name, 99)
+    cr = {"name": name, "status": status, "conclusion": conclusion, "head_sha": head, "app": {"slug": app}, "details_url": run_url(rid)}
+    cr.update(kw)
+    return cr
+
+
+def runs(*crs, total=None) -> dict:
+    items = list(crs) if crs else [check_run("checks"), check_run("real-chrome")]
+    return {"total_count": len(items) if total is None else total, "check_runs": items}
+
+
+def workflows(overrides: dict | None = None) -> dict:
+    def wf(path):
+        return {"path": path, "head_sha": HEAD, "repository": {"full_name": REPO}, "status": "completed", "conclusion": "success"}
+
+    w = {11: wf(CI), 22: wf(E2E)}
+    w.update(overrides or {})
+    return w
+
+
+def page(items) -> dict:
+    return {"items": items, "complete": True}
+
+
+def comment(cid=1, head=HEAD, verdict="PASS", blocking=0, login=COMMENTER, reviewer=REVIEWER, base=BASE, body=None) -> dict:
+    tail = f" base={base}" if base else ""
+    text = (
+        body
+        if body is not None
+        else f"OWNER-MERGE-REVIEW head={head} verdict={verdict} blocking={blocking} reviewer={reviewer}{tail}\nprose"
+    )
+    return {"id": cid, "user": {"login": login}, "body": text}
+
+
+def event(eid, kind, name, login=OWNER) -> dict:
+    return {"id": eid, "event": kind, "label": {"name": name}, "actor": {"login": login}}
 
 
 def gate_record(**kw) -> dict:
@@ -65,6 +92,7 @@ def gate_record(**kw) -> dict:
         "repo": REPO,
         "head": HEAD,
         "base": "mvp-1.1",
+        "base_sha": BASE,
         "base_policy": g.APPROVED_BASE_POLICY,
         "decision": {"dimensions": {"GITHUB_MERGE_ELIGIBILITY": "ELIGIBLE", "ENGINEERING_GATE": "PASS"}, "denies": []},
     }
@@ -78,155 +106,282 @@ def reader(**kw) -> sn.FakeReader:
         "tips": {"mvp-1.1": BASE},
         "behind": 0,
         "runs": runs(),
-        "issue_comments": [review_comment()],
-        "events": [{"event": "labeled", "label": {"name": "sync:wave"}, "actor": {"login": OWNER}}],
+        "workflows": workflows(),
+        "issue_comments": page([comment()]),
+        "events": page([event(1, "labeled", "sync:wave")]),
         "gate_record": gate_record(),
     }
     base.update(kw)
     return sn.FakeReader(**base)
 
 
-def evaluate(r: sn.FakeReader, handed_off=()):
-    return sn.evaluate(r, REPO, 907, POLICY, TRUSTED, handed_off)
+def evaluate(r: sn.FakeReader, handed_off=(), trusted=TRUSTED):
+    return sn.evaluate(r, REPO, 907, POLICY, trusted, handed_off)
 
 
 class EndToEnd(unittest.TestCase):
-    def test_consistent_snapshots_give_one_exact_handoff_record(self):
+    def test_consistent_snapshots_with_a_proven_base_give_one_exact_handoff_record(self):
         d = evaluate(reader())
         self.assertEqual(d.status, g.ELIGIBLE, d.reasons)
-        self.assertEqual(d.handoff["head"], HEAD)
-        self.assertEqual(d.handoff["base_tip"], BASE)
-        self.assertEqual(d.handoff["target"], "mvp-1.1")
+        self.assertEqual((d.handoff["head"], d.handoff["base_tip"], d.handoff["target"]), (HEAD, BASE, "mvp-1.1"))
 
-    def test_the_pr_is_read_before_and_after_the_other_reads(self):
+    def test_the_pr_and_the_base_tip_are_read_before_and_after_everything_else(self):
         r = reader()
         evaluate(r)
-        self.assertEqual(r.calls[0], "pull")
-        self.assertEqual(r.calls[-1], "pull")
-        self.assertEqual(r.calls.count("pull"), 2)
+        self.assertEqual((r.calls[0], r.calls[-1]), ("pull", "label_events"))
+        self.assertEqual((r.calls.count("pull"), r.calls.count("branch_tip")), (2, 2))
 
     def test_a_handoff_already_emitted_is_a_noop(self):
-        key = g.handoff_key(907, HEAD, BASE)
-        self.assertEqual(evaluate(reader(), [key]).status, g.NOOP)
+        self.assertEqual(evaluate(reader(), [g.handoff_key(907, HEAD, BASE)]).status, g.NOOP)
 
-    def test_nothing_is_ever_written(self):
-        self.assertEqual({c for c in (reader().calls)}, set())
+    def test_only_reads_are_made(self):
         r = reader()
         evaluate(r)
-        self.assertTrue(set(r.calls) <= {"pull", "branch_tip", "behind_by", "check_runs", "comments", "label_events", "gate"})
+        self.assertTrue(
+            set(r.calls) <= {"pull", "branch_tip", "behind_by", "check_runs", "workflow_run", "comments", "label_events", "gate"}
+        )
+
+
+class BaseAttestation(unittest.TestCase):
+    """ONE mode: the exact reviewed base SHA must be proven. No weaker option exists: ancestry alone is never ELIGIBLE."""
+
+    def test_there_is_no_weaker_mode_to_select(self):
+        for fn in (sn.evaluate, sn.build_state):
+            self.assertNotIn("base_attestation", inspect.signature(fn).parameters)
+        for name in ("EXPLICIT", "CONTAINMENT", "BASE_MODES"):
+            self.assertFalse(hasattr(sn, name), name)
+        with self.assertRaises(TypeError):
+            sn.evaluate(reader(), REPO, 907, POLICY, TRUSTED, base_attestation="containment")  # type: ignore[call-arg]
+
+    def test_a_review_line_without_a_base_sha_is_never_eligible_even_when_the_head_contains_the_tip(self):
+        d = evaluate(reader(issue_comments=page([comment(base=None)])))
+        self.assertEqual(d.status, g.STALE_BASE)
+
+    def test_a_gate_record_without_a_base_sha_is_never_eligible_even_when_the_head_contains_the_tip(self):
+        rec = gate_record()
+        del rec["base_sha"]
+        self.assertEqual(evaluate(reader(gate_record=rec)).status, g.STALE_BASE)
+
+    def test_both_missing_is_the_schema_of_today_and_is_not_eligible(self):
+        rec = gate_record()
+        del rec["base_sha"]
+        d = evaluate(reader(issue_comments=page([comment(base=None)]), gate_record=rec))
+        self.assertNotEqual(d.status, g.ELIGIBLE)
+
+    def test_a_base_sha_that_is_not_the_pinned_tip_is_not_attested(self):
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(base=OTHER)]))).status, g.STALE_BASE)
+        self.assertEqual(evaluate(reader(gate_record=gate_record(base_sha=OTHER))).status, g.STALE_BASE)
+
+    def test_a_head_behind_the_pinned_tip_is_never_eligible_whatever_the_records_say(self):
+        d = evaluate(reader(behind=2))
+        self.assertEqual(d.status, g.STALE_BASE)
+
+    def test_behind_by_is_computed_against_the_pinned_sha_not_the_branch_name(self):
+        seen = []
+
+        class Spy(sn.FakeReader):
+            def behind_by(self, repo, base_sha, head_sha):
+                seen.append((base_sha, head_sha))
+                return 0
+
+        r = Spy(**{k: v for k, v in vars(reader()).items() if k != "calls"})
+        evaluate(r)
+        self.assertEqual(seen, [(BASE, HEAD)])
+
+    def test_the_base_tip_moving_during_the_snapshot_is_refused(self):
+        d = evaluate(reader(tips={"mvp-1.1": [BASE, OTHER]}))
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("base branch tip moved", " ".join(d.reasons))
 
 
 class Consistency(unittest.TestCase):
     def test_a_head_that_moves_between_the_two_reads_is_refused(self):
-        moved = pull(head={"sha": "c" * 40, "repo": {"full_name": REPO}})
+        moved = pull(head={"sha": OTHER, "repo": {"full_name": REPO}})
         d = evaluate(reader(pulls=[pull(), moved]))
         self.assertEqual(d.status, g.BLOCKED)
         self.assertIn("changed while", " ".join(d.reasons))
 
     def test_a_label_added_during_the_read_is_refused(self):
-        d = evaluate(reader(pulls=[pull(), pull(labels=[{"name": "sync:wave"}, {"name": "do-not-merge"}])]))
-        self.assertEqual(d.status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(pulls=[pull(), pull(labels=[{"name": "sync:wave"}, {"name": "do-not-merge"}])])).status, g.BLOCKED)
 
-    def test_a_head_behind_the_base_tip_makes_the_review_stale_base(self):
-        self.assertEqual(evaluate(reader(behind=3)).status, g.STALE_BASE)
+    def test_a_relabel_by_another_actor_during_the_read_is_refused(self):
+        first = page([event(1, "labeled", "sync:wave", OWNER)])
+        later = page([event(1, "labeled", "sync:wave", OWNER), event(2, "labeled", "sync:wave", "stranger")])
+        d = evaluate(reader(events=[first, later]))
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("label events changed", " ".join(d.reasons))
 
     def test_a_gate_record_for_another_head_or_branch_is_refused(self):
-        for patch in ({"head": "c" * 40}, {"base": "main"}, {"repo": "Someone/else"}):
-            d = evaluate(reader(gate_record=gate_record(**patch)))
-            self.assertEqual(d.status, g.BLOCKED, str(patch))
-
-    def test_a_check_run_for_another_head_is_refused(self):
-        bad = runs()
-        bad["check_runs"][0]["head_sha"] = "c" * 40
-        self.assertEqual(evaluate(reader(runs=bad)).status, g.BLOCKED)
+        for patch in ({"head": OTHER}, {"base": "main"}, {"repo": "Someone/else"}):
+            self.assertEqual(evaluate(reader(gate_record=gate_record(**patch))).status, g.BLOCKED, str(patch))
 
 
-class Evidence(unittest.TestCase):
+class CheckRuns(unittest.TestCase):
     def test_a_check_from_another_app_is_not_evidence(self):
-        r = runs()
-        for cr in r["check_runs"]:
-            if cr["name"] == "real-chrome":
-                cr["app"] = {"slug": "some-other-app"}
-        d = evaluate(reader(runs=r))
+        d = evaluate(reader(runs=runs(check_run("checks"), check_run("real-chrome", app="some-other-app"))))
         self.assertEqual(d.status, g.BLOCKED)
         self.assertIn("real-chrome is missing", " ".join(d.reasons))
 
     def test_a_missing_real_chrome_run_blocks_as_in_the_906_case(self):
-        r = {"check_runs": [c for c in runs()["check_runs"] if c["name"] == "checks"]}
-        self.assertEqual(evaluate(reader(runs=r)).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(runs=runs(check_run("checks")))).status, g.BLOCKED)
 
-    def test_a_pending_or_failed_check_blocks(self):
-        for conc in ({"real-chrome": "failure"}, {"checks": "cancelled"}, {"real-chrome": "neutral"}):
-            self.assertEqual(evaluate(reader(runs=runs(**conc))).status, g.BLOCKED, str(conc))
-        pending = runs()
-        pending["check_runs"][1].update({"status": "in_progress", "conclusion": None})
-        self.assertEqual(evaluate(reader(runs=pending)).status, g.BLOCKED)
+    def test_a_pending_failed_or_unknown_check_is_not_success(self):
+        for cr in (
+            check_run("real-chrome", "failure"),
+            check_run("real-chrome", "neutral"),
+            check_run("real-chrome", None, status="in_progress"),
+            check_run("real-chrome", "success", status="success"),  # a non-completed status text must never read as SUCCESS
+            check_run("real-chrome", "made-up"),
+            check_run("real-chrome", None),
+        ):
+            self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), cr))).status, g.BLOCKED, str(cr))
 
-    def test_one_name_with_two_different_outcomes_is_never_success(self):
-        r = runs()
-        r["check_runs"].append(
-            {"name": "checks", "status": "completed", "conclusion": "failure", "head_sha": HEAD, "app": {"slug": "github-actions"}}
-        )
-        self.assertEqual(evaluate(reader(runs=r)).status, g.BLOCKED, "failure listed last")
-        r2 = runs()
-        r2["check_runs"].insert(
-            0, {"name": "checks", "status": "completed", "conclusion": "failure", "head_sha": HEAD, "app": {"slug": "github-actions"}}
-        )
-        self.assertEqual(evaluate(reader(runs=r2)).status, g.BLOCKED, "failure listed first, success last")
+    def test_a_run_without_the_exact_head_sha_is_refused_never_assumed(self):
+        for head in (None, OTHER, ""):
+            self.assertEqual(
+                evaluate(reader(runs=runs(check_run("checks"), check_run("real-chrome", head=head)))).status, g.BLOCKED, str(head)
+            )
+
+    def test_a_truncated_check_run_list_is_refused(self):
+        self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), check_run("real-chrome"), total=3))).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(runs={"check_runs": [check_run("checks"), check_run("real-chrome")]})).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), check_run("real-chrome"), total=True))).status, g.BLOCKED)
+
+    def test_one_name_with_two_different_outcomes_is_never_success_in_either_order(self):
+        bad = check_run("checks", "failure")
+        self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), check_run("real-chrome"), bad))).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(runs=runs(bad, check_run("checks"), check_run("real-chrome")))).status, g.BLOCKED)
+
+    def test_a_required_check_needs_workflow_provenance(self):
+        wrong_path = workflows({22: {**workflows()[22], "path": ".github/workflows/added-by-the-pr.yml"}})
+        wrong_head = workflows({22: {**workflows()[22], "head_sha": OTHER}})
+        wrong_repo = workflows({22: {**workflows()[22], "repository": {"full_name": "someone/fork"}}})
+        not_done = workflows({22: {**workflows()[22], "status": "in_progress"}})
+        failed = workflows({22: {**workflows()[22], "conclusion": "failure"}})
+        for name, wf in (
+            ("path", wrong_path),
+            ("head", wrong_head),
+            ("repo", wrong_repo),
+            ("running", not_done),
+            ("failed", failed),
+            ("none", {}),
+        ):
+            d = evaluate(reader(workflows=wf))
+            self.assertEqual(d.status, g.BLOCKED, name)
+            self.assertIn("UNATTESTED", " ".join(d.reasons), name)
+
+    def test_a_details_url_for_another_repository_or_no_url_is_unattested(self):
+        for url in ("https://github.com/someone/fork/actions/runs/22/job/1", "https://example.com/actions/runs/22", None, 5):
+            cr = check_run("real-chrome", details_url=url)
+            self.assertEqual(evaluate(reader(runs=runs(check_run("checks"), cr))).status, g.BLOCKED, str(url))
+
+
+class Reviews(unittest.TestCase):
+    def test_a_trusted_commenters_string_gives_no_substring_trust(self):
+        for bad in ("repo-identity", "r", set(), frozenset(), frozenset({""}), frozenset({1}), None, ["repo-identity"]):
+            self.assertEqual(sn.evaluate(reader(), REPO, 907, POLICY, bad).status, g.BLOCKED, repr(bad))  # type: ignore[arg-type]
+        for build_arg in ("repo-identity", None):
+            with self.assertRaises(sn.SnapshotError):
+                sn.build_state(reader(), REPO, 907, build_arg)  # type: ignore[arg-type]
 
     def test_a_review_from_an_untrusted_commenter_is_ignored(self):
-        d = evaluate(reader(issue_comments=[review_comment(login="stranger")]))
+        d = evaluate(reader(issue_comments=page([comment(login="stranger")])))
         self.assertEqual(d.status, g.BLOCKED)
         self.assertIn("no recorded review", " ".join(d.reasons))
 
-    def test_a_review_for_another_head_is_stale_head(self):
-        self.assertEqual(evaluate(reader(issue_comments=[review_comment(head="c" * 40)])).status, g.BLOCKED)
+    def test_the_author_or_an_author_listed_commenter_is_never_a_trusted_reviewer(self):
+        self.assertEqual(evaluate(reader(), trusted=frozenset({AUTHOR})).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(), trusted=frozenset({AUTHOR.upper()})).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(pulls=[pull(user={"login": COMMENTER})])).status, g.BLOCKED)
 
-    def test_the_latest_review_line_for_the_head_decides(self):
-        later_fail = [review_comment(), review_comment(verdict="FAIL", blocking=2)]
-        self.assertEqual(evaluate(reader(issue_comments=later_fail)).status, g.BLOCKED)
-        later_pass = [review_comment(verdict="FAIL", blocking=2), review_comment()]
-        self.assertEqual(evaluate(reader(issue_comments=later_pass)).status, g.ELIGIBLE)
+    def test_list_order_never_decides_the_latest_review_comments_are_ordered_by_id(self):
+        newer_fail_listed_first = page([comment(cid=9, verdict="FAIL", blocking=2), comment(cid=3)])
+        self.assertEqual(evaluate(reader(issue_comments=newer_fail_listed_first)).status, g.BLOCKED)
+        newer_pass_listed_first = page([comment(cid=9), comment(cid=3, verdict="FAIL", blocking=2)])
+        self.assertEqual(evaluate(reader(issue_comments=newer_pass_listed_first)).status, g.ELIGIBLE)
 
-    def test_a_review_with_findings_or_an_unknown_reviewer_blocks(self):
-        self.assertEqual(evaluate(reader(issue_comments=[review_comment(blocking=1)])).status, g.BLOCKED)
-        self.assertEqual(evaluate(reader(issue_comments=[review_comment(reviewer="stranger")])).status, g.BLOCKED)
+    def test_incomplete_or_ill_identified_comment_pages_are_refused(self):
+        for pg in (
+            {"items": [comment()], "complete": False},
+            {"items": [comment()]},
+            [comment()],
+            None,
+            page([{"user": {"login": COMMENTER}, "body": "x"}]),  # no id
+            page([comment(cid=1), comment(cid=1)]),  # duplicate ids
+            page([comment(cid=True)]),
+        ):
+            self.assertEqual(evaluate(reader(issue_comments=pg)).status, g.BLOCKED, repr(pg)[:50])
+
+    def test_an_unparseable_review_line_supersedes_an_older_pass(self):
+        for body in ("OWNER-MERGE-REVIEW head=" + HEAD + " verdict=pass_with_notes blocking=0 reviewer=x", "OWNER-MERGE-REVIEW garbage"):
+            pg = page([comment(cid=1), comment(cid=2, body=body)])
+            self.assertNotEqual(evaluate(reader(issue_comments=pg)).status, g.ELIGIBLE, body[:40])
+
+    def test_one_comment_with_different_verdicts_for_the_head_is_a_conflict_in_either_order(self):
+        both = [
+            f"OWNER-MERGE-REVIEW head={HEAD} verdict=FAIL blocking=1 reviewer={REVIEWER} base={BASE}",
+            f"OWNER-MERGE-REVIEW head={HEAD} verdict=PASS blocking=0 reviewer={REVIEWER} base={BASE}",
+        ]
+        for lines in (both, both[::-1]):
+            self.assertEqual(evaluate(reader(issue_comments=page([comment(body="\n".join(lines))]))).status, g.BLOCKED)
+
+    def test_a_quoted_line_does_not_count_and_a_review_for_another_head_gives_no_review(self):
+        self.assertNotEqual(evaluate(reader(issue_comments=page([comment(body="> " + comment()["body"])]))).status, g.ELIGIBLE)
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(head=OTHER)]))).status, g.BLOCKED)
+
+    def test_findings_or_an_unknown_reviewer_block_and_a_huge_count_is_unparseable(self):
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(blocking=1)]))).status, g.BLOCKED)
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(reviewer="stranger")]))).status, g.BLOCKED)
+        self.assertNotEqual(evaluate(reader(issue_comments=page([comment(blocking="9" * 5000)]))).status, g.ELIGIBLE)
 
     def test_the_gate_dimensions_and_denies_are_taken_as_printed(self):
         deny = gate_record()
         deny["decision"]["denies"] = ["X"]
-        self.assertEqual(evaluate(reader(gate_record=deny)).status, g.BLOCKED)
         inelig = gate_record()
         inelig["decision"]["dimensions"]["GITHUB_MERGE_ELIGIBILITY"] = "INELIGIBLE"
-        self.assertEqual(evaluate(reader(gate_record=inelig)).status, g.BLOCKED)
-        self.assertEqual(evaluate(reader(gate_record=gate_record(verdict="REFUSE"))).status, g.BLOCKED)
-        self.assertEqual(evaluate(reader(gate_record=gate_record(base_policy="protected"))).status, g.BLOCKED)
-        self.assertEqual(evaluate(reader(gate_record={})).status, g.BLOCKED)
+        for rec in (deny, inelig, gate_record(verdict="REFUSE"), gate_record(base_policy="protected"), {}):
+            self.assertEqual(evaluate(reader(gate_record=rec)).status, g.BLOCKED)
 
 
-class LabelsAndHolds(unittest.TestCase):
+class Labels(unittest.TestCase):
     def test_a_trigger_set_by_an_unknown_or_untrusted_actor_does_not_count(self):
-        for events in ([], [{"event": "labeled", "label": {"name": "sync:wave"}, "actor": {"login": "stranger"}}]):
-            self.assertEqual(evaluate(reader(events=events)).status, g.NOT_TRIGGERED, str(events))
+        for events in (page([]), page([event(1, "labeled", "sync:wave", "stranger")])):
+            self.assertEqual(evaluate(reader(events=events)).status, g.NOT_TRIGGERED)
 
     def test_a_label_removed_after_being_added_is_not_trusted(self):
-        events = [
-            {"event": "labeled", "label": {"name": "sync:wave"}, "actor": {"login": OWNER}},
-            {"event": "unlabeled", "label": {"name": "sync:wave"}, "actor": {"login": OWNER}},
-        ]
-        self.assertEqual(evaluate(reader(events=events)).status, g.NOT_TRIGGERED)
+        self.assertEqual(
+            evaluate(reader(events=page([event(1, "labeled", "sync:wave"), event(2, "unlabeled", "sync:wave")]))).status, g.NOT_TRIGGERED
+        )
 
-    def test_the_latest_labeled_event_gives_the_actor(self):
-        events = [
-            {"event": "labeled", "label": {"name": "sync:wave"}, "actor": {"login": "stranger"}},
-            {"event": "labeled", "label": {"name": "sync:wave"}, "actor": {"login": OWNER}},
-        ]
-        self.assertEqual(evaluate(reader(events=events)).status, g.ELIGIBLE)
+    def test_events_are_ordered_by_id_not_by_list_position(self):
+        owner_older_listed_last = page([event(5, "labeled", "sync:wave", "evil"), event(2, "labeled", "sync:wave", OWNER)])
+        self.assertEqual(evaluate(reader(events=owner_older_listed_last)).status, g.NOT_TRIGGERED, "the newest labeler is the evil one")
+        owner_newest_listed_first = page([event(9, "labeled", "sync:wave", OWNER), event(2, "labeled", "sync:wave", "evil")])
+        self.assertEqual(evaluate(reader(events=owner_newest_listed_first)).status, g.ELIGIBLE)
+
+    def test_incomplete_or_ill_identified_event_pages_are_refused(self):
+        for pg in (
+            {"items": [], "complete": False},
+            [],
+            page([{"event": "labeled"}]),
+            page([event(1, "labeled", "x"), event(1, "labeled", "y")]),
+        ):
+            self.assertEqual(evaluate(reader(events=pg)).status, g.BLOCKED, repr(pg)[:40])
 
     def test_every_hold_label_stops_the_pr_even_with_everything_else_valid(self):
         for hold in ("sync:hold", "sync:needs-human", "do-not-merge", "Do Not Merge"):
-            r = reader(pulls=[pull(labels=[{"name": "sync:wave"}, {"name": hold}])])
-            self.assertEqual(evaluate(r).status, g.HELD, hold)
+            self.assertEqual(evaluate(reader(pulls=[pull(labels=[{"name": "sync:wave"}, {"name": hold}])])).status, g.HELD, hold)
+
+    def test_malformed_or_missing_label_data_is_refused_but_a_visible_hold_still_holds(self):
+        for labels in (None, "x", {"name": "a"}, [{"name": "sync:auto"}, 5], [{"name": "sync:auto"}, {"id": 5}], [{"name": ""}]):
+            d = evaluate(reader(pulls=[pull(labels=labels)]))
+            self.assertEqual(d.status, g.BLOCKED, repr(labels))
+        missing = pull()
+        del missing["labels"]
+        self.assertEqual(evaluate(reader(pulls=[missing])).status, g.BLOCKED)
+        for labels in ([{"name": "sync:auto"}, "sync:hold"], [{"name": "do-not-merge"}, {"id": 5}], [{"name": "Sync Needs Human"}, None]):
+            d = evaluate(reader(pulls=[pull(labels=labels)]))
+            self.assertEqual(d.status, g.HELD, repr(labels))
 
 
 class PrFacts(unittest.TestCase):
@@ -240,9 +395,13 @@ class PrFacts(unittest.TestCase):
             "closed": pull(state="closed"),
         }
         for name, p in cases.items():
-            d = evaluate(reader(pulls=[p]))
-            self.assertNotEqual(d.status, g.ELIGIBLE, name)
+            self.assertNotEqual(evaluate(reader(pulls=[p])).status, g.ELIGIBLE, name)
         self.assertEqual(evaluate(reader(pulls=[pull(merged=True, state="closed")])).status, g.NOOP)
+
+    def test_mergeable_state_must_be_clean(self):
+        for state in ("blocked", "behind", "dirty", "draft", "unstable", "unknown", None):
+            self.assertNotEqual(evaluate(reader(pulls=[pull(mergeable_state=state)])).status, g.ELIGIBLE, str(state))
+        self.assertEqual(evaluate(reader(pulls=[pull(mergeable_state="has_hooks")])).status, g.ELIGIBLE)
 
     def test_a_pr_of_another_number_or_with_a_bad_head_is_refused(self):
         self.assertEqual(evaluate(reader(pulls=[pull(number=908)])).status, g.BLOCKED)
@@ -257,20 +416,17 @@ class PrFacts(unittest.TestCase):
 
 class FailClosed(unittest.TestCase):
     def test_malformed_snapshots_never_raise_and_never_become_eligible(self):
-        bad_pulls = [None, [], "x", {}, {"head": 1, "base": 2}, pull(labels="x"), pull(labels=None)]
-        for p in bad_pulls:
-            d = evaluate(reader(pulls=[p]))
-            self.assertNotEqual(d.status, g.ELIGIBLE, repr(p)[:40])
+        for p in (None, [], "x", {}, {"head": 1, "base": 2}):
+            self.assertNotEqual(evaluate(reader(pulls=[p])).status, g.ELIGIBLE, repr(p)[:40])
         for kw in (
             {"runs": {}},
             {"runs": {"check_runs": "x"}},
             {"tips": {"mvp-1.1": "short"}},
             {"behind": -1},
             {"behind": True},
-            {"issue_comments": [None, 1]},
+            {"issue_comments": page([None, 1])},
         ):
-            d = evaluate(reader(**kw))
-            self.assertNotEqual(d.status, g.ELIGIBLE, str(kw)[:40])
+            self.assertNotEqual(evaluate(reader(**kw)).status, g.ELIGIBLE, str(kw)[:40])
 
     def test_a_reader_that_raises_is_a_blocked_decision(self):
         class Boom(sn.FakeReader):
@@ -283,8 +439,7 @@ class FailClosed(unittest.TestCase):
         self.assertIn("reader failed", " ".join(d.reasons))
 
     def test_the_real_reader_always_refuses_and_the_module_has_no_transport(self):
-        d = sn.evaluate(sn.RealReader(), REPO, 907, POLICY, TRUSTED)
-        self.assertEqual(d.status, g.BLOCKED)
+        self.assertEqual(sn.evaluate(sn.RealReader(), REPO, 907, POLICY, TRUSTED).status, g.BLOCKED)
         src = open(sn.__file__, encoding="utf-8").read()
         code = "\n".join(line for line in src.splitlines() if not line.lstrip().startswith("#"))
         for bad in (
