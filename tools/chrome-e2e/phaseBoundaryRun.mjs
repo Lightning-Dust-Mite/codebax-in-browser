@@ -25,6 +25,7 @@ import {
   bulkFiles,
   cancelReply,
   cdpReply,
+  classifyAttempt,
   describeCoverage,
   expectKillAfter,
   parseArgs,
@@ -111,19 +112,27 @@ const server = https.createServer(
     );
     if (a.kind in ledger) ledger[a.kind] += 1;
     else ledger.unknown += 1;
+    let endMark = null;
     if (a.kind === "tarball") {
       const sha = /\/tar\.gz\/([0-9a-f]{40})/.exec(req.url ?? "")?.[1];
       if (sha !== undefined) {
-        const w = { fromMs: now(), toMs: null };
+        const w = { fromMs: now(), toMs: null, endedMs: null };
+        endMark = () => {
+          w.endedMs = now();
+        };
         tarballWindows.set(sha, [...(tarballWindows.get(sha) ?? []), w]);
         res.on("close", () => {
-          w.toMs = now();
+          // The client cannot hold the whole body before the server has ended the response, so the download phase lasts at least until
+          // then: the earlier of that and the close (an aborted request has no end, only the close).
+          const c = now();
+          w.toMs = w.endedMs === null ? c : Math.min(c, w.endedMs);
         });
       }
     }
     const send = () => {
       res.writeHead(a.status, Object.fromEntries(a.headers.map((h) => [h.name, h.value])));
       res.end(a.body);
+      endMark?.();
     };
     if (a.kind === "tarball" && args.holdDownloadMs > 0) setTimeout(send, args.holdDownloadMs);
     else send();
@@ -383,12 +392,18 @@ try {
               let recovery = null;
               if (["unknown", "failed", "cancelled"].includes(killed.terminal)) {
                 await waitIdle();
+                const requestsBefore = (tarballWindows.get(id.sha) ?? []).length;
                 const rid = await startJob(id);
                 const f = await follow(rid);
+                const reDownloaded = (tarballWindows.get(id.sha) ?? []).length > requestsBefore;
                 recovery = {
                   terminal: f.terminal,
                   indexed: f.reply?.indexed ?? null,
-                  ranPhases: f.seen.some((x) => ["downloading", "extracting", "indexing"].includes(x.phase)),
+                  // The restart ran if a poll saw a running phase OR the fixture saw a new tarball request for the commit (a fast restart can
+                  // finish between two polls; a restart served from the stored index makes no request).
+                  ranPhases:
+                    reDownloaded || f.seen.some((x) => ["downloading", "extracting", "indexing"].includes(x.phase)),
+                  reDownloaded,
                   seen: f.seen,
                 };
               }
@@ -408,7 +423,7 @@ try {
               probeAfter,
               // A kill at `indexing` waits until this job's offscreen document exists: that creation is the independent proof of the phase.
               ready: async () =>
-                kind !== "sw-terminate" || boundary !== "indexing" || offscreenCreated.some((t) => t >= jobStartedMs),
+                boundary !== "indexing" || kind === "cancel" || offscreenCreated.some((t) => t >= jobStartedMs),
               witnesses: async ({ sentMs }) => {
                 // The window of the request that was open at the send: the latest one received at or before it.
                 const w = (tarballWindows.get(id.sha) ?? [])
@@ -434,21 +449,14 @@ try {
             await waitIdle();
             // A job that finished before the action could land (raced), or never showed the wanted phase, is not a result: it is kept as a
             // discarded attempt (with the reason) and the case is retried, so nothing is hidden and nothing is counted twice.
-            const raced =
-              notApplicable === null &&
-              (record.action === null ||
-                (probeOut?.recovery !== null &&
-                  probeOut?.recovery !== undefined &&
-                  probeOut.recovery.ranPhases === false));
-            if (raced && tries < args.maxRetries) {
+            const verdict = classifyAttempt({ record, probe: probeOut, notApplicable, baselineIndexed });
+            if (!verdict.keep && tries < args.maxRetries) {
               discarded.push({
                 kind,
                 boundary,
                 nav: id.nav,
-                reason:
-                  record.action === null
-                    ? "the wanted phase was never observed"
-                    : "the job had already completed before the action landed (the restart was served from the stored index)",
+                reason: verdict.reason,
+                recoveryTerminal: probeOut?.recovery?.terminal ?? null,
               });
               tries += 1;
               continue;

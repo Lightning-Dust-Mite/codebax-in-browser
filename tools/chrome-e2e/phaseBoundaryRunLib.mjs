@@ -98,7 +98,7 @@ export function expectKillAfter(probe) {
   const base = probe.baselineIndexed;
   if (!Number.isInteger(base) || base < 1) return false;
   const t = probe.terminal;
-  if (t === "partial") return true;
+  if (t === "partial") return Number.isInteger(probe.indexed) && probe.indexed < base; // honest only if it really is smaller
   if (t === "complete") return probe.indexed === base;
   if (!LOST.has(t)) return false;
   const r = probe.recovery;
@@ -107,9 +107,10 @@ export function expectKillAfter(probe) {
 
 /** Structural summary of a result for the record: counts and verdicts only, so a reader sees at once what was and was not covered. */
 export function describeCoverage(cases, args) {
+  const usable = cases.filter((c) => c.notApplicable === null || c.notApplicable === undefined);
   const want = [];
   for (const k of args.kinds) for (const b of args.boundaries) want.push(`${k}@${b}`);
-  const have = new Set(cases.map((c) => `${c.kind}@${c.boundary}`));
+  const have = new Set(usable.map((c) => `${c.kind}@${c.boundary}`));
   return { wanted: want, missing: want.filter((w) => !have.has(w)), forbiddenPorts: FORBIDDEN_PORTS.length };
 }
 
@@ -136,4 +137,30 @@ export function bulkFiles(nav, mb) {
     files[`bulk/n${nav}/f${String(i).padStart(4, "0")}.ts`] = lines.join("");
   }
   return files;
+}
+
+/**
+ * What to do with one attempt of a case. `keep` it as a result, or `discard` it and retry because it proves nothing about the product:
+ *  - no action was fired (the wanted phase was never observed in time);
+ *  - the lost job's restart was served from the stored index (recovery complete, the restart did NOT re-run, same indexed count): the
+ *    job had already completed before the kill landed.
+ * Anything else, a failed restart included, is a result and is KEPT (a failure is never retried away). Pure.
+ */
+export function classifyAttempt({ record, probe, notApplicable, baselineIndexed }) {
+  if (notApplicable !== null && notApplicable !== undefined) return { keep: true, kind: "not-applicable" };
+  if (record?.action === null || record?.action === undefined)
+    return { keep: false, reason: "the wanted phase was never observed in time" };
+  const r = probe?.recovery;
+  if (
+    r !== null &&
+    r !== undefined &&
+    r.terminal === "complete" &&
+    r.ranPhases === false &&
+    r.indexed === baselineIndexed
+  )
+    return {
+      keep: false,
+      reason: "the job had already completed before the action landed (the restart was served from the stored index)",
+    };
+  return { keep: true, kind: "result" };
 }
