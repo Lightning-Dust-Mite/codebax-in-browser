@@ -55,6 +55,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Protocol
 
 import exact_head_gate as gate
@@ -67,9 +68,12 @@ REVIEW_LINE = re.compile(
 )
 TRUSTED_CHECK_APP = "github-actions"
 CONCLUSIONS = ("success", "failure", "neutral", "cancelled", "skipped", "timed_out", "action_required", "stale")
-REQUIRED_WORKFLOWS = {"checks": ".github/workflows/ci.yml", "real-chrome": ".github/workflows/chrome-e2e.yml"}
+REQUIRED_WORKFLOWS: Mapping[str, str] = MappingProxyType(
+    {"checks": ".github/workflows/ci.yml", "real-chrome": ".github/workflows/chrome-e2e.yml"}
+)
 RUN_URL = re.compile(r"^https://github\.com/(?P<repo>[^/]+/[^/]+)/actions/runs/(?P<run>\d+)(?:/|$)")
 CLEAN_STATES = ("clean", "has_hooks")
+ALLOWED_EVENTS = ("pull_request", "workflow_dispatch")  # never push, pull_request_target, schedule or workflow_run
 
 
 class SnapshotError(RuntimeError):
@@ -92,6 +96,7 @@ class Reader(Protocol):
     def behind_by(self, repo: str, base_sha: str, head_sha: str) -> int: ...  # GET /repos/{repo}/compare/{base_sha}...{head_sha}
     def check_runs(self, repo: str, sha: str) -> Mapping[str, Any]: ...  # GET /repos/{repo}/commits/{sha}/check-runs (total_count)
     def workflow_run(self, repo: str, run_id: int) -> Mapping[str, Any]: ...  # GET /repos/{repo}/actions/runs/{run_id}
+    def file_sha(self, repo: str, ref: str, path: str) -> str: ...  # GET /repos/{repo}/contents/{path}?ref={ref} -> blob sha
     def comments(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue comments, "complete": bool}
     def label_events(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue events, "complete": bool}
     def gate(self, repo: str, number: int) -> Mapping[str, Any]: ...  # owner-merge-gate.py check --pr N (JSON as printed)
@@ -108,6 +113,7 @@ class FakeReader:
     behind: int = 0
     runs: Mapping[str, Any] = field(default_factory=lambda: {"total_count": 0, "check_runs": []})
     workflows: dict = field(default_factory=dict)
+    file_shas: dict = field(default_factory=dict)
     issue_comments: Mapping[str, Any] = field(default_factory=lambda: {"items": [], "complete": True})
     events: Any = field(default_factory=lambda: {"items": [], "complete": True})
     gate_record: Mapping[str, Any] = field(default_factory=dict)
@@ -130,25 +136,34 @@ class FakeReader:
 
     def check_runs(self, repo: str, sha: str) -> Mapping[str, Any]:
         self.calls.append("check_runs")
-        return self.runs
+        return self._next(self.runs)
+
+    @staticmethod
+    def _next(value: Any) -> Any:
+        """A list is a sequence of snapshots (each call returns the next, the last repeats); anything else is returned as is."""
+        if isinstance(value, list):
+            return value.pop(0) if len(value) > 1 else value[0]
+        return value
 
     def workflow_run(self, repo: str, run_id: int) -> Mapping[str, Any]:
         self.calls.append("workflow_run")
         return self.workflows.get(run_id, {})
 
+    def file_sha(self, repo: str, ref: str, path: str) -> str:
+        self.calls.append("file_sha")
+        return self.file_shas.get((ref, path), self.file_shas.get(path, "blob-same"))
+
     def comments(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("comments")
-        return self.issue_comments
+        return self._next(self.issue_comments)
 
     def label_events(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("label_events")
-        if isinstance(self.events, list):  # a list of pages: each call returns the next, the last repeats
-            return self.events.pop(0) if len(self.events) > 1 else self.events[0]
-        return self.events
+        return self._next(self.events)
 
     def gate(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("gate")
-        return self.gate_record
+        return self._next(self.gate_record)
 
 
 class RealReader:
@@ -157,7 +172,7 @@ class RealReader:
     def _no(self, *_a: object, **_k: object) -> Any:
         raise SnapshotError("no real reader is connected: GitHub is not read from this module")
 
-    pull = branch_tip = behind_by = check_runs = workflow_run = comments = label_events = gate = _no
+    pull = branch_tip = behind_by = check_runs = workflow_run = file_sha = comments = label_events = gate = _no
 
 
 def _str(x: object, what: str) -> str:
@@ -246,7 +261,9 @@ def _label_actors(page: object, names: list[str]) -> list[dict]:
     return [{"name": n, "actor": latest.get(n, "unknown")} for n in names]
 
 
-def _checks(reader: Reader, repo: str, head: str, runs: Mapping[str, Any], required: tuple[str, ...], workflows: Mapping[str, str]) -> dict:
+def _checks(
+    reader: Reader, repo: str, head: str, tip: str, runs: Mapping[str, Any], required: tuple[str, ...], workflows: Mapping[str, str]
+) -> dict:
     items = runs.get("check_runs") if isinstance(runs, Mapping) else None
     total = runs.get("total_count") if isinstance(runs, Mapping) else None
     if not isinstance(items, list) or isinstance(total, bool) or not isinstance(total, int) or total != len(items):
@@ -270,13 +287,13 @@ def _checks(reader: Reader, repo: str, head: str, runs: Mapping[str, Any], requi
         else:
             value = "UNKNOWN_CONCLUSION"
         if value == "SUCCESS" and name in required:
-            value = _provenance(reader, repo, head, cr, workflows.get(name))
+            value = _provenance(reader, repo, head, tip, cr, workflows.get(name))
         # one name with two different outcomes is never SUCCESS
         results[name] = value if name not in results or results[name] == value else "CONFLICTING"
     return {"head": head, "results": results}
 
 
-def _provenance(reader: Reader, repo: str, head: str, cr: Mapping[str, Any], workflow: str | None) -> str:
+def _provenance(reader: Reader, repo: str, head: str, tip: str, cr: Mapping[str, Any], workflow: str | None) -> str:
     """A required check is SUCCESS only if its run belongs to this repository and to the expected workflow file for this exact head."""
     url = cr.get("details_url")
     m = RUN_URL.match(url) if isinstance(url, str) else None
@@ -286,13 +303,18 @@ def _provenance(reader: Reader, repo: str, head: str, cr: Mapping[str, Any], wor
     repository = run.get("repository") if isinstance(run, Mapping) else None
     if (
         not isinstance(run, Mapping)
-        or run.get("path") != workflow
+        or str(run.get("path")).split("@")[0] != workflow  # the API appends the ref: ".github/workflows/ci.yml@refs/pull/7/merge"
         or run.get("head_sha") != head
         or not isinstance(repository, Mapping)
         or repository.get("full_name") != repo
         or run.get("status") != "completed"
         or run.get("conclusion") != "success"
+        or run.get("event") not in ALLOWED_EVENTS
     ):
+        return "UNATTESTED"
+    # the workflow file must be byte-identical at the pinned base tip and at the head: a PR that edits its own workflow is not evidence
+    at_tip, at_head = reader.file_sha(repo, tip, workflow), reader.file_sha(repo, head, workflow)
+    if not isinstance(at_tip, str) or not at_tip or at_tip != at_head:
         return "UNATTESTED"
     return "SUCCESS"
 
@@ -307,8 +329,12 @@ def _review(page: object, head: str, trusted: frozenset[str], author: object, ti
         if not isinstance(login, str) or login not in trusted:
             continue
         loose = len(REVIEW_LOOSE.findall(c["body"]))
+        edited = loose > 0 and (not isinstance(c.get("created_at"), str) or c.get("updated_at") != c.get("created_at"))
         lines = [m for m in REVIEW_LINE.finditer(c["body"])]
         mine = [m for m in lines if m.group("head") == head]
+        if edited:  # an edited (or untimestamped) review comment is not the record that was written: never PASS
+            chosen = {"head": head, "base_tip": "unattested", "verdict": "EDITED", "blocking": None, "reviewer": None, "commenter": login}
+            continue
         if loose > len(lines):  # an unparseable review line from a trusted commenter supersedes an older PASS
             chosen = {
                 "head": head,
@@ -318,6 +344,7 @@ def _review(page: object, head: str, trusted: frozenset[str], author: object, ti
                 "reviewer": None,
                 "commenter": login,
             }
+            continue  # terminal for this comment: a valid line beside a malformed one can never turn it back into PASS
         if not mine:
             continue
         verdicts = {(m.group("verdict"), m.group("blocking"), m.group("reviewer"), m.group("base")) for m in mine}
@@ -381,22 +408,26 @@ def build_state(
     behind = reader.behind_by(repo, tip, head)  # against the pinned SHA, never the branch name
     if not isinstance(behind, int) or isinstance(behind, bool) or behind < 0:
         raise SnapshotError("behind_by is not a non-negative integer")
-    checks = _checks(reader, repo, head, reader.check_runs(repo, head), tuple(required_checks), required_workflows)
-    review = _review(reader.comments(repo, number), head, trusted, author, tip)
-    events = reader.label_events(repo, number)
-    labels = _label_actors(events, first["label_names"])
-    gate_rec = _gate(reader.gate(repo, number), repo, head, target, tip)
-    if behind != 0:  # necessary, not sufficient: a head that does not contain the pinned tip cannot have been reviewed against it
-        for rec in (review, gate_rec):
-            if rec is not None:
-                rec["base_tip"] = "unattested"
+
+    def evidence() -> tuple[dict, dict | None, list, dict | None]:
+        checks_ = _checks(reader, repo, head, tip, reader.check_runs(repo, head), tuple(required_checks), required_workflows)
+        review_ = _review(reader.comments(repo, number), head, trusted, author, tip)
+        labels_ = _label_actors(reader.label_events(repo, number), first["label_names"])
+        gate_ = _gate(reader.gate(repo, number), repo, head, target, tip)
+        if behind != 0:  # necessary, not sufficient: a head that does not contain the pinned tip cannot have been reviewed against it
+            for rec in (review_, gate_):
+                if rec is not None:
+                    rec["base_tip"] = "unattested"
+        return checks_, review_, labels_, gate_
+
+    checks, review, labels, gate_rec = evidence()
     second = _pull_facts(reader.pull(repo, number))
     if second != first:
         raise SnapshotError("the pull request changed while the snapshot was being read")
     if reader.branch_tip(repo, target) != tip:
         raise SnapshotError("the base branch tip moved while the snapshot was being read")
-    if _label_actors(reader.label_events(repo, number), second["label_names"]) != labels:
-        raise SnapshotError("the label events changed while the snapshot was being read")
+    if evidence() != (checks, review, labels, gate_rec):  # every sibling is read again: checks, review comments, label events, gate record
+        raise SnapshotError("the checks, review, labels or gate record changed while the snapshot was being read")
     state = {k: v for k, v in first.items() if k != "label_names"}
     state.update(
         {
