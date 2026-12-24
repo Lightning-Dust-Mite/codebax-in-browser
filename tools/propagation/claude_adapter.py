@@ -147,7 +147,13 @@ def scrub(text: object, limit: int = MAX_UNTRUSTED_CHARS) -> str:
     dropped = max(0, len(s) - limit)
     # Redact over a window a little larger than the limit (a huge input costs a bounded amount of matching, and a secret that straddles the
     # cut is still removed: an unterminated key block or quote runs to the end of the window), THEN cut to the limit.
-    s = s[: limit + 4096]
+    window = limit + 4096
+    if len(s) > window:
+        s = s[:window]
+        # The window edge can split a token whose head is too short to match any pattern; redaction may shrink earlier text so that this
+        # tail lands inside the emitted output. Never emit it: cut back to the last whitespace.
+        cut = max(s.rfind(" "), s.rfind("\n"), s.rfind("\t"))
+        s = s[:cut] if cut > 0 else ""
     for pat in SECRET_PATTERNS:
         s = pat.sub("[removed]", s)
     s = s.replace(DATA_OPEN, "[delimiter]").replace(DATA_CLOSE, "[delimiter]")
