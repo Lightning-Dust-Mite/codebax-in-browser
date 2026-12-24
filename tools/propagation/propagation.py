@@ -38,10 +38,12 @@ def parse_dag(text: str) -> dict[str, dict]:
     nodes that are real release branches. A strict line reader (the document is machine-readable by design); anything unexpected raises."""
     if not isinstance(text, str):
         raise DagError("the DAG text is not a string")
-    m = re.search(r"```yaml\n(.*?)\n```", text, re.S)
-    if m is None:
-        raise DagError("no fenced yaml block")
-    lines = m.group(1).split("\n")
+    if "\t" in text.split("```yaml", 1)[-1].split("```", 1)[0]:
+        raise DagError("a tab in the yaml block")
+    blocks = re.findall(r"```yaml\n(.*?)\n```", text, re.S)
+    if len(blocks) != 1:
+        raise DagError(f"expected exactly one fenced yaml block, found {len(blocks)}")
+    lines = blocks[0].split("\n")
     try:
         start = lines.index("nodes:")
     except ValueError as e:
@@ -51,10 +53,17 @@ def parse_dag(text: str) -> dict[str, dict]:
     for raw in lines[start + 1 :]:
         if raw.strip() == "" or raw.lstrip().startswith("#"):
             continue
-        if not raw.startswith("  "):
-            break  # a new top-level key ends the nodes section
-        node = re.fullmatch(r"  ([A-Za-z0-9._-]+):\s*(#.*)?", raw)
-        if node:
+        indent = len(raw) - len(raw.lstrip(" "))
+        if indent == 0:
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*:.*", raw):
+                break  # a recognised top-level key ends the nodes section
+            raise DagError(f"unexpected unindented line in the nodes block: {raw!r}")
+        if indent == 2:
+            node = re.fullmatch(r"  ([A-Za-z0-9._-]+):\s*(#.*)?", raw)
+            if node is None:
+                # a node header that is not well formed (odd characters, for example) must not silently attach its fields to the
+                # previous node
+                raise DagError(f"malformed node header: {raw!r}")
             current = node.group(1)
             if current in nodes:
                 raise DagError(f"duplicate node {current!r}")
@@ -62,19 +71,23 @@ def parse_dag(text: str) -> dict[str, dict]:
             continue
         if current is None:
             raise DagError(f"unexpected line before the first node: {raw!r}")
-        indent = len(raw) - len(raw.lstrip(" "))
-        if indent == 2 or indent == 3:
-            # a line at the node level that is not a well-formed node header (a name with odd characters, for example) must not
-            # silently attach its fields to the previous node
-            raise DagError(f"malformed node header: {raw!r}")
-        field = re.match(r"^    (source_branch|branch_exists|kind|branch):\s*([^\s#]+)", raw)
-        if field and indent == 4:
-            name = field.group(1)
-            if name in nodes[current]:
-                raise DagError(f"duplicate field {name!r} in node {current!r}")
-            value = field.group(2).strip().strip('"')
-            nodes[current][name] = {"true": True, "false": False, "null": None}.get(value, value)
-        # every other line indented four or more spaces is another field or a continuation: not read by this module
+        if indent in (1, 3):
+            raise DagError(f"odd indentation: {raw!r}")
+        stripped = raw.strip()
+        read = re.match(r"(source_branch|branch_exists|kind|branch):", stripped)
+        if indent == 4:
+            if read:
+                field = re.fullmatch(r'    (source_branch|branch_exists|kind|branch):\s*"?([A-Za-z0-9._-]+)"?\s*(#.*)?', raw)
+                if field is None:
+                    raise DagError(f"a field this module reads is malformed: {raw!r}")
+                name = field.group(1)
+                if name in nodes[current]:
+                    raise DagError(f"duplicate field {name!r} in node {current!r}")
+                nodes[current][name] = {"true": True, "false": False, "null": None}.get(field.group(2), field.group(2))
+            # any other field at this level is not read by this module
+        elif read:
+            raise DagError(f"a field this module reads is mis-indented: {raw!r}")
+        # deeper lines are the continuation of a nested value: not read
     release = {
         name: {
             "source_branch": spec.get("source_branch"),
@@ -207,6 +220,8 @@ STATES = (
     "DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "REPAIRING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE",
     "HANDED_OFF", "MERGED", "VERIFIED", "RECORDED", "SUPERSEDED", "HELD", "BLOCKED",
 )
+# States a key can be parked from (and resume to): every working stage. A parked key resumes to exactly where it was parked.
+PARKABLE = ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "CI_RED", "REPAIRING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF")
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "DETECTED": ("PLANNED", "SUPERSEDED", "HELD", "BLOCKED"),
     "PLANNED": ("GENERATED", "SUPERSEDED", "HELD", "BLOCKED"),
@@ -223,8 +238,8 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "VERIFIED": ("RECORDED",),
     "RECORDED": (),
     "SUPERSEDED": (),
-    "HELD": ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF"),
-    "BLOCKED": ("DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF"),
+    "HELD": (*PARKABLE, "SUPERSEDED"),
+    "BLOCKED": (*PARKABLE, "SUPERSEDED"),
 }
 # What this module may ever DO. A state transition is bookkeeping about the world; none of these is a merge, a push or a write.
 FORBIDDEN_ACTIONS = ("merge", "push", "force-push", "tag", "release", "publish", "deploy", "approve", "write-main")
@@ -245,7 +260,7 @@ def check_transition(current: str | None, new: str, resume_to: str | None = None
         raise TransitionError(f"unknown current state {current!r}")
     if new not in TRANSITIONS[current]:
         raise TransitionError(f"{current} -> {new} is not allowed")
-    if current in ("HELD", "BLOCKED") and new != resume_to:
+    if current in ("HELD", "BLOCKED") and new not in (resume_to, "SUPERSEDED"):
         # a parked key goes back to exactly where it was parked, never forward past review, gate or hand-off
         raise TransitionError(f"{current} may only resume to {resume_to!r}, not {new}")
 
@@ -320,6 +335,13 @@ class Journal:
                 raise ValueError(f"journal file {name}: {e}") from e
             if rec.get("from") != (None if prev is None else prev["state"]):
                 raise ValueError(f"journal file {name} names the wrong previous state")
+            if rec["state"] in ("HELD", "BLOCKED"):
+                if rec.get("resume_to") != rec.get("from") or rec.get("from") not in PARKABLE:
+                    raise ValueError(f"journal file {name}: a parked key must resume to the state it was parked from")
+            elif rec.get("resume_to") is not None:
+                raise ValueError(f"journal file {name}: only a parked record names a resume state")
+            if not isinstance(rec.get("evidence", {}), dict) or not (rec.get("next_wake") is None or isinstance(rec.get("next_wake"), dict)):
+                raise ValueError(f"journal file {name}: evidence or next_wake has the wrong type")
             rec.setdefault("resume_to", None)
             latest[rec["key"]] = rec
         return latest

@@ -18,7 +18,7 @@ scheduled or deployed; there is no API call, no secret, no workflow edit and no 
 | CLI | `shadow.py` | prints (and with `--out` writes once) what the agent would do for the current wave |
 
 Run: `python3 tools/propagation/shadow.py --repo . --source mvp-1.1` and `python3 -m unittest -v tools/propagation/test_propagation.py`
-(38 offline tests on throwaway git repositories; no network).
+(42 offline tests on throwaway git repositories; no network).
 
 ## Not built yet (each needs the owner's decision, see DESIGN-NOTE section 17)
 
