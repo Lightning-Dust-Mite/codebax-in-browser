@@ -34,23 +34,30 @@ class Verdict(NamedTuple):
 def accept(row: object, evidence: object) -> Verdict:
     """The status one claimed result may carry for `row`.
 
-    `evidence` is a mapping: source, result ("pass"/"fail"), pin_active (bool), run_id (non-empty str), and optionally cycles.
+    `evidence` is a mapping: row (the row it proves), source, result ("pass"/"fail"), pin_active (bool), run_id (non-empty str). All text
+    fields must be exactly `str`; the function validates shape and cannot prove a run happened: the caller takes the record from an
+    authenticated source.
     A row outside OFFICIAL_ROWS is not this function's business and is NOT_VERIFIED, never PASS."""
     try:
-        if not isinstance(row, str) or row not in OFFICIAL_ROWS:
+        if type(row) is not str or row not in OFFICIAL_ROWS:  # exact str: a subclass can forge __eq__ and __hash__
             return Verdict(NOT_VERIFIED, "the row is not an official CIB-42 row")
         if not isinstance(evidence, Mapping):
             return Verdict(NOT_RUN, "no evidence record")
         source = evidence.get("source")
-        if source != OFFICIAL_SOURCE:
-            kind = source if source in NEVER_OFFICIAL else "an unrecognised source"
+        if type(source) is not str or source != OFFICIAL_SOURCE:  # exact str everywhere below: a subclass could forge == and !=
+            kind = source if type(source) is str and source in NEVER_OFFICIAL else "an unrecognised source"
             return Verdict(NOT_RUN, f"{kind} is never a result for {row}: only an official run under an authorized pin counts")
+        bound = evidence.get("row")
+        if type(bound) is not str or bound != row:  # one record proves one row: never re-used for another
+            return Verdict(NOT_RUN, f"the evidence is not bound to row {row}")
         if evidence.get("pin_active") is not True:
             return Verdict(NOT_RUN, "no authorized active pin: an official run has not happened")
         run_id = evidence.get("run_id")
-        if not isinstance(run_id, str) or not run_id.strip():
+        if type(run_id) is not str or not run_id.strip():
             return Verdict(NOT_VERIFIED, "an official run is claimed without a run id")
         result = evidence.get("result")
+        if type(result) is not str:
+            return Verdict(NOT_VERIFIED, "the official run has no recognisable result")
         if result == "fail":
             return Verdict(FAIL, "the official run failed")  # a core failure is never downgraded
         if result != "pass":
@@ -62,4 +69,6 @@ def accept(row: object, evidence: object) -> Verdict:
 
 def only_official_results(rows: Mapping[str, Any]) -> dict[str, Verdict]:
     """Verdicts for a claimed {row: evidence} map, one per official row; a row with no entry is NOT_RUN."""
+    if not isinstance(rows, Mapping):
+        return {row: Verdict(NOT_RUN, "no evidence map") for row in sorted(OFFICIAL_ROWS)}
     return {row: accept(row, rows.get(row)) for row in sorted(OFFICIAL_ROWS)}
