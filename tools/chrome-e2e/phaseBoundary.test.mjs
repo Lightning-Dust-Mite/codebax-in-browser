@@ -17,7 +17,9 @@ const tick = () => new Promise((r) => setImmediate(r));
 
 /** A manual clock and a scripted job. `timeline` is [{at, phase}] by clock time; a cancel that lands at time T turns the status into
  * `cancelled` from T on (or `endsAs`). The action takes `latMs` of clock time and only takes effect after the immediate re-read. */
-function world(timeline, { latMs = 20, endsAs = "cancelled", failWith = null } = {}) {
+function world(timeline, opts = {}) {
+  const { latMs = 20, endsAs = "cancelled", failWith = null } = opts;
+  const reply = "reply" in opts ? opts.reply : { acknowledged: true };
   let t = 1000;
   let effectAt = null;
   const phaseAt = (x) => {
@@ -37,6 +39,7 @@ function world(timeline, { latMs = 20, endsAs = "cancelled", failWith = null } =
       t += latMs;
       if (failWith !== null) throw new Error(failWith);
       effectAt = t;
+      return reply;
     },
     probeAfter: async () => ({ alive: false }),
   };
@@ -183,7 +186,7 @@ test("the last running phase binds exactly even when the job is cancelled before
   assert.deepEqual(bindPhase(o.record()), {
     exact: true,
     phase: "indexing",
-    why: "last running phase",
+    why: "last running phase, then a terminal status",
   });
 });
 
@@ -389,4 +392,176 @@ test("an acked cancel with no terminal status observed afterwards is a gap, not 
   const s = summariseBoundaryCancel([o.record()]);
   assert.equal(s.boundaries.indexing.verdict, "NOT_VERIFIED");
   assert.match(s.boundaries.indexing.gaps.join(), /no cancelled status/);
+});
+
+const idx = { jobId: "j", navIndex: 1 };
+const manual = (steps) => {
+  const o = createPhaseObserver(idx);
+  for (const [fn, ...args] of steps)
+    o[fn](
+      ...args.map((a) =>
+        a !== null && typeof a === "object" && !Array.isArray(a) && "phase" in a ? { ...idx, ...a } : a,
+      ),
+      ...(fn === "act" ? [idx] : []),
+    );
+  return o.record();
+};
+
+test("equal clock readings: the after sample is the next sample, never the before sample; a real phase change is ambiguous", () => {
+  const r = manual([
+    ["observe", { phase: "downloading", tMs: 10 }],
+    ["act", "cancel", 10],
+    ["result", { ok: true, ackMs: 12 }],
+    ["observe", { phase: "extracting", tMs: 13 }],
+    ["observe", { phase: "cancelled", tMs: 15 }],
+  ]);
+  assert.equal(r.action.after.phase, "extracting");
+  assert.equal(bindPhase(r).exact, false);
+  assert.equal(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "NOT_VERIFIED");
+});
+
+test("no sample after the send means no binding, even in the last running phase", () => {
+  const r = manual([
+    ["observe", { phase: "indexing", tMs: 10 }],
+    ["act", "cancel", 11],
+    ["result", { ok: true, ackMs: 12 }],
+  ]);
+  assert.equal(r.action.after, null);
+  assert.equal(bindPhase(r).exact, false);
+  assert.match(bindPhase(r).why, /no sample was taken after the send/);
+});
+
+test("a sample accepted after the send with an earlier clock reading is refused (clock reversal across the send)", () => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "downloading", tMs: 10 });
+  o.act("cancel", 20, idx);
+  assert.equal(o.observe({ ...idx, phase: "downloading", tMs: 15 }), false);
+  assert.match(o.record().problems.join(), /across the send/);
+  assert.equal(o.record().action.after, null);
+});
+
+test("malformed serialized records (after, before index, latency, ack, observations) fail closed and never throw", async () => {
+  const good = (await cancels())[0];
+  const clone = () => structuredClone(good);
+  const mutate = [
+    (r) => {
+      r.action.after = undefined;
+    },
+    (r) => {
+      r.action.after = { phase: "downloading", tMs: 1 };
+    },
+    (r) => {
+      r.action.after = "x";
+    },
+    (r) => {
+      r.action.beforeIndex = 99;
+    },
+    (r) => {
+      delete r.action.beforeIndex;
+    },
+    (r) => {
+      r.action.before = { phase: "extracting", tMs: r.action.before.tMs };
+    },
+    (r) => {
+      r.action.ackLatencyMs = 1;
+    },
+    (r) => {
+      r.action.ackMs = r.action.sentMs - 1;
+    },
+    (r) => {
+      r.action.ok = "yes";
+    },
+    (r) => {
+      r.action.error = "boom";
+    },
+    (r) => {
+      r.observations[1].tMs = 0;
+    },
+    (r) => {
+      r.observations.push({ phase: "cancelled", tMs: 1e9 });
+    },
+    (r) => {
+      r.observations[0] = null;
+    },
+  ];
+  for (const m of mutate) {
+    const r = clone();
+    m(r);
+    const rest = (await cancels()).slice(1);
+    let s;
+    assert.doesNotThrow(() => {
+      s = summariseBoundaryCancel([r, ...rest]);
+    });
+    assert.notEqual(s.verdict, "PASS", m.toString());
+    assert.notEqual(s.boundaries.downloading.verdict, "PASS", m.toString());
+  }
+  assert.equal(summariseBoundaryCancel([clone(), ...(await cancels()).slice(1)]).verdict, "PASS");
+});
+
+test("ok:true with an error, a missing result and a late-then-contradictory ack are never PASS", () => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 10 });
+  o.act("cancel", 11, idx);
+  assert.equal(o.result({ ok: true, error: "x", ackMs: 12 }), false);
+  o.observe({ ...idx, phase: "indexing", tMs: 12 });
+  o.observe({ ...idx, phase: "cancelled", tMs: 13 });
+  const r = o.record();
+  assert.equal(r.action.ok, null);
+  assert.equal(summariseBoundaryCancel([r]).boundaries.indexing.verdict, "NOT_VERIFIED");
+  assert.equal(
+    summariseBoundaryActions(
+      [r.action === null ? r : { ...r, action: { ...r.action, kind: "sw-terminate" } }],
+      "sw-terminate",
+      { expectAfter: () => true },
+    ).boundaries.indexing.verdict,
+    "NOT_VERIFIED",
+  );
+  const p = createPhaseObserver(idx);
+  p.observe({ ...idx, phase: "indexing", tMs: 10 });
+  p.act("cancel", 11, idx);
+  assert.equal(p.result({ ok: "true", ackMs: 12 }), false);
+  assert.equal(p.result({ ok: false, error: "late", ackMs: 5 }), false);
+});
+
+test("acknowledgement contract: only { acknowledged: true } counts; undefined, true, { ok: true }, false and another job do not", async () => {
+  for (const reply of [
+    undefined,
+    null,
+    true,
+    "ok",
+    { ok: true },
+    { acknowledged: false },
+    { acknowledged: "true" },
+    { acknowledged: 1 },
+    { acknowledged: true, jobId: "other" },
+  ]) {
+    const r = await run("extracting", "cancel", { reply }, 2);
+    assert.equal(r.action.ok, false, JSON.stringify(reply));
+    assert.notEqual(summariseBoundaryCancel([r]).boundaries.extracting.verdict, "PASS");
+  }
+  const ok = await run("extracting", "cancel", { reply: { acknowledged: true, jobId: "job-extracting" } }, 2);
+  assert.equal(ok.action.ok, true);
+});
+
+test("the source forbids resolving act() to success implicitly (tripwire on the acknowledgement contract)", () => {
+  const src = readFileSync(new URL("./phaseBoundary.mjs", import.meta.url), "utf8");
+  assert.match(src, /reply\.acknowledged !== true/);
+  assert.doesNotMatch(src, /\(\) => \(\{ ok: true, ackMs: now\(\) \}\)/);
+});
+
+test("a clean record with no result at all (action sent, nothing recorded) is a gap, not a failure and not PASS", () => {
+  const o = createPhaseObserver(idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 10 });
+  o.act("cancel", 11, idx);
+  o.observe({ ...idx, phase: "indexing", tMs: 12 });
+  const r = o.record();
+  assert.deepEqual(r.problems, []);
+  const c = summariseBoundaryCancel([r]);
+  assert.equal(c.boundaries.indexing.verdict, "NOT_VERIFIED");
+  assert.match(c.boundaries.indexing.gaps.join(), /no result was recorded/);
+  const k = summariseBoundaryActions([{ ...r, action: { ...r.action, kind: "sw-terminate" } }], "sw-terminate", {
+    expectAfter: () => true,
+  });
+  assert.equal(k.boundaries.indexing.verdict, "NOT_VERIFIED");
+  assert.match(k.boundaries.indexing.gaps.join(), /no result was recorded/);
 });
