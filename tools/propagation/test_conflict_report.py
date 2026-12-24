@@ -94,6 +94,16 @@ class Proven(unittest.TestCase):
 
 
 class Conflicts(unittest.TestCase):
+    def test_a_crlf_file_conflict_is_a_conflict(self):
+        rep = Fx({"f.txt": "a\r\nb\r\nc\r\n"}).pair({"f.txt": "a\r\nA\r\nc\r\n"}, {"f.txt": "a\r\nB\r\nc\r\n"})
+        self.assertEqual((rep.status, rep.files), (cr.CONFLICT, ("f.txt",)))
+
+    def test_a_crlf_marker_line_parses_as_a_conflict(self):
+        sha = "a" * 40
+        head = f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n"
+        self.assertEqual(cr.parse(head + "@@ -1 +1,5 @@\n+<<<<<<< .our\r\n x\r\n")[0], ("f",))
+        self.assertEqual(cr.parse(head + "@@ -1 +1,5 @@\n+<<< .our\r\n x\r\n")[0], ("f",))
+
     def test_a_textual_conflict_lists_the_file(self):
         rep = Fx({"f.txt": "a\nb\nc\n"}).pair({"f.txt": "a\nA\nc\n"}, {"f.txt": "a\nB\nc\n"})
         self.assertEqual((rep.status, rep.files, rep.forbidden), (cr.CONFLICT, ("f.txt",), ()))
