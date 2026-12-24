@@ -264,7 +264,7 @@ _UNSUPPORTED_PATCH = re.compile(
 )
 _DIFF_GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 _FILE_HEADER = re.compile(r"(?:--- a/|\+\+\+ b/)(\S+)")
-_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@.*")
+_HUNK = re.compile(r"@@ -\d{1,9}(?:,(\d{1,9}))? \+\d{1,9}(?:,(\d{1,9}))? @@.*")  # bounded digits: a huge count is an unparseable header
 
 
 def _paths_of_patch(patch: str) -> list[str]:
