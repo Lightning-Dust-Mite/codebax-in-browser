@@ -536,6 +536,12 @@ const errText = (e) =>
     "unreadable error",
   );
 
+class TimedOut extends Error {
+  constructor(label, ms) {
+    super(`${label} did not settle within ${ms} ms`);
+  }
+}
+
 function acknowledgement(reply, jobId, now) {
   if (reply === null || typeof reply !== "object")
     return { ok: false, error: `no explicit acknowledgement (reply was ${text(reply)})` };
@@ -565,23 +571,56 @@ export async function runBoundaryCase({
   sleep,
   pollMs = 10,
   maxPolls = 1000,
+  after = () => new Promise(() => {}),
+  effectTimeoutMs = 5000,
+  deadlineMs = 120_000,
 }) {
   if (!RUNNING.has(phase)) throw new TypeError(`phase must be one of ${BOUNDARY_PHASES.join(", ")}`);
+  // Producer timeouts: how long ONE injected effect may take, and how long the whole case may take. These bound the PRODUCER only; they
+  // are unrelated to the measured acceptance cap on the cancel acknowledgement (summariseBoundaryCancel's ackLimitMs).
+  for (const [n, v] of [
+    ["effectTimeoutMs", effectTimeoutMs],
+    ["deadlineMs", deadlineMs],
+  ])
+    if (!Number.isFinite(v) || v <= 0 || v > 600_000)
+      throw new TypeError(`${n} must be a finite number in (0, 600000]`);
+  /** Runs one injected effect with a timeout, measured by the injected `after(ms)` (a promise that settles after ms; this module keeps no timer
+   * of its own, so without one no timeout is enforced: the real runner always supplies one). A never-settling effect loses the race and becomes a TimedOut; a late settlement is
+   * ignored because nothing reads the effect's own promise again. */
+  const bounded = (label, fn) =>
+    Promise.race([
+      Promise.resolve().then(fn),
+      Promise.resolve()
+        .then(() => after(effectTimeoutMs))
+        .then(() => {
+          throw new TimedOut(label, effectTimeoutMs);
+        }),
+    ]);
+  const startedMs = now();
   const id = { jobId, navIndex };
   const obs = createPhaseObserver(id);
   let fired = false;
   let finished = false;
   try {
     for (let i = 0; i < maxPolls; i += 1) {
+      if (now() - startedMs > deadlineMs) {
+        obs.note(`timeout: the case exceeded its overall deadline of ${deadlineMs} ms`);
+        break;
+      }
       // The sample time is when the poll STARTED: the status was read some time between the start and the reply, so the start is the
       // conservative choice for how old a before sample is, and (for the re-read after the send, which starts after the send) still a
       // time at or after the send.
       const tMs = now();
-      const seen = await poll();
+      const seen = await bounded("poll", poll);
       if (seen !== null && seen !== undefined) {
         const accepted = obs.observe({ ...id, phase: seen, tMs });
         // `ready` is an extra condition of the driver (for example: an independent signal that pins the phase) that must hold as well.
-        if (accepted && !fired && seen === phase && (typeof ready !== "function" || (await ready()) === true)) {
+        if (
+          accepted &&
+          !fired &&
+          seen === phase &&
+          (typeof ready !== "function" || (await bounded("ready", ready)) === true)
+        ) {
           fired = true;
           const sentMs = now();
           if (obs.act(kind, sentMs, id)) {
@@ -593,7 +632,7 @@ export async function runBoundaryCase({
               (e) => ({ ok: false, error: errText(e) }),
             );
             const againStartedMs = now();
-            const again = await poll();
+            const again = await bounded("poll", poll);
             if (
               again !== null &&
               again !== undefined &&
@@ -601,23 +640,32 @@ export async function runBoundaryCase({
               TERMINAL.has(again)
             )
               finished = true;
-            obs.result(await pending);
-            obs.probeAfter(await probeAfter());
+            // The reply may never come: a timeout is a FAILED action result (never an acknowledgement); a reply arriving later changes
+            // nothing, because nothing reads `pending` again.
+            obs.result(
+              await bounded("action reply", () => pending).catch((e) =>
+                e instanceof TimedOut
+                  ? { ok: false, error: `timeout: ${e.message}` }
+                  : { ok: false, error: errText(e) },
+              ),
+            );
+            obs.probeAfter(await bounded("probeAfter", probeAfter));
           }
         }
         if (finished || (accepted && TERMINAL.has(seen))) break;
       }
-      await sleep(pollMs);
+      await bounded("sleep", () => sleep(pollMs));
     }
   } catch (e) {
-    // An injected effect (poll, now, sleep, probeAfter) threw: keep the evidence gathered so far and mark the record, never PASS.
-    obs.note(`an injected effect failed (${errText(e)})`);
+    // An injected effect (poll, now, sleep, probeAfter) threw or timed out: keep the evidence gathered so far and mark the record, never PASS.
+    obs.note(e instanceof TimedOut ? `timeout: ${e.message}` : `an injected effect failed (${errText(e)})`);
   }
   if (typeof witnesses === "function") {
     try {
-      for (const w of await witnesses({ sentMs: obs.record().action?.sentMs ?? null })) obs.witness(w);
+      const sentMs = obs.record().action?.sentMs ?? null;
+      for (const w of await bounded("witnesses", () => witnesses({ sentMs }))) obs.witness(w);
     } catch (e) {
-      obs.note(`the witness source failed (${errText(e)})`);
+      obs.note(e instanceof TimedOut ? `timeout: ${e.message}` : `the witness source failed (${errText(e)})`);
     }
   }
   return obs.record();

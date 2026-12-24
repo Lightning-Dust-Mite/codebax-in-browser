@@ -1277,3 +1277,82 @@ test("the sample read while the cancel is in flight may already show the termina
     "a terminal sample that is not the in-flight read predates the ack",
   );
 });
+
+const NEVER = () => new Promise(() => {});
+const caseWith = (overrides, extra = {}) =>
+  runBoundaryCase({
+    jobId: "j",
+    navIndex: 1,
+    phase: "downloading",
+    kind: "cancel",
+    ...world(T),
+    ...overrides,
+    pollMs: 100,
+    effectTimeoutMs: 40,
+    after: (ms) => new Promise((res) => setTimeout(res, ms)),
+    ...extra,
+  });
+const withOuterBound = (p, ms = 3000) =>
+  Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("OUTER BOUND: case never concluded")), ms))]);
+
+test("runBoundaryCase: a never-settling poll, ready, probeAfter, sleep or witness source ends the case with a timeout problem, never PASS", async () => {
+  for (const [name, o] of [
+    ["poll", { poll: NEVER }],
+    ["sleep", { sleep: NEVER }],
+    ["probeAfter", { probeAfter: NEVER }],
+    ["witnesses", { witnesses: NEVER }],
+    ["ready", { ready: NEVER }],
+  ]) {
+    const r = await withOuterBound(caseWith(o));
+    assert.match(r.problems.join(), /timeout: .*did not settle within 40 ms/, name);
+    assert.notEqual(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "PASS", name);
+  }
+});
+
+test("runBoundaryCase: an action reply that never settles is a FAILED action (timeout), even when the second poll is already terminal", async () => {
+  const w = world(T);
+  const r = await withOuterBound(caseWith({ act: NEVER }));
+  assert.ok(r.action, "the action was sent and its evidence is kept");
+  assert.equal(r.action.ok, false);
+  assert.match(String(r.action.error), /^timeout: action reply did not settle within 40 ms/);
+  assert.notEqual(summariseBoundaryCancel([r]).boundaries.downloading.verdict, "PASS");
+  assert.ok(w);
+});
+
+test("runBoundaryCase: a reply arriving after the timeout cannot change the concluded record", async () => {
+  let release;
+  const late = new Promise((res) => {
+    release = res;
+  });
+  const r = await withOuterBound(caseWith({ act: () => late }));
+  const before = JSON.stringify(r);
+  release({ acknowledged: true });
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(JSON.stringify(r), before);
+  assert.equal(r.action.ok, false);
+});
+
+test("runBoundaryCase: the overall deadline stops the loop and keeps partial evidence; bad timeout parameters are refused", async () => {
+  let t = 1000;
+  const r = await withOuterBound(
+    runBoundaryCase({
+      jobId: "j",
+      navIndex: 1,
+      phase: "indexing",
+      kind: "cancel",
+      poll: async () => "downloading",
+      act: async () => ({ acknowledged: true }),
+      probeAfter: async () => ({}),
+      now: () => (t += 1000),
+      sleep: async () => {},
+      pollMs: 10,
+      maxPolls: 1000,
+      deadlineMs: 5000,
+    }),
+  );
+  assert.match(r.problems.join(), /timeout: the case exceeded its overall deadline of 5000 ms/);
+  assert.ok(r.observations.length > 0, "samples gathered before the deadline are kept");
+  for (const bad of [0, -1, Number.NaN, Infinity, 600_001, "5"])
+    await assert.rejects(() => caseWith({}, { effectTimeoutMs: bad }), TypeError, String(bad));
+  await assert.rejects(() => caseWith({}, { deadlineMs: 0 }), TypeError);
+});
