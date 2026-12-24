@@ -1,77 +1,115 @@
 """Fail-closed adapter from trusted GitHub and owner-gate READ snapshots to the exact-head decision state (CIB-158, DESIGN-NOTE
 sections 5, 6, 10).
 
-What this is: `build_state` takes an injected, read-only `Reader` (five methods that return the JSON the GitHub REST API and the
-owner gate already
-print) and turns it into the normalised state that `exact_head_gate.decide` evaluates; `evaluate` runs both and returns one
-Decision. Everything
-that cannot be established from the snapshots becomes a refusal (a BLOCKED Decision), never a guess.
+What this is: `build_state` takes an injected, read-only `Reader` (calls that return the JSON the GitHub REST API and the owner
+gate already
+print) and turns it into the normalised state that `exact_head_gate.decide` evaluates; `evaluate` runs both and returns one Decision.
+Everything that cannot be established from the snapshots becomes a refusal (a BLOCKED Decision), never a guess.
 
-What this is NOT: it has no transport. The only readers in this module are `FakeReader` (recorded JSON for offline tests) and
-`RealReader` (a stub
-that always refuses). There is no network, subprocess, environment or file access here, and nothing writes: it cannot label,
-comment, dispatch,
-approve or merge. Standard library only.
+What this is NOT: it has no transport. The only readers here are `FakeReader` (recorded JSON for offline tests) and `RealReader`
+(a stub that
+always refuses). There is no network, subprocess, environment or file access, and nothing writes: it cannot label, comment,
+dispatch, approve
+or merge. Standard library only.
+
+Reader contract (a future real reader must satisfy it before it can be enabled): every list-valued call returns `{"items": [...],
+"complete": True}` after FULL pagination (a page limit or an error is `complete: False`, never a short list); items carry unique
+integer `id`s
+(the adapter orders by `id`, never by list position); check runs carry `total_count`; every call is an authenticated read of the
+repository
+named in the call.
+
+BASE ATTESTATION (one mode, no weaker option). The exact reviewed BASE SHA must be proven, or the decision is never ELIGIBLE: the
+review line must
+carry `base=<sha>` and the owner-gate record `base_sha`, both equal to the pinned base tip. The ordinary `OWNER-MERGE-REVIEW` line
+and the gate
+JSON of today name the head and the base BRANCH only, so against real data this adapter reports STALE_BASE / BLOCKED until those
+schemas carry
+the base SHA: that missing contract is documented here instead of being guessed from ancestry. (`behind_by` against the pinned SHA
+is still read
+and must be 0, as a necessary condition, never as proof of what was reviewed.)
 
 Consistency rules (every one tested):
-- the PR is read twice, before and after every other read, and head, base and state must be identical both times (a head that moved
-  while the
-  snapshot was taken is refused);
-- the base branch tip is read separately, and the head must contain it (`behind_by == 0`) for the review to count as covering the
-  current base;
-- check runs count only when produced by the GitHub Actions app, are matched to the exact head SHA, and a name that appears with different
-  conclusions is not SUCCESS;
-- a review line counts only from a trusted commenter, for the exact head, and the LATEST such comment for the head decides;
-- the owner-gate record must describe the same repository, head and base branch, and its own dimensions and denies are taken as printed;
-- the label actor is the actor of the latest `labeled` event for that label with no later `unlabeled`; an unknown actor is kept as
-  "unknown",
-  which no policy trusts.
+- the PR is read before and after every other read and must be identical; the base tip is read first and again at the end and must
+  not move;
+  label events are re-read at the end and must give the same actors;
+- check runs count only from the GitHub Actions app, must carry the exact head SHA, count only when `completed` with a known
+  conclusion, are
+  matched against `total_count`, and a REQUIRED check additionally needs workflow provenance (its run belongs to this repository
+  and to the
+  expected workflow file for this exact head), else it is UNATTESTED; a name with different outcomes is never SUCCESS;
+- a review line counts only from a trusted commenter (a frozenset, never a string) who is not the PR author; comments are ordered
+  by `id`; the
+  latest trusted comment decides; an unparseable `OWNER-MERGE-REVIEW` line, or one comment holding different verdicts for the
+  head, is a non-PASS
+  record;
+- labels must be present and well formed (an incomplete list is refused, but a recognisable hold in it still HOLDS the PR); a
+  label's actor is
+  the actor of its latest `labeled` event (by event `id`) with no later `unlabeled`; an unknown actor is "unknown", which no
+  policy trusts;
+- `mergeable` is MERGEABLE only when GitHub says so and `mergeable_state` is clean (or has_hooks).
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import exact_head_gate as gate
 
+REVIEW_LOOSE = re.compile(r"^\s*>?\s*OWNER-MERGE-REVIEW\b", re.MULTILINE)
 REVIEW_LINE = re.compile(
-    r"^OWNER-MERGE-REVIEW head=(?P<head>[0-9a-f]{40}) verdict=(?P<verdict>[A-Z]+) blocking=(?P<blocking>\d+) "
-    r"reviewer=(?P<reviewer>[A-Za-z0-9._-]+)\s*$",
+    r"^OWNER-MERGE-REVIEW head=(?P<head>[0-9a-f]{40}) verdict=(?P<verdict>[A-Z]+) blocking=(?P<blocking>\d{1,6}) "
+    r"reviewer=(?P<reviewer>[A-Za-z0-9._-]+)(?: base=(?P<base>[0-9a-f]{40}))?\s*$",
     re.MULTILINE,
 )
 TRUSTED_CHECK_APP = "github-actions"
-MERGEABLE_MAP = {True: "MERGEABLE", False: "CONFLICTING", None: "UNKNOWN"}
+CONCLUSIONS = ("success", "failure", "neutral", "cancelled", "skipped", "timed_out", "action_required", "stale")
+REQUIRED_WORKFLOWS = {"checks": ".github/workflows/ci.yml", "real-chrome": ".github/workflows/chrome-e2e.yml"}
+RUN_URL = re.compile(r"^https://github\.com/(?P<repo>[^/]+/[^/]+)/actions/runs/(?P<run>\d+)(?:/|$)")
+CLEAN_STATES = ("clean", "has_hooks")
 
 
 class SnapshotError(RuntimeError):
     """The snapshots do not establish a consistent state: no decision can be made from them."""
 
 
+class HoldSeen(SnapshotError):
+    """The snapshot is incomplete, but it already shows a hold: the PR is held whatever else is missing."""
+
+    def __init__(self, holds: list[str]):
+        super().__init__("an incomplete snapshot that already shows a hold")
+        self.holds = holds
+
+
 class Reader(Protocol):
-    """Five read-only calls. A real implementation wraps authenticated API reads; this module never constructs one."""
+    """Read-only calls. A real implementation wraps authenticated API reads with full pagination; this module never constructs one."""
 
     def pull(self, repo: str, number: int) -> Mapping[str, Any]: ...  # GET /repos/{repo}/pulls/{number}
     def branch_tip(self, repo: str, branch: str) -> str: ...  # GET /repos/{repo}/git/ref/heads/{branch} -> object.sha
-    def behind_by(self, repo: str, base: str, head_sha: str) -> int: ...  # GET /repos/{repo}/compare/{base}...{head} -> behind_by
-    def check_runs(self, repo: str, sha: str) -> Mapping[str, Any]: ...  # GET /repos/{repo}/commits/{sha}/check-runs
-    def comments(self, repo: str, number: int) -> Iterable[Mapping[str, Any]]: ...  # GET /repos/{repo}/issues/{number}/comments
-    def label_events(self, repo: str, number: int) -> Iterable[Mapping[str, Any]]: ...  # GET /repos/{repo}/issues/{number}/events
+    def behind_by(self, repo: str, base_sha: str, head_sha: str) -> int: ...  # GET /repos/{repo}/compare/{base_sha}...{head_sha}
+    def check_runs(self, repo: str, sha: str) -> Mapping[str, Any]: ...  # GET /repos/{repo}/commits/{sha}/check-runs (total_count)
+    def workflow_run(self, repo: str, run_id: int) -> Mapping[str, Any]: ...  # GET /repos/{repo}/actions/runs/{run_id}
+    def comments(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue comments, "complete": bool}
+    def label_events(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue events, "complete": bool}
     def gate(self, repo: str, number: int) -> Mapping[str, Any]: ...  # owner-merge-gate.py check --pr N (JSON as printed)
 
 
 @dataclass
 class FakeReader:
-    """Offline reader over recorded JSON. `pulls` may hold several snapshots per PR to simulate a head that moves between reads."""
+    """Offline reader over recorded JSON. `pulls` may hold several snapshots to simulate a PR that moves between reads; a branch in `tips`
+    may
+    be a list to simulate a base branch that moves; `events` may be a list of pages to simulate events that change between reads."""
 
     pulls: list = field(default_factory=list)
     tips: dict = field(default_factory=dict)
     behind: int = 0
-    runs: Mapping[str, Any] = field(default_factory=lambda: {"check_runs": []})
-    issue_comments: list = field(default_factory=list)
-    events: list = field(default_factory=list)
+    runs: Mapping[str, Any] = field(default_factory=lambda: {"total_count": 0, "check_runs": []})
+    workflows: dict = field(default_factory=dict)
+    issue_comments: Mapping[str, Any] = field(default_factory=lambda: {"items": [], "complete": True})
+    events: Any = field(default_factory=lambda: {"items": [], "complete": True})
     gate_record: Mapping[str, Any] = field(default_factory=dict)
     calls: list = field(default_factory=list)
 
@@ -81,9 +119,12 @@ class FakeReader:
 
     def branch_tip(self, repo: str, branch: str) -> str:
         self.calls.append("branch_tip")
-        return self.tips[branch]
+        tip = self.tips[branch]
+        if isinstance(tip, list):
+            return tip.pop(0) if len(tip) > 1 else tip[0]
+        return tip
 
-    def behind_by(self, repo: str, base: str, head_sha: str) -> int:
+    def behind_by(self, repo: str, base_sha: str, head_sha: str) -> int:
         self.calls.append("behind_by")
         return self.behind
 
@@ -91,12 +132,18 @@ class FakeReader:
         self.calls.append("check_runs")
         return self.runs
 
-    def comments(self, repo: str, number: int) -> Iterable[Mapping[str, Any]]:
+    def workflow_run(self, repo: str, run_id: int) -> Mapping[str, Any]:
+        self.calls.append("workflow_run")
+        return self.workflows.get(run_id, {})
+
+    def comments(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("comments")
         return self.issue_comments
 
-    def label_events(self, repo: str, number: int) -> Iterable[Mapping[str, Any]]:
+    def label_events(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("label_events")
+        if isinstance(self.events, list):  # a list of pages: each call returns the next, the last repeats
+            return self.events.pop(0) if len(self.events) > 1 else self.events[0]
         return self.events
 
     def gate(self, repo: str, number: int) -> Mapping[str, Any]:
@@ -110,13 +157,53 @@ class RealReader:
     def _no(self, *_a: object, **_k: object) -> Any:
         raise SnapshotError("no real reader is connected: GitHub is not read from this module")
 
-    pull = branch_tip = behind_by = check_runs = comments = label_events = gate = _no
+    pull = branch_tip = behind_by = check_runs = workflow_run = comments = label_events = gate = _no
 
 
 def _str(x: object, what: str) -> str:
     if not isinstance(x, str) or not x:
         raise SnapshotError(f"{what} is missing or not text")
     return x
+
+
+def _ordered(page: object, what: str) -> list[Mapping[str, Any]]:
+    """The items of a fully paginated list, ordered by their integer `id`. Missing, non-integer or duplicate ids are refused: list order is
+    never trusted to mean time."""
+    if not isinstance(page, Mapping) or page.get("complete") is not True or not isinstance(page.get("items"), list):
+        raise SnapshotError(f"the {what} snapshot is incomplete (not fully paginated) or malformed")
+    items = page["items"]
+    ids = []
+    for it in items:
+        i = it.get("id") if isinstance(it, Mapping) else None
+        if not isinstance(i, int) or isinstance(i, bool):
+            raise SnapshotError(f"an item of the {what} snapshot has no integer id")
+        ids.append(i)
+    if len(set(ids)) != len(ids):
+        raise SnapshotError(f"the {what} snapshot has duplicate ids")
+    return sorted(items, key=lambda it: it["id"])
+
+
+def _label_names(raw: object) -> list[str]:
+    """The label names of the PR snapshot. A missing or malformed list cannot show that no hold exists, so it is refused; a hold that is
+    recognisable in what IS readable still holds the PR."""
+    entries = raw if isinstance(raw, list) else []
+    names = [e.get("name") for e in entries if isinstance(e, Mapping) and isinstance(e.get("name"), str) and e.get("name")]
+    if isinstance(raw, list) and len(names) == len(entries):
+        return names
+    visible = [str(e.get("name")) if isinstance(e, Mapping) else str(e) for e in entries]
+    holds = [n for n in visible if any(k in gate._hold_key(n) for k in gate._HOLD_KEYS)]
+    if holds:
+        raise HoldSeen(holds)
+    raise SnapshotError("the label list is missing or malformed: the absence of a hold cannot be established")
+
+
+def _mergeable(p: Mapping[str, Any]) -> str:
+    m, state = p.get("mergeable"), p.get("mergeable_state")
+    if m is True and state in CLEAN_STATES:
+        return "MERGEABLE"
+    if m is False or state == "dirty":
+        return "CONFLICTING"
+    return "UNKNOWN"
 
 
 def _pull_facts(p: object) -> dict:
@@ -128,7 +215,6 @@ def _pull_facts(p: object) -> dict:
     head_repo = head.get("repo") if isinstance(head.get("repo"), Mapping) else None
     base_repo = base.get("repo") if isinstance(base.get("repo"), Mapping) else None
     user = p.get("user")
-    mergeable = p.get("mergeable")
     return {
         "number": p.get("number"),
         "head": head.get("sha"),
@@ -139,16 +225,16 @@ def _pull_facts(p: object) -> dict:
         "merged": p.get("merged"),
         "state": p.get("state"),
         "author": user.get("login") if isinstance(user, Mapping) else None,
-        "mergeable": MERGEABLE_MAP.get(mergeable, "UNKNOWN") if isinstance(mergeable, (bool, type(None))) else "UNKNOWN",
-        "labels": [x.get("name") for x in p.get("labels", []) if isinstance(x, Mapping)] if isinstance(p.get("labels"), list) else None,
+        "mergeable": _mergeable(p),
+        "label_names": _label_names(p.get("labels")),
     }
 
 
-def _label_actors(events: Iterable[Mapping[str, Any]], names: list[str]) -> list[dict]:
-    """Per current label: the actor of its latest `labeled` event; after a later `unlabeled` the actor is unknown (not trusted)."""
+def _label_actors(page: object, names: list[str]) -> list[dict]:
+    """Per current label: the actor of its latest `labeled` event (by id); after a later `unlabeled` the actor is unknown (not trusted)."""
     latest: dict[str, str] = {}
-    for ev in events:
-        if not isinstance(ev, Mapping) or ev.get("event") not in ("labeled", "unlabeled"):
+    for ev in _ordered(page, "label events"):
+        if ev.get("event") not in ("labeled", "unlabeled"):
             continue
         label = ev.get("label")
         name = label.get("name") if isinstance(label, Mapping) else None
@@ -157,56 +243,98 @@ def _label_actors(events: Iterable[Mapping[str, Any]], names: list[str]) -> list
         actor = ev.get("actor")
         login = actor.get("login") if isinstance(actor, Mapping) else None
         latest[name] = login if ev["event"] == "labeled" and isinstance(login, str) and login else "unknown"
-    return [{"name": n, "actor": latest.get(n, "unknown")} for n in names if isinstance(n, str)]
+    return [{"name": n, "actor": latest.get(n, "unknown")} for n in names]
 
 
-def _checks(runs: Mapping[str, Any], head: str) -> dict:
+def _checks(reader: Reader, repo: str, head: str, runs: Mapping[str, Any], required: tuple[str, ...], workflows: Mapping[str, str]) -> dict:
     items = runs.get("check_runs") if isinstance(runs, Mapping) else None
-    if not isinstance(items, list):
-        raise SnapshotError("the check-runs snapshot has no check_runs list")
+    total = runs.get("total_count") if isinstance(runs, Mapping) else None
+    if not isinstance(items, list) or isinstance(total, bool) or not isinstance(total, int) or total != len(items):
+        raise SnapshotError("the check-runs snapshot is malformed or truncated (total_count does not equal the runs listed)")
     results: dict[str, str] = {}
     for cr in items:
         if not isinstance(cr, Mapping):
-            continue
+            raise SnapshotError("a check run is not a mapping")
         app = cr.get("app")
         if not isinstance(app, Mapping) or app.get("slug") != TRUSTED_CHECK_APP:
             continue  # a check produced by another app is not evidence
-        if cr.get("head_sha") not in (None, head):
-            raise SnapshotError("a check run is for another head")
+        if cr.get("head_sha") != head:
+            raise SnapshotError("a check run does not carry the exact head SHA")
         name = cr.get("name")
-        if not isinstance(name, str):
-            continue
-        value = (
-            str(cr.get("conclusion") or cr.get("status") or "UNKNOWN").upper()
-            if cr.get("status") == "completed"
-            else str(cr.get("status") or "UNKNOWN").upper()
-        )
+        if not isinstance(name, str) or not name:
+            raise SnapshotError("a check run has no name")
+        if cr.get("status") != "completed":
+            value = "NOT_COMPLETED"
+        elif cr.get("conclusion") in CONCLUSIONS:
+            value = str(cr["conclusion"]).upper()
+        else:
+            value = "UNKNOWN_CONCLUSION"
+        if value == "SUCCESS" and name in required:
+            value = _provenance(reader, repo, head, cr, workflows.get(name))
         # one name with two different outcomes is never SUCCESS
         results[name] = value if name not in results or results[name] == value else "CONFLICTING"
     return {"head": head, "results": results}
 
 
-def _review(comments: Iterable[Mapping[str, Any]], head: str, trusted: frozenset[str], base_tip: str, covers_base: bool) -> dict | None:
+def _provenance(reader: Reader, repo: str, head: str, cr: Mapping[str, Any], workflow: str | None) -> str:
+    """A required check is SUCCESS only if its run belongs to this repository and to the expected workflow file for this exact head."""
+    url = cr.get("details_url")
+    m = RUN_URL.match(url) if isinstance(url, str) else None
+    if workflow is None or m is None or m.group("repo") != repo:
+        return "UNATTESTED"
+    run = reader.workflow_run(repo, int(m.group("run")))
+    repository = run.get("repository") if isinstance(run, Mapping) else None
+    if (
+        not isinstance(run, Mapping)
+        or run.get("path") != workflow
+        or run.get("head_sha") != head
+        or not isinstance(repository, Mapping)
+        or repository.get("full_name") != repo
+        or run.get("status") != "completed"
+        or run.get("conclusion") != "success"
+    ):
+        return "UNATTESTED"
+    return "SUCCESS"
+
+
+def _review(page: object, head: str, trusted: frozenset[str], author: object, tip: str) -> dict | None:
     chosen: dict | None = None
-    for c in comments:  # comments arrive oldest first; the latest line for this exact head decides
-        if not isinstance(c, Mapping) or not isinstance(c.get("body"), str):
+    for c in _ordered(page, "comments"):  # by id: the latest trusted comment decides
+        if not isinstance(c.get("body"), str):
             continue
         user = c.get("user")
-        if not isinstance(user, Mapping) or user.get("login") not in trusted:
+        login = user.get("login") if isinstance(user, Mapping) else None
+        if not isinstance(login, str) or login not in trusted:
             continue
-        for m in REVIEW_LINE.finditer(c["body"]):
-            if m.group("head") == head:
-                chosen = {
-                    "head": head,
-                    "base_tip": base_tip if covers_base else "unbound",
-                    "verdict": m.group("verdict"),
-                    "blocking": int(m.group("blocking")),
-                    "reviewer": m.group("reviewer"),
-                }
+        loose = len(REVIEW_LOOSE.findall(c["body"]))
+        lines = [m for m in REVIEW_LINE.finditer(c["body"])]
+        mine = [m for m in lines if m.group("head") == head]
+        if loose > len(lines):  # an unparseable review line from a trusted commenter supersedes an older PASS
+            chosen = {
+                "head": head,
+                "base_tip": "unattested",
+                "verdict": "UNPARSEABLE",
+                "blocking": None,
+                "reviewer": None,
+                "commenter": login,
+            }
+        if not mine:
+            continue
+        verdicts = {(m.group("verdict"), m.group("blocking"), m.group("reviewer"), m.group("base")) for m in mine}
+        m = mine[-1]
+        self_review = isinstance(author, str) and login.casefold() == author.casefold()
+        chosen = {
+            "head": head,
+            "base_tip": tip if m.group("base") == tip else "unattested",  # the reviewed base SHA must be stated, not inferred
+            "verdict": "SELF_REVIEW" if self_review else ("CONFLICTING" if len(verdicts) > 1 else m.group("verdict")),
+            "blocking": int(m.group("blocking")),
+            "reviewer": m.group("reviewer"),
+            "commenter": login,
+        }
     return chosen
 
 
-def _gate(raw: Mapping[str, Any], repo: str, head: str, base_branch: str, base_tip: str) -> dict | None:
+def _gate(raw: Mapping[str, Any], repo: str, head: str, base_branch: str, tip: str) -> dict | None:
     if not isinstance(raw, Mapping) or not raw:
         return None
     dec = raw.get("decision")
@@ -217,38 +345,62 @@ def _gate(raw: Mapping[str, Any], repo: str, head: str, base_branch: str, base_t
         "repo": repo,
         "base_policy": raw.get("base_policy"),
         "head": head,
-        "base_tip": base_tip,  # the gate names the branch; the tip is the one read in this same snapshot
+        "base_tip": tip if raw.get("base_sha") == tip else "unattested",  # the gate must state the base SHA it evaluated
         "verdict": raw.get("verdict"),
         "merge_eligibility": dims.get("GITHUB_MERGE_ELIGIBILITY"),
         "denies": dec.get("denies"),
     }
 
 
+def _check_commenters(trusted: object) -> frozenset[str]:
+    if not isinstance(trusted, frozenset) or not trusted or not all(isinstance(x, str) and x for x in trusted):
+        raise SnapshotError("trusted_commenters must be a non-empty frozenset of non-empty strings")
+    return trusted
+
+
 def build_state(
-    reader: Reader, repo: str, number: int, trusted_commenters: frozenset[str], required_checks: tuple[str, ...] = gate.MINIMUM_CHECKS
+    reader: Reader,
+    repo: str,
+    number: int,
+    trusted_commenters: frozenset[str],
+    required_checks: tuple[str, ...] = gate.MINIMUM_CHECKS,
+    required_workflows: Mapping[str, str] = REQUIRED_WORKFLOWS,
 ) -> dict:
-    """The normalised state for `exact_head_gate.decide`, or SnapshotError. Reads the PR before and after everything else."""
+    """The normalised state for `exact_head_gate.decide`, or SnapshotError. Reads the PR, the base tip and the label events before and after
+    everything else."""
+    trusted = _check_commenters(trusted_commenters)
     first = _pull_facts(reader.pull(repo, number))
     if first["number"] != number or not gate._sha(first["head"]):
         raise SnapshotError("the pull request snapshot is for another number or has no valid head SHA")
-    target, head = _str(first["target"], "base branch"), first["head"]
-    base_tip = reader.branch_tip(repo, target)
-    if not gate._sha(base_tip):
+    target, head, author = _str(first["target"], "base branch"), first["head"], first["author"]
+    if isinstance(author, str) and author.casefold() in {t.casefold() for t in trusted}:
+        raise SnapshotError("the PR author is among the trusted review commenters: a self-review is not independent evidence")
+    tip = reader.branch_tip(repo, target)
+    if not gate._sha(tip):
         raise SnapshotError("the base branch tip is not a full SHA")
-    behind = reader.behind_by(repo, target, head)
+    behind = reader.behind_by(repo, tip, head)  # against the pinned SHA, never the branch name
     if not isinstance(behind, int) or isinstance(behind, bool) or behind < 0:
         raise SnapshotError("behind_by is not a non-negative integer")
-    checks = _checks(reader.check_runs(repo, head), head)
-    review = _review(reader.comments(repo, number), head, trusted_commenters, base_tip, covers_base=behind == 0)
-    labels = _label_actors(reader.label_events(repo, number), first["labels"] if first["labels"] is not None else [])
-    gate_rec = _gate(reader.gate(repo, number), repo, head, target, base_tip)
+    checks = _checks(reader, repo, head, reader.check_runs(repo, head), tuple(required_checks), required_workflows)
+    review = _review(reader.comments(repo, number), head, trusted, author, tip)
+    events = reader.label_events(repo, number)
+    labels = _label_actors(events, first["label_names"])
+    gate_rec = _gate(reader.gate(repo, number), repo, head, target, tip)
+    if behind != 0:  # necessary, not sufficient: a head that does not contain the pinned tip cannot have been reviewed against it
+        for rec in (review, gate_rec):
+            if rec is not None:
+                rec["base_tip"] = "unattested"
     second = _pull_facts(reader.pull(repo, number))
     if second != first:
         raise SnapshotError("the pull request changed while the snapshot was being read")
-    state = dict(first)
+    if reader.branch_tip(repo, target) != tip:
+        raise SnapshotError("the base branch tip moved while the snapshot was being read")
+    if _label_actors(reader.label_events(repo, number), second["label_names"]) != labels:
+        raise SnapshotError("the label events changed while the snapshot was being read")
+    state = {k: v for k, v in first.items() if k != "label_names"}
     state.update(
         {
-            "base_tip": base_tip,
+            "base_tip": tip,
             "labels": labels,
             "required_checks": list(required_checks),
             "checks": checks,
@@ -265,12 +417,21 @@ def evaluate(
     number: int,
     policy: gate.Policy,
     trusted_commenters: frozenset[str],
-    handed_off: Iterable[str] = (),
+    handed_off: Any = (),
     required_checks: tuple[str, ...] = gate.MINIMUM_CHECKS,
+    required_workflows: Mapping[str, str] = REQUIRED_WORKFLOWS,
 ) -> gate.Decision:
-    """Snapshot, normalise, decide. Any reader failure or inconsistency is a BLOCKED decision carrying the reason; this never raises."""
+    """Snapshot, normalise, decide. Any reader failure or inconsistency is a BLOCKED decision with the reason; this never raises. ELIGIBLE
+    is only possible with a proven exact base SHA (see the module docstring); there is no weaker mode."""
     try:
-        state = build_state(reader, repo, number, trusted_commenters, required_checks)
+        trusted = _check_commenters(trusted_commenters)
+        if {x.casefold() for x in trusted} & {x.casefold() for x in policy.authors}:
+            return gate.Decision(
+                gate.BLOCKED, ("trusted commenters overlap the policy's authors: a self-review is not independent evidence",)
+            )
+        state = build_state(reader, repo, number, trusted, required_checks, required_workflows)
+    except HoldSeen as e:
+        return gate.Decision(gate.HELD, tuple(f"hold label {h}"[:200] for h in e.holds))
     except SnapshotError as e:
         return gate.Decision(gate.BLOCKED, (f"no consistent snapshot: {e}"[:200],))
     except Exception as e:  # noqa: BLE001 - any reader failure is a refusal, never a crash of the agent
