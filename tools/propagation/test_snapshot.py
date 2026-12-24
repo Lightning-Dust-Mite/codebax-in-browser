@@ -507,6 +507,55 @@ class SiblingsAndProvenance(unittest.TestCase):
         if not found:
             self.skipTest("no workspace packages in this checkout")
 
+    def test_every_module_the_extension_gate_scripts_import_is_a_listed_verifier_path(self):
+        # The import closure of apps/extension/scripts and wxt.config.ts is the code that decides the build and gate verdicts.
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        ext = os.path.join(root, "apps", "extension")
+        scripts = os.path.join(ext, "scripts")
+        if not os.path.isdir(scripts):
+            self.skipTest("apps/extension/scripts is not in this checkout")
+        pattern = re.compile(r"""(?:from|import)\s*\(?\s*["'](\.{1,2}/[^"']+)["']""")
+
+        def resolve(src, target):
+            base = os.path.normpath(os.path.join(os.path.dirname(src), target))
+            for cand in (base, base + ".ts", base + ".mjs", os.path.join(base, "index.ts")):
+                if os.path.isfile(cand):
+                    return cand
+            return None
+
+        todo = [os.path.join(scripts, f) for f in sorted(os.listdir(scripts)) if f.endswith((".ts", ".mjs"))]
+        todo.append(os.path.join(ext, "wxt.config.ts"))
+        seen: set[str] = set()
+        while todo:
+            f = todo.pop()
+            if f in seen or not f.endswith((".ts", ".mjs")) or not os.path.isfile(f):
+                continue
+            seen.add(f)
+            with open(f, encoding="utf-8") as fh:
+                for target in pattern.findall(fh.read()):
+                    hit = resolve(f, target)
+                    if hit:
+                        todo.append(hit)
+        self.assertGreater(len(seen), 5)
+        for f in sorted(seen):
+            rel = os.path.relpath(f, root).replace(os.sep, "/")
+            for check in ("checks", "real-chrome"):
+                covered = any(rel == lp or rel.startswith(lp + "/") for lp in sn.REQUIRED_PATHS[check])
+                self.assertTrue(covered, f"{rel} decides a gate verdict but REQUIRED_PATHS[{check!r}] does not cover it")
+
+    def test_the_gate_modules_and_vitest_configs_are_listed(self):
+        for check in ("checks", "real-chrome"):
+            for path in (
+                "apps/extension/src/gates",
+                "apps/extension/src/indexer/ts/libCodec.ts",
+                "apps/extension/src/indexer/py/pyWorkerFiles.ts",
+            ):
+                self.assertIn(path, sn.REQUIRED_PATHS[check], f"{check}:{path}")
+        for name in ("vitest.config", "vite.config"):
+            for ext in ("ts", "mts", "cts", "js", "mjs", "cjs"):
+                self.assertIn(f"apps/extension/{name}.{ext}", sn.REQUIRED_PATHS["checks"])
+        self.assertIn("apps/extension/vitest.workspace.ts", sn.REQUIRED_PATHS["checks"])
+
     def test_real_chrome_lists_the_extension_build_chain_it_runs(self):
         for path in (
             "apps/extension/package.json",
