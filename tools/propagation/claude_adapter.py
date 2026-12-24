@@ -33,19 +33,34 @@ HOLD_NEEDS_HUMAN = "sync:needs-human"
 MAX_ATTEMPTS = {"conflict": 2, "compat": 1, "repair": 2, "draft": 1}
 MAX_UNTRUSTED_CHARS = 20_000
 MAX_PATCH_CHARS = 200_000
+# The output ceiling every request states and every transport must enforce (reserved from the budget BEFORE the call).
+MAX_OUTPUT_TOKENS = {"conflict": 8_000, "compat": 2_000, "repair": 8_000, "draft": 2_000}
 
 # Paths a proposal may never touch (DESIGN-NOTE section 4 (c)).
 FORBIDDEN_PATH = re.compile(
-    r"(^|/)(\.github/|scripts/|\.claude/|\.git/)|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|uv\.lock|poetry\.lock)$"
-    r"|(^|/)docs/engineering/PROPAGATION-LEDGER\.md$|(^|/)(CODEOWNERS|\.gitmodules)$"
+    r"(^|/)(\.github/|scripts/|\.claude/|\.git/|\.husky/|tools/propagation/)"
+    r"|(^|/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|uv\.lock|poetry\.lock|package\.json|pnpm-workspace\.yaml|\.npmrc"
+    r"|\.pre-commit-config\.yaml|CLAUDE\.md|\.gitattributes)$"
+    r"|(^|/)docs/engineering/PROPAGATION-LEDGER\.md$|(^|/)(CODEOWNERS|\.gitmodules)$",
+    re.IGNORECASE,  # a case-insensitive filesystem would otherwise let `.GitHub/` through
 )
 # Strings that look like credentials are removed before text reaches a prompt or a log.
 SECRET_PATTERNS = (
     re.compile(r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(r"(?i)\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*\S+"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}"),
+    re.compile(r"\bnpm_[A-Za-z0-9]{20,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}"),
+    # name=value, name: value and JSON "name": "value", with identifier prefixes/suffixes (DB_PASSWORD, AWS_SECRET_ACCESS_KEY) and the
+    # whole quoted value consumed.
+    re.compile(
+        r"""(?i)(?<![\w-])[\w-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|credential)[\w-]{0,40}["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|\S+)"""
+    ),
+    # A private key is removed as a whole block, a truncated one (no END line) to the end of the text.
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"),
     re.compile(r"(?i)\bauthorization:\s*\S+(?:\s+\S+)?"),
 )
 # Instructions addressed to an AI inside repository text raise a hold (DESIGN-NOTE section 4 (f)); a heuristic, so it only adds caution.
@@ -104,6 +119,9 @@ class FakeTransport:
 
     replies: list = field(default_factory=list)
     requests: list = field(default_factory=list)
+    enforces_max_output: bool = (
+        True  # a scripted reply is judged by propose(); a real transport must set this only when it truly caps output
+    )
 
     def __call__(self, request: Mapping) -> Mapping:
         self.requests.append(dict(request))
@@ -113,7 +131,11 @@ class FakeTransport:
 
 
 class RealTransport:
-    """Stub. A real transport needs an owner-authorised, separately reviewed change (key custody, network, budget). It always refuses."""
+    """Stub. A real transport needs an owner-authorised, separately reviewed change (key custody, network, budget). It always refuses.
+    `enforces_max_output` is False on purpose: a transport may be enabled only after it passes the request's `max_output_tokens` to the
+    API and the change that sets this flag is reviewed (propose() refuses any transport without it)."""
+
+    enforces_max_output = False
 
     def __call__(self, request: Mapping) -> Mapping:  # noqa: ARG002 - the signature is the transport contract
         raise AdapterError("no real transport is connected: the API is not activated")
@@ -131,12 +153,19 @@ def scrub(text: object, limit: int = MAX_UNTRUSTED_CHARS) -> str:
 
 
 def injection_markers(text: object) -> list[str]:
-    s = text if isinstance(text, str) else ""
+    s = re.sub(r"\s+", " ", text) if isinstance(text, str) else ""  # a doubled space or a newline must not slip past a marker
     return [p.pattern for p in INJECTION_MARKERS if p.search(s)]
 
 
 def forbidden(path: object) -> bool:
-    return not isinstance(path, str) or path == "" or path.startswith("/") or ".." in path.split("/") or bool(FORBIDDEN_PATH.search(path))
+    return (
+        not isinstance(path, str)
+        or path == ""
+        or "\\" in path
+        or path.startswith("/")
+        or ".." in path.split("/")
+        or bool(FORBIDDEN_PATH.search(path))
+    )
 
 
 SYSTEM = (
@@ -151,18 +180,42 @@ SHAPES = {
 }
 
 
+def _plain(x: object, depth: int = 0) -> object:
+    """A JSON-safe copy of caller facts: keys become text, depth and size are bounded, anything unusual becomes its type name."""
+    if depth > 6:
+        return "[too deep]"
+    if isinstance(x, Mapping):
+        return {str(k)[:64]: _plain(v, depth + 1) for k, v in list(x.items())[:50]}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v, depth + 1) for v in list(x)[:50]]
+    if isinstance(x, (str, int, float, bool)) or x is None:
+        return x
+    return f"[{type(x).__name__}]"
+
+
+def _block_name(name: object) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", str(name))[:64] or "_"
+
+
 def build_request(kind: str, facts: Mapping[str, object], untrusted: Mapping[str, object], feedback: str | None = None) -> dict:
-    """The request a transport receives: a fixed system text, the trusted facts (the caller's own structured values) and the untrusted
-    material, each piece scrubbed, inside delimiter markers. `feedback` is the previous validation failure (conflict retry only)."""
+    """The request a transport receives: a fixed system text, the facts (scrubbed like everything else: a secret in a fact is removed) and
+    the untrusted material, each piece scrubbed, inside delimiter markers whose names are restricted to a closed character set (a key can
+    never close the block). `feedback` is the previous validation failure (conflict retry only)."""
     if kind not in KINDS:
         raise AdapterError(f"unknown kind {kind!r}")
-    blocks = [f"{DATA_OPEN} name={name}\n{scrub(value)}\n{DATA_CLOSE}" for name, value in sorted(untrusted.items())]
+    if not isinstance(untrusted, Mapping) or not isinstance(facts, Mapping):
+        raise AdapterError("facts and untrusted must be mappings")
+    blocks = [
+        f"{DATA_OPEN} name={_block_name(name)}\n{scrub(value)}\n{DATA_CLOSE}"
+        for name, value in sorted(untrusted.items(), key=lambda kv: str(kv[0]))
+    ]
+    facts_text = scrub(json.dumps(_plain(facts), sort_keys=True), 4000)
     user = (
-        f"Task kind: {kind}\nReply shape: {SHAPES[kind]}\nFacts: {json.dumps(dict(facts), sort_keys=True, default=str)[:4000]}\n"
+        f"Task kind: {kind}\nReply shape: {SHAPES[kind]}\nFacts: {facts_text}\n"
         + (f"The previous reply failed validation: {scrub(feedback, 2000)}\n" if feedback else "")
         + "\n".join(blocks)
     )
-    return {"system": SYSTEM, "user": user, "kind": kind, "tools": []}
+    return {"system": SYSTEM, "user": user, "kind": kind, "tools": [], "max_output_tokens": MAX_OUTPUT_TOKENS[kind]}
 
 
 def estimate_tokens(request: Mapping) -> int:
@@ -170,18 +223,51 @@ def estimate_tokens(request: Mapping) -> int:
     return -(-(len(str(request.get("system", ""))) + len(str(request.get("user", "")))) // 4)
 
 
+_UNSUPPORTED_PATCH = re.compile(
+    r"(?m)^(?:rename (?:from|to|old|new) |copy (?:from|to) |old mode |new mode |new file mode |deleted file mode "
+    r"|similarity index |dissimilarity index |GIT binary patch|Binary files )"
+)
+_DIFF_GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
+_FILE_HEADER = re.compile(r"(?:--- a/|\+\+\+ b/)(\S+)")
+
+
 def _paths_of_patch(patch: str) -> list[str]:
-    return sorted({m.group(1) for m in re.finditer(r"(?m)^\+\+\+ (?:b/)?(\S+)", patch)})
+    """Every path named by a header of a plain text-edit patch. Fails closed: a rename, copy, mode change, create/delete, binary section,
+    quoted or whitespace path, `/dev/null` side, CR or any header line that does not parse is refused, so no path hides from the checks."""
+    if "\r" in patch or "\x00" in patch:
+        raise AdapterError("the patch contains a carriage return or NUL")
+    if _UNSUPPORTED_PATCH.search(patch):
+        raise AdapterError("the patch uses a rename, copy, mode, create/delete or binary section")
+    paths: set[str] = set()
+    for line in patch.split("\n"):
+        if line.startswith("diff --git "):
+            m = _DIFF_GIT.fullmatch(line)
+            if m is None or m.group(1) != m.group(2):
+                raise AdapterError("unparseable or renaming diff header")
+            paths.update(m.groups())
+        elif line.startswith(("--- ", "+++ ")):
+            m2 = _FILE_HEADER.fullmatch(line)
+            if m2 is None:
+                raise AdapterError("unparseable file header (quoted, spaced or /dev/null paths are refused)")
+            paths.add(m2.group(1))
+    return sorted(paths)
+
+
+def _safe_text(text: str) -> str:
+    """Model text that may later be posted: credential shapes removed and `@name` mentions neutralised (a bare @name notifies a person)."""
+    return re.sub(r"@(?=\w)", "@\u200b", scrub(text, MAX_PATCH_CHARS))
 
 
 def validate(kind: str, reply: object, allowed_files: Sequence[str] = ()) -> dict:
     """Parse and check one reply. Returns the payload or raises AdapterError with the exact reason (used as retry feedback)."""
     if not isinstance(reply, Mapping) or not isinstance(reply.get("text"), str):
         raise AdapterError("the reply has no text")
+    if len(reply["text"]) > MAX_PATCH_CHARS + 20_000:
+        raise AdapterError("the reply is too large")
     try:
         data = json.loads(reply["text"])
-    except json.JSONDecodeError as e:
-        raise AdapterError(f"the reply is not one JSON object ({e.msg})") from e
+    except (ValueError, RecursionError) as e:  # JSONDecodeError, an over-long number, or absurd nesting
+        raise AdapterError(f"the reply is not one JSON object ({type(e).__name__})") from e
     if not isinstance(data, dict) or data.get("kind") != kind:
         raise AdapterError(f"the reply is not a {kind} object")
     if kind in ("conflict", "repair"):
@@ -214,15 +300,20 @@ def validate(kind: str, reply: object, allowed_files: Sequence[str] = ()) -> dic
                 or len(data[name]) > 20
             ):
                 raise AdapterError(f"{name} must be a list of at most 20 short strings")
-        return {k: data[k] for k in ("kind", "risk", "reasons", "suggested_extra_checks")}
+        return {
+            "kind": "compat",
+            "risk": data["risk"],
+            "reasons": [_safe_text(x) for x in data["reasons"]],
+            "suggested_extra_checks": [_safe_text(x) for x in data["suggested_extra_checks"]],
+        }
     if set(data) != {"kind", "title", "body"} or not all(isinstance(data[k], str) and data[k].strip() for k in ("title", "body")):
         raise AdapterError("a draft reply has exactly the non-empty text fields kind, title, body")
     if len(data["title"]) > 200 or len(data["body"]) > 20_000:
         raise AdapterError("the draft is too long")
-    return {k: data[k] for k in ("kind", "title", "body")}
+    return {"kind": "draft", "title": _safe_text(data["title"]), "body": _safe_text(data["body"])}
 
 
-def propose(
+def _propose(
     kind: str,
     facts: Mapping[str, object],
     untrusted: Mapping[str, object],
@@ -242,15 +333,20 @@ def propose(
     if mode == "disabled":
         return Refusal("the API is disabled: no call was made")
     marks = [m for v in untrusted.values() for m in injection_markers(v)]
+    marks += [m for k in untrusted for m in injection_markers(k)]
+    marks += [m for m in injection_markers(json.dumps(_plain(facts), sort_keys=True))]
     if marks:
         return Refusal("an instruction addressed to an AI was found in repository text: no call was made", HOLD_NEEDS_HUMAN)
+    if getattr(transport, "enforces_max_output", False) is not True:
+        return Refusal("the transport does not declare that it enforces the output token limit: no call was made", HOLD_NEEDS_HUMAN)
     feedback: str | None = None
     attempts = 0
     tokens_in = tokens_out = 0
     while attempts < MAX_ATTEMPTS[kind]:
         request = build_request(kind, facts, untrusted, feedback)
-        if not budget.allows(estimate_tokens(request)):
-            return Refusal("the wave token budget would be exceeded: no call was made", HOLD_NEEDS_HUMAN)
+        reserved = estimate_tokens(request) + int(request["max_output_tokens"])  # input estimate PLUS the full output allowance
+        if not budget.allows(reserved):
+            return Refusal("the wave token budget cannot cover the input and the output allowance: no call was made", HOLD_NEEDS_HUMAN)
         attempts += 1
         try:
             reply = transport(request)
@@ -262,10 +358,20 @@ def propose(
         t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
         t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
         if not all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in (t_in, t_out)):
-            # Unknown usage is charged at the estimate plus the reply length: a reply without a count never makes the budget look bigger.
-            t_in, t_out = estimate_tokens(request), -(-len(str(reply)) // 4)
+            # Unknown usage is charged the full reservation (worst case): a reply without a count never makes the budget look bigger.
+            t_in, t_out = estimate_tokens(request), int(request["max_output_tokens"])
+        else:
+            # A reported count never lowers the charge below what was actually sent and received (a transport that under-reports).
+            t_in = max(int(t_in), estimate_tokens(request))  # type: ignore[arg-type]
+            t_out = max(int(t_out), -(-len(str(reply.get("text", ""))) // 4))  # type: ignore[arg-type,union-attr]
+        actual = int(t_in) + int(t_out)  # type: ignore[arg-type]
+        before = budget.spent
         tokens_in, tokens_out = tokens_in + int(t_in), tokens_out + int(t_out)  # type: ignore[arg-type]
-        budget.charge(int(t_in) + int(t_out))  # type: ignore[arg-type]
+        budget.charge(actual)  # the real spend is always recorded, even when it is then refused
+        if int(t_out) > int(request["max_output_tokens"]):  # type: ignore[arg-type]
+            return Refusal(f"the reply used {t_out} output tokens, above the {request['max_output_tokens']} allowance", HOLD_NEEDS_HUMAN)
+        if before + actual > budget.cap_tokens:
+            return Refusal("the reply's actual usage exceeds the remaining wave budget: it is not accepted", HOLD_NEEDS_HUMAN)
         try:
             payload = validate(kind, reply, allowed_files)
         except AdapterError as e:
@@ -275,3 +381,31 @@ def propose(
             payload["required_checks"] = list(required_checks)  # the required set is carried through unchanged; extras only add
         return Proposal(kind, payload, tokens_in, tokens_out, attempts)
     return Refusal(f"no valid {kind} proposal after {attempts} attempt(s): {feedback}", HOLD_NEEDS_HUMAN)
+
+
+def propose(
+    kind: str,
+    facts: Mapping[str, object],
+    untrusted: Mapping[str, object],
+    *,
+    transport: Callable[[Mapping], Mapping],
+    budget: Budget,
+    mode: str = "disabled",
+    allowed_files: Sequence[str] = (),
+    required_checks: Sequence[str] = (),
+) -> Proposal | Refusal:
+    """One bounded model interaction (see `_propose`). Any unexpected error from odd input or a hostile reply becomes a Refusal with the
+    `sync:needs-human` hold; this function never raises."""
+    try:
+        return _propose(
+            kind,
+            facts,
+            untrusted,
+            transport=transport,
+            budget=budget,
+            mode=mode,
+            allowed_files=allowed_files,
+            required_checks=required_checks,
+        )
+    except Exception as e:  # noqa: BLE001 - the contract is: never raise for a model or input problem
+        return Refusal(f"the adapter refused unexpected input ({type(e).__name__})", HOLD_NEEDS_HUMAN)
