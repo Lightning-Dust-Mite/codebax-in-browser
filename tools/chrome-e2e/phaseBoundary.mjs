@@ -38,6 +38,12 @@ const safely = (fn, fallback) => {
 /** A limit is usable only when it is a finite non-negative number at or below the acceptance default: a record or caller can tighten
  * the policy but never loosen it past the 250 ms / 200 ms defaults. */
 const withinCeiling = (x, ceiling) => finite(x) && x <= ceiling;
+/** How many passing records a boundary needs (`minPerBoundary`, default 1 for compatibility; a run states its planned repetitions).
+ * Anything but a whole number from 1 to 100 is unusable and no boundary can then pass. */
+const minRecords = (options) => {
+  const n = options?.minPerBoundary === undefined ? 1 : options.minPerBoundary;
+  return { ok: Number.isInteger(n) && n >= 1 && n <= 100, n };
+};
 const deepFreeze = (o) => {
   if (o !== null && typeof o === "object" && !Object.isFrozen(o)) {
     Object.freeze(o);
@@ -367,6 +373,7 @@ function recordProblems(rec, kind) {
  * any gap. An unbound, unacknowledged or unterminated record is NOT_VERIFIED. Returns one verdict per boundary plus the overall one.
  */
 export function summariseBoundaryCancel(records, options) {
+  const { ok: minOk, n: minN } = minRecords(options);
   const ackLimitMs = options?.ackLimitMs === undefined ? DEFAULTS.ackLimitMs : options.ackLimitMs;
   // The acceptance limit is 250 ms: a caller may tighten it but a looser one is unusable, never a PASS against a custom limit.
   const limitOk = withinCeiling(ackLimitMs, DEFAULTS.ackLimitMs);
@@ -417,14 +424,14 @@ export function summariseBoundaryCancel(records, options) {
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
     const s = perPhase[p];
-    const verdict =
-      s.failures.length > 0 ? "FAIL" : s.passes.length > 0 && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
-    boundaries[p] = {
-      verdict,
-      passes: s.passes,
-      failures: s.failures,
-      gaps: s.gaps.length > 0 || s.passes.length > 0 ? s.gaps : ["no record for this boundary"],
-    };
+    const enough = minOk && s.passes.length >= minN;
+    const verdict = s.failures.length > 0 ? "FAIL" : enough && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
+    const gaps = [...s.gaps];
+    if (s.failures.length === 0 && s.passes.length === 0 && gaps.length === 0) gaps.push("no record for this boundary");
+    if (!minOk) gaps.push("the required record count per boundary is not a usable number");
+    else if (s.passes.length > 0 && s.passes.length < minN)
+      gaps.push(`only ${s.passes.length} of the ${minN} required records for this boundary`);
+    boundaries[p] = { verdict, passes: s.passes, failures: s.failures, gaps };
   }
   const vs = BOUNDARY_PHASES.map((p) => boundaries[p].verdict);
   const verdict = vs.includes("FAIL")
@@ -442,6 +449,7 @@ export function summariseBoundaryCancel(records, options) {
  * that fails `expectAfter`, is FAIL; missing evidence is NOT_VERIFIED. A missing `expectAfter` never defaults to true.
  */
 export function summariseBoundaryActions(records, kind, options) {
+  const { ok: minOk, n: minN } = minRecords(options);
   const expectAfter = options?.expectAfter;
   if (!ACTION_KINDS.includes(kind) || kind === "cancel")
     throw new TypeError(`kind must be one of ${ACTION_KINDS.filter((k) => k !== "cancel").join(", ")}`);
@@ -498,14 +506,14 @@ export function summariseBoundaryActions(records, kind, options) {
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
     const s = per[p];
-    const verdict =
-      s.failures.length > 0 ? "FAIL" : s.passes.length > 0 && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
-    boundaries[p] = {
-      verdict,
-      passes: s.passes,
-      failures: s.failures,
-      gaps: s.gaps.length > 0 || s.passes.length > 0 ? s.gaps : ["no record for this boundary"],
-    };
+    const enough = minOk && s.passes.length >= minN;
+    const verdict = s.failures.length > 0 ? "FAIL" : enough && s.gaps.length === 0 ? "PASS" : "NOT_VERIFIED";
+    const gaps = [...s.gaps];
+    if (s.failures.length === 0 && s.passes.length === 0 && gaps.length === 0) gaps.push("no record for this boundary");
+    if (!minOk) gaps.push("the required record count per boundary is not a usable number");
+    else if (s.passes.length > 0 && s.passes.length < minN)
+      gaps.push(`only ${s.passes.length} of the ${minN} required records for this boundary`);
+    boundaries[p] = { verdict, passes: s.passes, failures: s.failures, gaps };
   }
   const vs = BOUNDARY_PHASES.map((p) => boundaries[p].verdict);
   const verdict = vs.includes("FAIL")
@@ -567,8 +575,11 @@ export async function runBoundaryCase({
   let finished = false;
   try {
     for (let i = 0; i < maxPolls; i += 1) {
-      const seen = await poll();
+      // The sample time is when the poll STARTED: the status was read some time between the start and the reply, so the start is the
+      // conservative choice for how old a before sample is, and (for the re-read after the send, which starts after the send) still a
+      // time at or after the send.
       const tMs = now();
+      const seen = await poll();
       if (seen !== null && seen !== undefined) {
         const accepted = obs.observe({ ...id, phase: seen, tMs });
         // `ready` is an extra condition of the driver (for example: an independent signal that pins the phase) that must hold as well.
@@ -583,11 +594,12 @@ export async function runBoundaryCase({
                 safely(() => acknowledgement(reply, jobId, now), { ok: false, error: "the reply could not be read" }),
               (e) => ({ ok: false, error: errText(e) }),
             );
+            const againStartedMs = now();
             const again = await poll();
             if (
               again !== null &&
               again !== undefined &&
-              obs.observe({ ...id, phase: again, tMs: now() }) &&
+              obs.observe({ ...id, phase: again, tMs: againStartedMs }) &&
               TERMINAL.has(again)
             )
               finished = true;
