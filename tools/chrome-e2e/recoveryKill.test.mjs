@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { awaitMarker, raceWithTimeout, trackChild } from "./readyMarker.mjs";
+import { awaitMarker, fixtureSource, raceWithTimeout, trackChild, withBoundedChild } from "./readyMarker.mjs";
 import {
   accountingProblems,
   cleanupTracked,
@@ -336,28 +336,13 @@ test("a real SIGTERM or SIGINT removes a tracked temp dir and exits 143 or 130 (
     const work = mkdtempSync(path.join(tmpdir(), "cbx-sigtest-"));
     const marker = path.join(work, "ready");
     const script = path.join(work, "child.mjs");
-    // The child publishes its readiness atomically (temporary file, then rename) as `<bundle>\n`; the parent accepts only a complete record
-    // (readyMarker.mjs), so it never reads a marker that exists but is not yet written.
-    writeFileSync(
-      script,
-      `import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { cleanupTracked, installSignalHandlers } from ${JSON.stringify(lib)};
-const dirs = new Set();
-const cleanup = () => cleanupTracked({ children: new Set(), profiles: dirs, rm: (p) => rmSync(p, { recursive: true, force: true }) });
-installSignalHandlers({ proc: process, cleanup });
-const bundle = mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"));
-dirs.add(bundle);
-writeFileSync(${JSON.stringify(`${marker}.tmp`)}, bundle + "\\n");
-renameSync(${JSON.stringify(`${marker}.tmp`)}, ${JSON.stringify(marker)});
-setInterval(() => {}, 1000);
-`,
-    );
+    // The child publishes its readiness atomically and ends itself after a bounded life (readyMarker.mjs fixtureSource); the parent accepts
+    // only a complete record, so it never reads a marker that exists but is not yet written.
+    writeFileSync(script, fixtureSource({ lib, marker }));
     const child = spawn(process.execPath, [script], { stdio: ["ignore", "ignore", "pipe"] });
     // trackChild also listens for 'error': a failed spawn may never emit 'exit' and would otherwise be an unhandled error.
     const tracked = trackChild(child);
-    try {
+    await withBoundedChild(child, tracked, async () => {
       const ready = await awaitMarker({
         read: () => {
           try {
@@ -381,10 +366,7 @@ setInterval(() => {}, 1000);
       assert.equal(raced.value.error, undefined, "the child did not fail to run");
       assert.equal(raced.value.code, code);
       assert.equal(existsSync(bundle), false, "the tracked temp dir is gone after " + sig);
-    } finally {
-      // Whatever failed above, this test never leaves its own interval child running.
-      if (tracked.state() === null) child.kill("SIGKILL");
-    }
+    });
     rmSync(work, { recursive: true, force: true });
   }
 });

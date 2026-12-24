@@ -111,3 +111,60 @@ export async function raceWithTimeout(promise, ms, timers = { setTimeout, clearT
     timers.clearTimeout(handle);
   }
 }
+
+/** Longest a signal-test child lives on its own. The test waits at most about 20 s, so this leaves a wide margin and still bounds an
+ * orphan: a child whose parent failed or died before signalling it removes its own temp dir and exits with code 99 by itself. */
+export const CHILD_MAX_LIFE_MS = 120_000;
+
+/**
+ * Source text of the signal-test child. It installs the signal handlers first, creates and tracks its temp dir, publishes readiness
+ * atomically (a temporary file renamed onto the marker, content `<bundle>\n`), then keeps the process alive with a bounded life: after
+ * `maxLifeMs` it cleans up and exits with code 99, so no failure of the parent can leave it running without bound. `lib` and `marker` must
+ * be absolute paths and `maxLifeMs` an integer from 1000 to 600000, otherwise a RangeError is thrown (nothing is generated).
+ */
+export function fixtureSource({ lib, marker, maxLifeMs = CHILD_MAX_LIFE_MS }) {
+  for (const [name, value] of [
+    ["lib", lib],
+    ["marker", marker],
+  ])
+    if (typeof value !== "string" || !path.isAbsolute(value) || /[\0\n\r]/.test(value))
+      throw new RangeError(`fixtureSource: ${name} must be an absolute path without control characters`);
+  if (!Number.isInteger(maxLifeMs) || maxLifeMs < 1000 || maxLifeMs > 600_000)
+    throw new RangeError("fixtureSource: maxLifeMs must be an integer from 1000 to 600000");
+  return `import { mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { cleanupTracked, installSignalHandlers } from ${JSON.stringify(lib)};
+const dirs = new Set();
+const cleanup = () => cleanupTracked({ children: new Set(), profiles: dirs, rm: (p) => rmSync(p, { recursive: true, force: true }) });
+installSignalHandlers({ proc: process, cleanup });
+const bundle = mkdtempSync(path.join(tmpdir(), "cbx-kill-bundle-"));
+dirs.add(bundle);
+writeFileSync(${JSON.stringify(`${marker}.tmp`)}, bundle + "\\n");
+renameSync(${JSON.stringify(`${marker}.tmp`)}, ${JSON.stringify(marker)});
+setInterval(() => {}, 1000);
+setTimeout(() => {
+  cleanup();
+  process.exit(99);
+}, ${maxLifeMs});
+`;
+}
+
+/**
+ * Runs `body` and, however it ends (a thrown assertion, a readiness timeout, a partial marker, an early child exit), makes sure the
+ * test's own child is not left running: when the tracked child has not terminated, it is sent SIGKILL. A failing kill never replaces the
+ * original outcome. Returns what `body` returns; a rejection of `body` propagates after the guard ran.
+ */
+export async function withBoundedChild(child, tracked, body) {
+  try {
+    return await body();
+  } finally {
+    if (tracked.state() === null) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // the child may already be gone; the original outcome of the body is what matters
+      }
+    }
+  }
+}
