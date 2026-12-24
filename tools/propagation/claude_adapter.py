@@ -57,7 +57,7 @@ SECRET_PATTERNS = (
     # name=value, name: value and JSON "name": "value", with identifier prefixes/suffixes (DB_PASSWORD, AWS_SECRET_ACCESS_KEY) and the
     # whole quoted value consumed.
     re.compile(
-        r"""(?i)(?<![\w-])[\w-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|credential)[\w-]{0,40}["']?\s*[:=]\s*(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\S+)"""
+        r"""(?i)(?<![\w-])[\w-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|credential)[\w-]{0,40}["']?\s*[:=]\s*(?:"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\S+)"""
     ),
     # A private key is removed as a whole block, a truncated one (no END line) to the end of the text.
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"),
@@ -145,10 +145,14 @@ def scrub(text: object, limit: int = MAX_UNTRUSTED_CHARS) -> str:
     """Untrusted text as safe data: str only, credential-looking strings removed, the delimiter lines neutralised, length-capped."""
     s = text if isinstance(text, str) else ""
     dropped = max(0, len(s) - limit)
-    s = s[:limit]  # cap BEFORE the patterns run: a huge input costs a bounded amount of matching
+    # Redact over a window a little larger than the limit (a huge input costs a bounded amount of matching, and a secret that straddles the
+    # cut is still removed: an unterminated key block or quote runs to the end of the window), THEN cut to the limit.
+    s = s[: limit + 4096]
     for pat in SECRET_PATTERNS:
         s = pat.sub("[removed]", s)
     s = s.replace(DATA_OPEN, "[delimiter]").replace(DATA_CLOSE, "[delimiter]")
+    if len(s) > limit:
+        s = s[:limit]
     if dropped:
         s += f"\n[truncated: {dropped} more characters]"
     return s
@@ -254,6 +258,7 @@ _UNSUPPORTED_PATCH = re.compile(
 )
 _DIFF_GIT = re.compile(r"diff --git a/(\S+) b/(\S+)")
 _FILE_HEADER = re.compile(r"(?:--- a/|\+\+\+ b/)(\S+)")
+_HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@.*")
 
 
 def _paths_of_patch(patch: str) -> list[str]:
@@ -264,31 +269,60 @@ def _paths_of_patch(patch: str) -> list[str]:
     if _UNSUPPORTED_PATCH.search(patch):
         raise AdapterError("the patch uses a rename, copy, mode, create/delete or binary section")
     paths: set[str] = set()
-    in_hunk = False
     old_name: str | None = None
-    for line in patch.split("\n"):
+    paired = False  # a complete ---/+++ pair has been seen for the current file
+    left_old = left_new = 0  # lines the current hunk still owes
+    lines = patch.split("\n")
+    if lines[-1] == "":
+        lines.pop()  # the final newline terminates the last line; it is not an (empty context) line of its own
+    for line in lines:
         if line.startswith("diff --git "):
             m = _DIFF_GIT.fullmatch(line)
             if m is None or m.group(1) != m.group(2):
                 raise AdapterError("unparseable or renaming diff header")
+            if left_old or left_new:
+                raise AdapterError("a hunk ended before its line counts")
             paths.update(m.groups())
-            in_hunk, old_name = False, None
+            old_name, paired = None, False
         elif line.startswith(("--- ", "+++ ")):
             m2 = _FILE_HEADER.fullmatch(line)
             if m2 is None:
                 raise AdapterError("unparseable file header (quoted, spaced or /dev/null paths are refused)")
+            if left_old or left_new:
+                raise AdapterError("a file header inside a hunk")
             paths.add(m2.group(1))
             if line.startswith("--- "):
-                old_name = m2.group(1)
+                old_name, paired = m2.group(1), False
             else:
                 if old_name is None or old_name != m2.group(1):
                     raise AdapterError("the --- and +++ names of a file must be present and equal")
-                old_name = None
+                old_name, paired = None, True
+        elif left_old or left_new:  # inside a hunk body: only counted lines are accepted
+            if line.startswith("\\"):
+                continue
+            if line.startswith("-"):
+                left_old -= 1
+            elif line.startswith("+"):
+                left_new -= 1
+            elif line.startswith(" ") or line == "":
+                left_old, left_new = left_old - 1, left_new - 1
+            else:
+                raise AdapterError("an unrecognised line inside a hunk")
+            if left_old < 0 or left_new < 0:
+                raise AdapterError("a hunk has more lines than its header counts")
         elif line.startswith("@@"):
-            in_hunk = True
-        elif not in_hunk and line != "" and not line.startswith("index "):
-            # GNU patch reads names from lines such as `Index:` or `***`; only git's own preamble is accepted, anything else is refused.
-            raise AdapterError("an unrecognised line before the first hunk")
+            h = _HUNK.fullmatch(line)
+            if h is None or not paired:
+                raise AdapterError("an unparseable hunk header, or a hunk before a complete ---/+++ pair")
+            left_old = int(h.group(1) if h.group(1) is not None else 1)
+            left_new = int(h.group(2) if h.group(2) is not None else 1)
+        elif line == "\\ No newline at end of file" and paired:
+            continue
+        elif line != "" and not line.startswith("index "):
+            # GNU patch reads names from lines such as `Index:` or `***`; only git's own preamble is accepted, anywhere in the patch.
+            raise AdapterError("an unrecognised line outside a hunk")
+    if left_old or left_new:
+        raise AdapterError("the patch ends inside a hunk")
     return sorted(paths)
 
 
@@ -407,7 +441,12 @@ def _propose(
         else:
             # A reported count never lowers the charge below what was actually sent and received (a transport that under-reports).
             t_in = max(int(t_in), estimate_tokens(request))  # type: ignore[arg-type]
-            t_out = max(int(t_out), -(-len(str(reply.get("text", ""))) // 4))  # type: ignore[arg-type,union-attr]
+            try:
+                text_len = len(str(reply.get("text", "")))  # type: ignore[union-attr]
+            except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
+                budget.charge(reserved)
+                return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
+            t_out = max(int(t_out), -(-text_len // 4))  # type: ignore[arg-type]
         actual = int(t_in) + int(t_out)  # type: ignore[arg-type]
         before = budget.spent
         tokens_in, tokens_out = tokens_in + int(t_in), tokens_out + int(t_out)  # type: ignore[arg-type]
