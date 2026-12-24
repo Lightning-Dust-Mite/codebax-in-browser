@@ -88,21 +88,24 @@ const navRec = (i, over = {}) => {
   };
 };
 // Samples as bench/src/sampler.ts takes them: a tree total per navigation before (pre) and the extension process right after release.
-const sampleRec = (name, cycle, ext) => ({
-  name,
-  cycle,
-  tStartMs: cycle,
-  durMs: 5,
-  mb: 600 + (cycle % 7),
-  okCount: ext ? 3 : 2,
-  exitedCount: 0,
-  failedCount: 0,
-  procs: [
-    { kind: "browser", status: "ok", mb: 300 },
-    { kind: "renderer", status: "ok", mb: 200 + (cycle % 7) },
-    ...(ext ? [{ kind: "renderer+ext", status: "ok", mb: 60.5 + (cycle % 3) }] : []),
-  ],
-});
+const sampleRec = (name, cycle, ext) => {
+  const procs = [
+    { pid: 1, kind: "browser", status: "ok", mb: 300 },
+    { pid: 2, kind: "renderer", status: "ok", mb: 200 + (cycle % 7) },
+    ...(ext ? [{ pid: 3, kind: "renderer+ext", status: "ok", mb: 60.5 + (cycle % 3) }] : []),
+  ];
+  return {
+    name,
+    cycle,
+    tStartMs: cycle,
+    durMs: 5,
+    mb: Math.round(procs.reduce((a, q) => a + q.mb, 0) * 10) / 10,
+    okCount: procs.length,
+    exitedCount: 0,
+    failedCount: 0,
+    procs,
+  };
+};
 function session100({ mutate } = {}) {
   const s = {
     kind: "product-path-session",
@@ -129,14 +132,29 @@ const seriesOf = (s, name) =>
     const smp = s.samples.find((x) => x.name === (name === "ext@post_+0s" ? "post_+0s" : "pre") && x.cycle === i + 1);
     return { nav: i + 1, mb: name === "tree@pre" ? smp.mb : extPt(smp) };
   });
-const judged = (s, name) => ({
-  series: seriesOf(s, name),
-  measured: 100,
-  netMb: 1.2,
-  longestIncreasingRun: 3,
-  verdict: "PASS",
-  reasons: [],
-});
+// The analyzer's judgeSeries, written out independently of the classifier (block 10, bound 10 MB, run 10).
+const judgeOf = (series) => {
+  let longest = 0;
+  let run = 1;
+  let prev = null;
+  for (const pt of series) {
+    run = prev !== null && pt.mb > prev ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    prev = pt.mb;
+  }
+  const v = series.map((pt) => pt.mb);
+  const m = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const net = m(v.slice(-10)) - m(v.slice(0, 10));
+  return {
+    series,
+    measured: v.length,
+    netMb: net,
+    longestIncreasingRun: longest,
+    verdict: net > 10 || longest >= 10 ? "FAIL" : "PASS",
+    reasons: [],
+  };
+};
+const judged = (s, name) => judgeOf(seriesOf(s, name));
 // Shape of analyzeSessionGrowth(): primary series tree@pre and ext@post_+0s, release summary and perturbations from the session.
 const growthOf = (s, over = {}) => ({
   verdict: "PASS",
@@ -152,6 +170,7 @@ const growthOf = (s, over = {}) => ({
     limitMs: s.plan.releaseLimitMs,
   },
   sessionOutcome: s.outcome,
+  thresholds: { netBoundMb: 10, maxIncreasingRun: 10, block: 10 },
   parametersRatified: true,
   perturbations: s.perturbations,
   ...over,
@@ -827,6 +846,146 @@ test("growth must carry actual growth evidence linked to the session", () => {
   );
 });
 
+test("REPRODUCTION: a valid primary judgement with only longestIncreasingRun, netMb or measured changed is NOT_VERIFIED", () => {
+  const s = session100();
+  const mk = (patch) =>
+    growthOf(s, {
+      judgements: { "tree@pre": { ...judged(s, "tree@pre"), ...patch }, "ext@post_+0s": judged(s, "ext@post_+0s") },
+    });
+  const verdict = (g) =>
+    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: g }), "release-30s-and-no-growth");
+  assert.equal(verdict(mk({})), STATUS.PASS);
+  for (const bad of [-1, 101, 0, 1.5, Number.NaN, "5", null, undefined])
+    assert.equal(verdict(mk({ longestIncreasingRun: bad })), STATUS.NOT_VERIFIED, `run ${String(bad)}`);
+  for (const bad of [3.3, -50, 0, Number.NaN, Number.POSITIVE_INFINITY, "1.2", null, undefined])
+    assert.equal(verdict(mk({ netMb: bad })), STATUS.NOT_VERIFIED, `netMb ${String(bad)}`);
+  assert.equal(verdict(mk({ measured: 99 })), STATUS.NOT_VERIFIED);
+  assert.equal(verdict(mk({ reasons: ["x"] })), STATUS.NOT_VERIFIED);
+  assert.match(
+    classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: mk({ longestIncreasingRun: 101 }) }).criteria[
+      "release-30s-and-no-growth"
+    ].reason,
+    /longestIncreasingRun 101 is not the series' \(/,
+  );
+  // the genuine value still passes, and a float within 1e-9 of the derived net is not rejected
+  assert.equal(verdict(mk({ netMb: judged(s, "tree@pre").netMb + 1e-12 })), STATUS.PASS);
+});
+
+test("growth is re-judged from the session's own samples: a measured violation is FAIL whatever the report says", () => {
+  // tree@pre climbs 1 MB per navigation: a strictly increasing run of 100 and 99 MB net growth
+  const s = session100({
+    mutate: (x) => {
+      x.samples = x.samples.map((smp) => {
+        if (smp.name !== "pre") return smp;
+        const procs = smp.procs.map((q) => (q.kind === "renderer" ? { ...q, mb: 200 + smp.cycle } : q));
+        return { ...smp, procs, mb: Math.round(procs.reduce((a, q) => a + q.mb, 0) * 10) / 10 };
+      });
+    },
+  });
+  const claimsPass = growthOf(s, {
+    judgements: { "tree@pre": { ...judged(session100(), "tree@pre") }, "ext@post_+0s": judged(s, "ext@post_+0s") },
+  });
+  const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: claimsPass });
+  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.match(r.criteria["release-30s-and-no-growth"].reason, /tree@pre/);
+  assert.equal(r.overall, STATUS.FAIL);
+});
+
+test("samples the analyzer's own validator would refuse are never a measured point", () => {
+  const s0 = session100();
+  const mutated = (f) =>
+    session100({
+      mutate: (x) => {
+        f(x.samples.find((smp) => smp.name === "post_+0s" && smp.cycle === 7));
+      },
+    });
+  const rows = [
+    ["an ok +ext process with no mb (was read as 0)", (smp) => delete smp.procs[2].mb],
+    ["an ok +ext process with mb NaN", (smp) => (smp.procs[2].mb = Number.NaN)],
+    ["an ok +ext process with a string mb", (smp) => (smp.procs[2].mb = "60.5")],
+    ["okCount does not match the processes", (smp) => (smp.okCount = 2)],
+    ["failedCount does not match", (smp) => (smp.failedCount = 1)],
+    ["exitedCount does not match", (smp) => (smp.exitedCount = 1)],
+    ["mb is not the sum of the ok processes", (smp) => (smp.mb = smp.mb + 5)],
+    ["duplicate pids", (smp) => (smp.procs[2].pid = 1)],
+    ["a process with no pid", (smp) => delete smp.procs[2].pid],
+    ["a process of unknown status", (smp) => (smp.procs[2].status = "paused")],
+    [
+      "a failed process with no reason",
+      (smp) => {
+        smp.procs[2].status = "failed";
+        smp.okCount = 2;
+        smp.failedCount = 1;
+      },
+    ],
+    ["procs missing", (smp) => delete smp.procs],
+    [
+      "the extension process exited (no reading, not 0)",
+      (smp) => {
+        smp.procs[2] = { pid: 3, kind: "renderer+ext", status: "exited" };
+        smp.okCount = 2;
+        smp.exitedCount = 1;
+        smp.mb = 500;
+      },
+    ],
+  ];
+  for (const [name, f] of rows) {
+    const s = mutated(f);
+    const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s0) });
+    assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED, name);
+    assert.match(
+      r.criteria["release-30s-and-no-growth"].reason,
+      /do not give a measured, sound point|does not match the session's samples/,
+      name,
+    );
+  }
+});
+
+test("rounding follows the analyzer: the extension point is round(sum * 10) / 10 of the ok +ext processes", () => {
+  const s = session100({
+    mutate: (x) => {
+      const smp = x.samples.find((q) => q.name === "post_+0s" && q.cycle === 7);
+      smp.procs[2] = { pid: 3, kind: "renderer+ext", status: "ok", mb: 20.04 };
+      smp.procs.push({ pid: 4, kind: "utility+ext", status: "ok", mb: 20.04 });
+      smp.okCount = 4;
+      smp.mb = Math.round(smp.procs.reduce((a, q) => a + q.mb, 0) * 10) / 10;
+    },
+  });
+  const series = seriesOf(s, "ext@post_+0s");
+  assert.equal(series[6].mb, 40.1); // 20.04 + 20.04 = 40.08 -> round(sum * 10) / 10 = 40.1
+  const right = growthOf(s, { judgements: { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judgeOf(series) } });
+  assert.equal(
+    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: right }), "release-30s-and-no-growth"),
+    STATUS.PASS,
+  );
+  const wrong = JSON.parse(JSON.stringify(series));
+  wrong[6] = { nav: 7, mb: 40.08 }; // unrounded
+  const bad = growthOf(s, { judgements: { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judgeOf(wrong) } });
+  assert.equal(
+    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: bad }), "release-30s-and-no-growth"),
+    STATUS.NOT_VERIFIED,
+  );
+});
+
+test("growth thresholds must be the analyzer's proposed parameters; relaxed or missing ones are NOT_VERIFIED", () => {
+  const s = session100();
+  for (const thresholds of [
+    undefined,
+    {},
+    { netBoundMb: 1e9, maxIncreasingRun: 10, block: 10 },
+    { netBoundMb: 10, maxIncreasingRun: 1000, block: 10 },
+    { netBoundMb: 10, maxIncreasingRun: 10, block: 1 },
+  ])
+    assert.equal(
+      st(
+        classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s, { thresholds }) }),
+        "release-30s-and-no-growth",
+      ),
+      STATUS.NOT_VERIFIED,
+      JSON.stringify(thresholds),
+    );
+});
+
 test("hostile records never throw and never produce PASS", () => {
   const boom = () => {
     throw new Error("getter");
@@ -1009,4 +1168,30 @@ test("tripwire: the per-navigation rules still mirror productPathCancel.mjs", ()
   );
   assert.ok(lib.includes("(s !== undefined && isReliable(s) ? s.mb : null)"), "treePoint changed");
   assert.ok(lib.includes('p.kind.includes("+ext")') || lib.includes('kind.includes("+ext")'), "extReading changed");
+});
+
+test("tripwire: the growth parameters and the sample validator still match the analyzer sources", () => {
+  const chunked = read("../bench/src/chunked.ts");
+  assert.match(chunked, /netBoundMb: 10,/);
+  assert.match(chunked, /maxIncreasingRun: 10,/);
+  assert.match(chunked, /block: 10,/);
+  const schema = read("../bench/src/schema.ts");
+  for (const marker of [
+    "does not match procs",
+    "does not equal the sum of ok processes",
+    "has duplicate pids",
+    "> 0.11",
+  ])
+    assert.ok(schema.includes(marker), `schema.ts sampleProblems no longer contains ${marker}: re-check sampleSound`);
+  const growth = read("../bench/src/session-growth.ts");
+  assert.ok(
+    growth.includes("longest = Math.max(longest, run)") &&
+      growth.includes("mean(vals.slice(-params.block)) - mean(vals.slice(0, params.block))"),
+    "judgeSeries changed: re-check judgeGrowthSeries",
+  );
+  assert.ok(
+    growth.includes('Math.round(ok.reduce((a, p) => (a + (p.status === "ok" ? p.mb : 0)), 0) * 10) / 10') ||
+      growth.includes('Math.round(ok.reduce((a, p) => a + (p.status === "ok" ? p.mb : 0), 0) * 10) / 10'),
+    "extReading's rounding changed",
+  );
 });
