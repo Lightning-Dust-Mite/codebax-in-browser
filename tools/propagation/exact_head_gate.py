@@ -18,7 +18,7 @@ Fail-closed rules (every one tested):
 
 from __future__ import annotations
 
-import copy
+import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -102,8 +102,9 @@ def decide(state: object, policy: Policy, handed_off: Iterable[str] = ()) -> Dec
     try:
         if isinstance(handed_off, (str, bytes)) or not isinstance(policy, Policy):
             return Decision(BLOCKED, ("handed_off must be a collection of keys and policy a Policy",))
-        # Evaluate a private snapshot: a live or stateful mapping must not show one value on one read and another on a later read.
-        d = _decide(copy.deepcopy(state), policy, frozenset(handed_off))
+        # Evaluate a PLAIN-DATA snapshot (a JSON round trip rebuilds dict/list/str/int/bool/None only, so an overridden get() or a stateful
+        # mapping cannot survive, and a value that is not JSON is refused): one decision never sees two values for one key.
+        d = _decide(json.loads(json.dumps(state)), policy, frozenset(handed_off))
         return Decision(d.status, tuple(r[:200] for r in d.reasons), d.handoff)  # reasons never carry large caller values
     except Exception as e:  # noqa: BLE001 - a malformed state is a block with a reason, never a crash of the agent
         return Decision(BLOCKED, (f"the state could not be evaluated ({type(e).__name__})",))
