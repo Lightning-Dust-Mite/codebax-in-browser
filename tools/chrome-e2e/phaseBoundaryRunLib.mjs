@@ -1,0 +1,139 @@
+// Pure helpers of the phase-boundary runner (phaseBoundaryRun.mjs). No browser, no clock, no I/O: the real effects are injected by the
+// runner, fakes by phaseBoundaryRunLib.test.mjs. Nothing here is evidence by itself; it only shapes what the runner feeds into
+// phaseBoundary.mjs and what it writes.
+import { createHash } from "node:crypto";
+import { ACTION_KINDS, BOUNDARY_PHASES } from "./phaseBoundary.mjs";
+import { FORBIDDEN_PORTS } from "./productPathLib.mjs";
+
+export const RUN_SCHEMA = "cbx-phase-boundary-run/1";
+export const KINDS = Object.freeze(ACTION_KINDS.filter((k) => k !== "analyzer-kill"));
+export const DEFAULTS = Object.freeze({
+  reps: 3,
+  holdDownloadMs: 600,
+  pollMs: 15,
+  maxRetries: 6,
+  bulkMb: 0,
+  killMaxPolls: 150,
+  cancelMaxPolls: 600,
+});
+
+const intIn = (s, lo, hi, what) => {
+  if (!/^\d+$/.test(String(s))) throw new Error(`${what} needs a whole number`);
+  const n = Number(s);
+  if (n < lo || n > hi) throw new Error(`${what} must be ${lo}..${hi}`);
+  return n;
+};
+
+/** `--out <fresh path>` is required. Everything else is bounded; an unknown flag, a repeated flag or a bad value is refused. */
+export function parseArgs(argv) {
+  const out = {
+    out: null,
+    probe: false,
+    headed: false,
+    kinds: [...KINDS],
+    boundaries: [...BOUNDARY_PHASES],
+    ...DEFAULTS,
+  };
+  const seen = new Set();
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const val = () => {
+      if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
+      return argv[++i];
+    };
+    if (seen.has(a)) throw new Error(`${a} given twice`);
+    seen.add(a);
+    if (a === "--out") out.out = val();
+    else if (a === "--probe") out.probe = true;
+    else if (a === "--headed") out.headed = true;
+    else if (a === "--reps") out.reps = intIn(val(), 1, 20, "--reps");
+    else if (a === "--hold-download-ms") out.holdDownloadMs = intIn(val(), 0, 10_000, "--hold-download-ms");
+    else if (a === "--bulk-mb") out.bulkMb = intIn(val(), 0, 256, "--bulk-mb");
+    else if (a === "--poll-ms") out.pollMs = intIn(val(), 5, 1000, "--poll-ms");
+    else if (a === "--max-retries") out.maxRetries = intIn(val(), 0, 50, "--max-retries");
+    else if (a === "--kinds") {
+      out.kinds = val().split(",");
+      for (const k of out.kinds)
+        if (!KINDS.includes(k)) throw new Error(`unknown kind ${k} (allowed: ${KINDS.join(", ")})`);
+      if (new Set(out.kinds).size !== out.kinds.length) throw new Error("--kinds has a duplicate");
+    } else if (a === "--boundaries") {
+      out.boundaries = val().split(",");
+      for (const b of out.boundaries) if (!BOUNDARY_PHASES.includes(b)) throw new Error(`unknown boundary ${b}`);
+      if (new Set(out.boundaries).size !== out.boundaries.length) throw new Error("--boundaries has a duplicate");
+    } else throw new Error(`unknown argument ${a}`);
+  }
+  if (out.out === null || out.out === "") throw new Error("--out <result.json> is required");
+  return Object.freeze(out);
+}
+
+/** The product's reply to indexCancel, as the explicit acknowledgement phaseBoundary.mjs needs: acknowledged only for a started cancel
+ * for THIS job whose outcome is `acked`. Anything else (not-running, ack-timeout, no reply, another job) is not an acknowledgement. */
+export function cancelReply(r, jobId) {
+  const ok = r?.ok === true && r.status === "cancel" && r.jobId === jobId && r.outcome === "acked";
+  return ok ? { acknowledged: true, jobId: r.jobId } : { acknowledged: false };
+}
+
+/** Reply of a CDP action (stopWorker, closeTarget) as an acknowledgement. `success` is the protocol's own flag where it has one. */
+export function cdpReply(result, { needsSuccess = false } = {}) {
+  if (needsSuccess) return result?.success === true ? { acknowledged: true } : { acknowledged: false };
+  return result !== undefined && result !== null && typeof result === "object"
+    ? { acknowledged: true }
+    : { acknowledged: false };
+}
+
+/** Terminal statuses after which a job is over. `unknown` is what a restarted worker answers for a job it no longer holds. */
+const LOST = new Set(["unknown", "failed", "cancelled"]);
+
+/**
+ * The after-state judge for kill-like records, against the undisturbed baseline (`baselineIndexed`, from a job of the same fixture that
+ * nobody touched). A kill leaves one of three truthful outcomes, and only these pass:
+ *  - the killed job is LOST (unknown, failed or cancelled) and a fresh request for the same commit then runs the phases and ends
+ *    `complete` with exactly the baseline's indexed count (a clean restart, nothing partial served as complete);
+ *  - the killed job still ended `complete` with exactly the baseline's indexed count (it resumed or restarted by itself);
+ *  - the killed job ended `partial`, an honest status that is never reported as complete.
+ * A job that ended `complete` with a DIFFERENT indexed count, a restart that did not run, or a missing baseline is not a pass.
+ */
+export function expectKillAfter(probe) {
+  if (probe === null || typeof probe !== "object") return false;
+  const base = probe.baselineIndexed;
+  if (!Number.isInteger(base) || base < 1) return false;
+  const t = probe.terminal;
+  if (t === "partial") return true;
+  if (t === "complete") return probe.indexed === base;
+  if (!LOST.has(t)) return false;
+  const r = probe.recovery;
+  return r !== null && typeof r === "object" && r.terminal === "complete" && r.ranPhases === true && r.indexed === base;
+}
+
+/** Structural summary of a result for the record: counts and verdicts only, so a reader sees at once what was and was not covered. */
+export function describeCoverage(cases, args) {
+  const want = [];
+  for (const k of args.kinds) for (const b of args.boundaries) want.push(`${k}@${b}`);
+  const have = new Set(cases.map((c) => `${c.kind}@${c.boundary}`));
+  return { wanted: want, missing: want.filter((w) => !have.has(w)), forbiddenPorts: FORBIDDEN_PORTS.length };
+}
+
+/**
+ * Extra, compressible, per-navigation-unique source files that make the archive large enough for the `extracting` and `indexing`
+ * phases to last long enough to be observed by polling. `mb` megabytes in files of about 256 KiB each; 0 adds nothing. Pure.
+ */
+export function bulkFiles(nav, mb) {
+  const files = {};
+  const per = 256 * 1024;
+  const n = Math.ceil((mb * 1024 * 1024) / per);
+  for (let i = 0; i < n; i += 1) {
+    // Hash-chained hex lines: deterministic, unique per navigation and file, and NOT highly compressible (a repeated line trips the
+    // product's decompression-ratio guard and the job fails with gzip-bomb instead of extracting).
+    const lines = [];
+    let h = createHash("sha256").update(`bulk-${nav}-${i}`).digest("hex");
+    let size = 0;
+    while (size < per) {
+      h = createHash("sha256").update(h).digest("hex");
+      const line = `export const k${h.slice(0, 12)} = "${h}${h.slice(8, 40)}"; // ${h.slice(40)}\n`;
+      lines.push(line);
+      size += line.length;
+    }
+    files[`bulk/n${nav}/f${String(i).padStart(4, "0")}.ts`] = lines.join("");
+  }
+  return files;
+}
