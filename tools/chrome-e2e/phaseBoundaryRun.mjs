@@ -448,11 +448,11 @@ try {
               sleep: sleepMs,
               pollMs: args.pollMs,
               maxPolls: kind === "cancel" ? args.cancelMaxPolls : args.killMaxPolls,
-              // Producer timeouts (not the 250 ms acceptance cap): one injected effect may take 60 s (a kill's probeAfter runs a whole
-              // recovery job), the whole case 5 min. The timer is unref'd so a lost race never keeps the process alive.
+              // Producer timeouts (not the 250 ms acceptance cap): one injected effect may take 4 min (a kill's probeAfter follows the lost job up to 60 s,
+              // waits for idle up to 15 s, then runs a whole recovery job up to 120 s), the whole case 10 min (soft: checked per poll). The timer is unref'd so a lost race never keeps the process alive.
               after: (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref()),
-              effectTimeoutMs: 60_000,
-              deadlineMs: 300_000,
+              effectTimeoutMs: 240_000,
+              deadlineMs: 600_000,
             });
             await waitIdle();
             // A job that finished before the action could land (raced), or never showed the wanted phase, is not a result: it is kept as a
