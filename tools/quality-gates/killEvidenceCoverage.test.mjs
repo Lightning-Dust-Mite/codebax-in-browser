@@ -12,6 +12,9 @@ import {
   NO_PRODUCER,
   navSha,
   PUT_PHASES,
+  QUOTA_ASSERTIONS,
+  QUOTA_SCENARIOS,
+  QUOTA_SCHEMA,
   REQUIRED_ASSERTIONS,
   STATUS,
 } from "./killEvidenceCoverage.mjs";
@@ -84,23 +87,73 @@ const navRec = (i, over = {}) => {
     },
   };
 };
+// Samples as bench/src/sampler.ts takes them: a tree total per navigation before (pre) and the extension process right after release.
+const sampleRec = (name, cycle, ext) => ({
+  name,
+  cycle,
+  tStartMs: cycle,
+  durMs: 5,
+  mb: 600 + (cycle % 7),
+  okCount: ext ? 3 : 2,
+  exitedCount: 0,
+  failedCount: 0,
+  procs: [
+    { kind: "browser", status: "ok", mb: 300 },
+    { kind: "renderer", status: "ok", mb: 200 + (cycle % 7) },
+    ...(ext ? [{ kind: "renderer+ext", status: "ok", mb: 60.5 + (cycle % 3) }] : []),
+  ],
+});
 function session100({ mutate } = {}) {
   const s = {
     kind: "product-path-session",
     outcome: "complete",
-    plan: { navigations: 100, releaseLimitMs: 30_000 },
+    plan: { navigations: 100, releaseLimitMs: 30_000, offsetsS: [0, 30] },
     provenance: { cancel: true },
     perturbations: [],
     navs: Array.from({ length: 100 }, (_, i) => navRec(i + 1)),
+    samples: Array.from({ length: 100 }, (_, i) => [
+      sampleRec("pre", i + 1, false),
+      sampleRec("post_+0s", i + 1, true),
+      sampleRec("post_+30s", i + 1, false),
+    ]).flat(),
   };
   mutate?.(s);
   return s;
 }
+const extPt = (smp) => {
+  const ext = smp.procs.filter((q) => q.kind.includes("+ext") && q.status === "ok");
+  return ext.length === 0 ? null : Math.round(ext.reduce((a, q) => a + q.mb, 0) * 10) / 10;
+};
+const seriesOf = (s, name) =>
+  Array.from({ length: 100 }, (_, i) => {
+    const smp = s.samples.find((x) => x.name === (name === "ext@post_+0s" ? "post_+0s" : "pre") && x.cycle === i + 1);
+    return { nav: i + 1, mb: name === "tree@pre" ? smp.mb : extPt(smp) };
+  });
+const judged = (s, name) => ({
+  series: seriesOf(s, name),
+  measured: 100,
+  netMb: 1.2,
+  longestIncreasingRun: 3,
+  verdict: "PASS",
+  reasons: [],
+});
+// Shape of analyzeSessionGrowth(): primary series tree@pre and ext@post_+0s, release summary and perturbations from the session.
 const growthOf = (s, over = {}) => ({
   verdict: "PASS",
+  reasons: [],
+  primarySeries: ["tree@pre", "ext@post_+0s"],
+  judgements: { "tree@pre": judged(s, "tree@pre"), "ext@post_+0s": judged(s, "ext@post_+0s") },
+  release: {
+    navigations: 100,
+    offscreenObserved: 100,
+    releasedWithinLimit: 100,
+    releasedLate: 0,
+    notReleased: 0,
+    limitMs: s.plan.releaseLimitMs,
+  },
   sessionOutcome: s.outcome,
-  perturbations: s.perturbations,
   parametersRatified: true,
+  perturbations: s.perturbations,
   ...over,
 });
 // Shape of productPathCancel's summariseCancel() result for a session, with optional custom limits (the producer supports them).
@@ -274,7 +327,7 @@ test("nothing supplied: every criterion is NOT_RUN; producer-less criteria are n
     session: s,
     cancel: cancelOf(s),
     growth: growthOf(s),
-    quota: { verdict: "PASS", outcome: "complete" },
+    quota: quotaRun(),
   });
   for (const k of NO_PRODUCER) assert.equal(st(all, k), STATUS.NOT_RUN, k);
   assert.notEqual(all.ac1, STATUS.PASS);
@@ -440,12 +493,16 @@ test("a measured late ack or late release in the raw records stays FAIL even whe
     STATUS.FAIL,
   );
   const lateRelease = session100({
-    mutate: (x) => (x.navs[3] = navRec(4, { offscreen: { destroyedMs: 16_000 + 31_000 } })),
+    mutate: (x) =>
+      (x.navs[3] = navRec(4, { offscreen: { destroyedMs: 47_000, releaseMs: 30_500, lifetimeMs: 31_600 } })),
   });
   const editedRelease = { ...cancelOf(session100()), verdict: "PASS" };
   const r = classifyKillCoverage({ session: lateRelease, cancel: editedRelease });
   assert.equal(st(r, "release-30s-and-no-growth"), STATUS.FAIL);
-  assert.match(r.criteria["release-30s-and-no-growth"].reason, /more than 30000 ms after the cancel/);
+  assert.match(
+    r.criteria["release-30s-and-no-growth"].reason,
+    /released at least 30500 ms after the terminal status, above 30000 ms/,
+  );
 });
 
 test("malformed growth and cancel records are NOT_VERIFIED, not PASS", () => {
@@ -460,16 +517,314 @@ test("malformed growth and cancel records are NOT_VERIFIED, not PASS", () => {
   }
 });
 
-test("quota is its own producer: complete PASS only", () => {
+const quotaRun = (mutate) => {
+  const q = {
+    schema: QUOTA_SCHEMA,
+    outcome: "complete",
+    verdict: "PASS",
+    passed: QUOTA_ASSERTIONS.length,
+    failed: 0,
+    assertions: QUOTA_ASSERTIONS.map((id) => ({ id, status: "PASS", detail: "ok" })),
+    scenarios: Object.fromEntries(QUOTA_SCENARIOS.map((n) => [n, { ok: true }])),
+    scenarioErrors: [],
+  };
+  mutate?.(q);
+  return q;
+};
+
+test("quota is its own producer: a complete producer record with all 26 assertions and 5 scenarios, nothing less", () => {
   const q = (quota) => st(classifyKillCoverage({ quota }), "quota-exceeded-eviction");
-  assert.equal(q({ verdict: "PASS", outcome: "complete" }), STATUS.PASS);
-  assert.equal(q({ verdict: "PASS" }), STATUS.NOT_VERIFIED);
-  assert.equal(q({ verdict: "FAIL", outcome: "complete" }), STATUS.FAIL);
-  assert.equal(q("PASS"), STATUS.NOT_VERIFIED);
+  assert.equal(q(quotaRun()), STATUS.PASS);
   assert.equal(q(undefined), STATUS.NOT_RUN);
-  const r = classifyKillCoverage({ kill: { verdict: "FAIL" }, quota: { verdict: "PASS", outcome: "complete" } });
+  assert.equal(q("PASS"), STATUS.NOT_VERIFIED);
+  // REPRODUCTION: a bare verdict is not a producer record
+  assert.equal(q({ verdict: "PASS", outcome: "complete" }), STATUS.NOT_VERIFIED);
+  assert.match(
+    classifyKillCoverage({ quota: { verdict: "PASS", outcome: "complete" } }).criteria["quota-exceeded-eviction"]
+      .reason,
+    /schema is not/,
+  );
+  const rows = [
+    ["no schema", (x) => delete x.schema],
+    ["wrong schema", (x) => (x.schema = "cbx-store-quota-run/2")],
+    ["outcome incomplete", (x) => (x.outcome = "incomplete")],
+    ["verdict lower case", (x) => (x.verdict = "pass")],
+    ["scenario errors present", (x) => (x.scenarioErrors = [{ scenario: "budget-lru", error: "boom" }])],
+    ["scenario errors missing", (x) => delete x.scenarioErrors],
+    ["no scenarios", (x) => delete x.scenarios],
+    ["a scenario missing", (x) => delete x.scenarios["two-tab-put"]],
+    ["an extra scenario", (x) => (x.scenarios.bogus = {})],
+    ["a scenario with no result", (x) => (x.scenarios["lookup-latency"] = null)],
+    ["no assertions", (x) => delete x.assertions],
+    ["an assertion missing", (x) => (x.assertions = x.assertions.slice(1))],
+    ["an assertion duplicated", (x) => x.assertions.push({ ...x.assertions[0] })],
+    [
+      "an assertion duplicated and passed adjusted to match",
+      (x) => {
+        x.assertions.push({ ...x.assertions[0] });
+        x.passed = 27;
+      },
+    ],
+    ["an unknown assertion", (x) => x.assertions.push({ id: "bogus", status: "PASS" })],
+    ["an assertion NOT_RUN", (x) => (x.assertions[4].status = "NOT_RUN")],
+    ["an assertion with no status", (x) => delete x.assertions[4].status],
+    ["passed does not match", (x) => (x.passed = 25)],
+    ["failed is not zero", (x) => (x.failed = 1)],
+  ];
+  for (const [name, mutate] of rows) assert.equal(q(quotaRun(mutate)), STATUS.NOT_VERIFIED, name);
+});
+
+test("quota: explicit failures stay FAIL beside a PASS summary or a broken structure", () => {
+  const q = (quota) => classifyKillCoverage({ quota }).criteria["quota-exceeded-eviction"];
+  assert.equal(q(quotaRun((x) => (x.verdict = "FAIL"))).status, STATUS.FAIL);
+  assert.equal(q({ verdict: "FAIL" }).status, STATUS.FAIL);
+  const failedAssertion = q(quotaRun((x) => (x.assertions[7].status = "FAIL"))); // summary still says PASS
+  assert.equal(failedAssertion.status, STATUS.FAIL);
+  assert.match(failedAssertion.reason, /oversize-put-not-visible/);
+  assert.equal(q({ schema: "x", assertions: [{ id: "a", status: "FAIL" }] }).status, STATUS.FAIL);
+  const r = classifyKillCoverage({ kill: { verdict: "FAIL" }, quota: quotaRun() });
   assert.equal(st(r, "quota-exceeded-eviction"), STATUS.PASS);
   assert.equal(r.ac1, STATUS.FAIL);
+});
+
+// ---- review round 2: per-navigation producer rules, growth linkage, quota completeness ----
+const withNav = (i, over) => session100({ mutate: (x) => (x.navs[i] = { ...x.navs[i], ...over }) });
+const judge = (s, cancel = cancelOf(s)) => classifyKillCoverage({ session: s, cancel });
+
+test("REPRODUCTION: a valid session mutated on ONE non-maximum navigation, summary unchanged, is not PASS", () => {
+  const good = session100();
+  const summary = cancelOf(good);
+  assert.equal(
+    st(classifyKillCoverage({ session: good, cancel: summary }), "cancel-ack-250ms-fixed-delay"),
+    STATUS.PASS,
+  );
+  // ack-timeout on the first navigation: the producer calls it a violation, so FAIL, whatever the summary says
+  const timeout = session100({ mutate: (x) => (x.navs[0].cancel = { ...x.navs[0].cancel, outcome: "ack-timeout" }) });
+  const t = classifyKillCoverage({ session: timeout, cancel: summary });
+  assert.equal(st(t, "cancel-ack-250ms-fixed-delay"), STATUS.FAIL);
+  assert.equal(st(t, "release-30s-and-no-growth"), STATUS.FAIL);
+  assert.match(t.criteria["cancel-ack-250ms-fixed-delay"].reason, /ack-timeout/);
+  // a negative ack latency on a row that is not the maximum: an unusable latency is a gap in the producer, so NOT_VERIFIED
+  const negative = session100({ mutate: (x) => (x.navs[40].cancel = { ...x.navs[40].cancel, ackLatencyMs: -5 }) });
+  const n = classifyKillCoverage({ session: negative, cancel: summary });
+  assert.equal(st(n, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED);
+  assert.match(n.criteria["cancel-ack-250ms-fixed-delay"].reason, /unusable ack latency -5/);
+});
+
+test("each navigation must be a proven cancellation by the producer's own rules: gaps are NOT_VERIFIED", () => {
+  const rows = [
+    ["outcome not-running", (x) => (x.cancel = { ...x.cancel, outcome: "not-running" })],
+    ["outcome unknown", (x) => (x.cancel = { ...x.cancel, outcome: "maybe" })],
+    ["no cancel record", (x) => delete x.cancel],
+    ["ack latency NaN", (x) => (x.cancel = { ...x.cancel, ackLatencyMs: Number.NaN })],
+    ["ack latency a string", (x) => (x.cancel = { ...x.cancel, ackLatencyMs: "50" })],
+    ["terminal phase missing", (x) => (x.terminal = { tMs: x.terminal.tMs })],
+    ["terminal phase unrecognised", (x) => (x.terminal = { ...x.terminal, phase: "paused" })],
+    ["index reply refused", (x) => (x.indexReply = { status: "refused" })],
+    ["index reply not an object", (x) => (x.indexReply = "started")],
+    ["a nav error beside a cancel", (x) => (x.error = "no terminal status within the timeout")],
+    ["earliestMs after the observation", (x) => (x.terminal = { ...x.terminal, earliestMs: x.terminal.tMs + 1 })],
+    ["earliestMs negative", (x) => (x.terminal = { ...x.terminal, earliestMs: -1 })],
+    ["no offscreen document", (x) => (x.offscreen = { ...x.offscreen, createdMs: null })],
+    ["released flag not a boolean", (x) => (x.offscreen = { ...x.offscreen, released: "yes" })],
+    ["destroyed before created", (x) => (x.offscreen = { ...x.offscreen, destroyedMs: x.offscreen.createdMs - 1 })],
+    ["created before the session origin", (x) => (x.offscreen = { ...x.offscreen, createdMs: -1 })],
+    ["lifetime does not match", (x) => (x.offscreen = { ...x.offscreen, lifetimeMs: 5 })],
+    ["negative lifetime", (x) => (x.offscreen = { ...x.offscreen, lifetimeMs: -3 })],
+    ["releaseMs does not match destroyed minus observed", (x) => (x.offscreen = { ...x.offscreen, releaseMs: 7 })],
+    ["releaseMs missing", (x) => (x.offscreen = { ...x.offscreen, releaseMs: null })],
+    ["observed before the ack finished", (x) => (x.terminal = { ...x.terminal, tMs: x.cancel.sentMs + 10 })],
+    ["cancel sent after the observation", (x) => (x.cancel = { ...x.cancel, sentMs: x.terminal.tMs + 1 })],
+    ["negative sentMs", (x) => (x.cancel = { ...x.cancel, sentMs: -1 })],
+  ];
+  const summary = cancelOf(session100());
+  for (const [name, f] of rows) {
+    const nav = clone(session100().navs[40]);
+    f(nav);
+    const s = withNav(40, nav);
+    if (name === "no cancel record") s.navs[40] = nav;
+    const r = classifyKillCoverage({ session: s, cancel: summary });
+    assert.notEqual(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.PASS, name);
+    assert.notEqual(st(r, "release-30s-and-no-growth"), STATUS.PASS, name);
+    assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.NOT_VERIFIED, name);
+  }
+});
+
+test("explicit per-navigation violations stay FAIL: ended complete, never released, late ack, late release", () => {
+  const summary = cancelOf(session100());
+  const rows = [
+    ["ended complete", { terminal: { phase: "complete", tMs: 1500 + 5000 * 20 } }],
+    ["ended failed", { terminal: { phase: "failed", tMs: 1500 + 5000 * 20 } }],
+    [
+      "created and never released",
+      {
+        offscreen: {
+          createdMs: 400 + 5000 * 20,
+          released: false,
+          destroyedMs: null,
+          releaseMs: null,
+          lifetimeMs: null,
+        },
+      },
+    ],
+    ["late ack", { cancel: { sentMs: 1000 + 5000 * 20, ackLatencyMs: 900, outcome: "acked" } }],
+  ];
+  for (const [name, over] of rows) {
+    const nav = { ...navRec(21), ...over };
+    const r = classifyKillCoverage({ session: withNav(20, nav), cancel: summary });
+    assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), STATUS.FAIL, name);
+  }
+  const late = session100({
+    mutate: (x) =>
+      (x.navs[20] = navRec(21, { offscreen: { destroyedMs: 136_000, releaseMs: 34_500, lifetimeMs: 35_600 } })),
+  });
+  assert.equal(st(classifyKillCoverage({ session: late, cancel: summary }), "release-30s-and-no-growth"), STATUS.FAIL);
+});
+
+test("a legitimate negative releaseMs (destroyed before the poll saw the terminal status) is still a PASS", () => {
+  const s = session100({
+    mutate: (x) =>
+      (x.navs[55] = navRec(56, { offscreen: { destroyedMs: 5000 * 55 + 1400, releaseMs: -100, lifetimeMs: 1000 } })),
+  });
+  assert.equal(st(judge(s), "cancel-ack-250ms-fixed-delay"), STATUS.PASS);
+});
+
+test("stricter declared limits are honoured: a row over the declared ack or release limit is not hidden", () => {
+  const s = session100();
+  const strictAck = classifyKillCoverage({
+    session: s,
+    cancel: { ...cancelOf(s), limits: { ackLimitMs: 40, releaseLimitMs: 30_000 } },
+  });
+  assert.equal(st(strictAck, "cancel-ack-250ms-fixed-delay"), STATUS.FAIL); // every ack is 50 ms: above the declared 40
+  const strictRel = classifyKillCoverage({
+    session: s,
+    cancel: { ...cancelOf(s), limits: { ackLimitMs: 250, releaseLimitMs: 500 } },
+  });
+  assert.notEqual(st(strictRel, "cancel-ack-250ms-fixed-delay"), STATUS.PASS); // upper bound 600 ms is not proven within 500 ms
+});
+
+test("REPRODUCTION: an unrelated ratified growth PASS with the same outcome and no perturbations is NOT_VERIFIED", () => {
+  const s = session100();
+  const other = session100({ mutate: (x) => (x.samples = x.samples.map((smp) => ({ ...smp, mb: smp.mb + 123 }))) });
+  const r = classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(other) });
+  assert.equal(st(r, "release-30s-and-no-growth"), STATUS.NOT_VERIFIED);
+  assert.match(r.criteria["release-30s-and-no-growth"].reason, /does not match the session's samples/);
+  // and the genuine report for the same session passes under ratified parameters
+  assert.equal(
+    st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: growthOf(s) }), "release-30s-and-no-growth"),
+    STATUS.PASS,
+  );
+});
+
+test("growth must carry actual growth evidence linked to the session", () => {
+  const s = session100();
+  const rows = [
+    [
+      "a verdict-only report",
+      () => ({ verdict: "PASS", parametersRatified: true, sessionOutcome: "complete", perturbations: [] }),
+    ],
+    ["no primarySeries", () => growthOf(s, { primarySeries: [] })],
+    ["unknown primary series", () => growthOf(s, { primarySeries: ["bogus"] })],
+    ["no judgements", () => growthOf(s, { judgements: undefined })],
+    [
+      "judgement missing for a primary series",
+      () => growthOf(s, { judgements: { "tree@pre": judged(s, "tree@pre") } }),
+    ],
+    [
+      "judgement verdict NOT_VERIFIED",
+      () =>
+        growthOf(s, {
+          judgements: {
+            "tree@pre": { ...judged(s, "tree@pre"), verdict: "NOT_VERIFIED" },
+            "ext@post_+0s": judged(s, "ext@post_+0s"),
+          },
+        }),
+    ],
+    [
+      "only 99 points measured",
+      () =>
+        growthOf(s, {
+          judgements: {
+            "tree@pre": { ...judged(s, "tree@pre"), measured: 99 },
+            "ext@post_+0s": judged(s, "ext@post_+0s"),
+          },
+        }),
+    ],
+    [
+      "a series point edited",
+      () => {
+        const j = judged(s, "tree@pre");
+        j.series[10] = { nav: 11, mb: j.series[10].mb + 1 };
+        return growthOf(s, { judgements: { "tree@pre": j, "ext@post_+0s": judged(s, "ext@post_+0s") } });
+      },
+    ],
+    [
+      "a series point null",
+      () => {
+        const j = judged(s, "tree@pre");
+        j.series[10] = { nav: 11, mb: null };
+        return growthOf(s, { judgements: { "tree@pre": j, "ext@post_+0s": judged(s, "ext@post_+0s") } });
+      },
+    ],
+    [
+      "a series of 99 points",
+      () => {
+        const j = judged(s, "tree@pre");
+        j.series.pop();
+        return growthOf(s, { judgements: { "tree@pre": j, "ext@post_+0s": judged(s, "ext@post_+0s") } });
+      },
+    ],
+    [
+      "no netMb",
+      () =>
+        growthOf(s, {
+          judgements: {
+            "tree@pre": { ...judged(s, "tree@pre"), netMb: null },
+            "ext@post_+0s": judged(s, "ext@post_+0s"),
+          },
+        }),
+    ],
+    [
+      "release summary of another run",
+      () =>
+        growthOf(s, {
+          release: {
+            navigations: 100,
+            offscreenObserved: 100,
+            releasedWithinLimit: 98,
+            releasedLate: 2,
+            notReleased: 0,
+            limitMs: 30_000,
+          },
+        }),
+    ],
+    ["no release summary", () => growthOf(s, { release: undefined })],
+    ["unratified parameters", () => growthOf(s, { parametersRatified: false })],
+    ["other session outcome", () => growthOf(s, { sessionOutcome: "aborted" })],
+    ["other perturbations", () => growthOf(s, { perturbations: ["service worker stopped before navigation 3"] })],
+  ];
+  for (const [name, make] of rows)
+    assert.equal(
+      st(classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: make() }), "release-30s-and-no-growth"),
+      STATUS.NOT_VERIFIED,
+      name,
+    );
+  const noSamples = session100({ mutate: (x) => (x.samples = []) });
+  assert.equal(
+    st(
+      classifyKillCoverage({ session: noSamples, cancel: cancelOf(noSamples), growth: growthOf(s) }),
+      "release-30s-and-no-growth",
+    ),
+    STATUS.NOT_VERIFIED,
+  );
+  // an explicit growth FAIL stays FAIL beside a broken linkage
+  assert.equal(
+    st(
+      classifyKillCoverage({ session: s, cancel: cancelOf(s), growth: { verdict: "FAIL" } }),
+      "release-30s-and-no-growth",
+    ),
+    STATUS.FAIL,
+  );
 });
 
 test("hostile records never throw and never produce PASS", () => {
@@ -615,4 +970,43 @@ test("tripwire: the cancel arm still cancels at ONE point, and no harness kills 
       !/ServiceWorker\.stopWorker|Target\.closeTarget|closeDocument/.test(text),
       `${f} now terminates a worker or target at a boundary: add its producer record to killEvidenceCoverage.mjs`,
     );
+});
+
+test("tripwire: the quota runner's schema, scenarios and 26 assertion ids are exactly what this classifier requires", () => {
+  const src = read("storeQuotaRun.mjs");
+  assert.ok(src.includes(`schema: "${QUOTA_SCHEMA}"`), "the quota result schema changed");
+  const ids = [...src.matchAll(/pushA\(\s*"([A-Za-z0-9_./-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, [...QUOTA_ASSERTIONS], "the quota runner's assertions changed: update QUOTA_ASSERTIONS");
+  assert.equal([...src.matchAll(/pushA\(\s*[^"\s]/g)].length, 0, "the quota runner builds an assertion id dynamically");
+  const stages = [...src.matchAll(/await stage\("([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(stages, [...QUOTA_SCENARIOS], "the quota runner's scenarios changed: update QUOTA_SCENARIOS");
+  assert.match(
+    src,
+    /\.\.\.summarize\(\{ assertions, scenarioErrors \}\)/,
+    "the quota result no longer spreads summarize()",
+  );
+});
+
+test("tripwire: the per-navigation rules still mirror productPathCancel.mjs", () => {
+  const src = read("productPathCancel.mjs");
+  for (const marker of [
+    'new Set(["complete", "partial", "failed"])',
+    'c.outcome === "ack-timeout"',
+    'c.outcome === "not-running"',
+    "seen < sent + c.ackLatencyMs - 0.001",
+    "Math.abs(o.releaseMs - lowerMs) > 1",
+    "Math.abs(lifetime - (destroyed - created)) > 1",
+    "Negative releaseMs is NOT checked here",
+  ])
+    assert.ok(
+      src.includes(marker),
+      `productPathCancel.mjs no longer contains ${marker}: re-check navVerdict in killEvidenceCoverage.mjs`,
+    );
+  const lib = read("../bench/src/session-growth.ts"); // growth analyzer, read as text only
+  assert.ok(
+    lib.includes('export const BASELINE = "pre"') && lib.includes("export const postName = "),
+    "growth sample names changed",
+  );
+  assert.ok(lib.includes("(s !== undefined && isReliable(s) ? s.mb : null)"), "treePoint changed");
+  assert.ok(lib.includes('p.kind.includes("+ext")') || lib.includes('kind.includes("+ext")'), "extReading changed");
 });
