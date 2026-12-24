@@ -191,7 +191,7 @@ def _plain(x: object, depth: int = 0, key: str = "") -> object:
     bounded, anything unusual becomes its type name."""
     if depth > 6:
         return "[too deep]"
-    if SENSITIVE_KEY.search(key) and not isinstance(x, (Mapping, list, tuple)):
+    if SENSITIVE_KEY.search(key):  # any type: a container under a sensitive key is removed whole, nested values included
         return "[removed]"
     if isinstance(x, Mapping):
         return {scrub(str(k), 64): _plain(v, depth + 1, str(k)) for k, v in list(x.items())[:50]}
