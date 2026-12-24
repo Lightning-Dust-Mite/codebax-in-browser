@@ -123,7 +123,9 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       if (typeof ok !== "boolean") return refuse(`result ok is ${text(ok)}, not a boolean`);
       if (ok === true && error !== null && error !== undefined)
         return refuse("a successful result that also carries an error");
-      const terminal = observations.slice(action.beforeIndex + 1).find((x) => TERMINAL.has(x.phase));
+      // The first sample after the send is read WHILE the action is in flight, so it can legitimately show the effect (a terminal
+      // status) before the reply arrives; only later samples must not predate the ack.
+      const terminal = observations.slice(action.beforeIndex + 2).find((x) => TERMINAL.has(x.phase));
       if (ackMs !== null && finite(ackMs) && terminal !== undefined && terminal.tMs < ackMs)
         return refuse(
           `ack at ${ackMs} is later than the terminal status ${terminal.phase} observed at ${terminal.tMs}`,
@@ -315,7 +317,8 @@ function shapeProblems(rec) {
       out.push("the after sample is earlier than the send");
   }
   if (finite(a.ackMs) && Number.isInteger(bi) && bi >= 0) {
-    const t = obs.slice(bi + 1).find((x) => x !== null && typeof x === "object" && TERMINAL.has(x.phase));
+    // The sample right after the send is concurrent with the action (see the recorder), so it is exempt; later ones are not.
+    const t = obs.slice(bi + 2).find((x) => x !== null && typeof x === "object" && TERMINAL.has(x.phase));
     if (t !== undefined && finite(t.tMs) && t.tMs < a.ackMs)
       out.push("the ack is later than the terminal status observed after the send");
   }

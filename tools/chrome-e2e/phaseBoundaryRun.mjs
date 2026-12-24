@@ -354,8 +354,10 @@ try {
     const baseJob = await startJob(takeIdentity());
     const baseRun = await follow(baseJob);
     const baselineIndexed = baseRun.terminal === "complete" ? (baseRun.reply?.indexed ?? null) : null;
-    if (baselineIndexed === null)
-      throw new Error(`the undisturbed baseline job ended ${baseRun.terminal}, not complete`);
+    if (!Number.isInteger(baselineIndexed) || baselineIndexed < 1)
+      throw new Error(
+        `the undisturbed baseline job ended ${baseRun.terminal} with indexed ${String(baselineIndexed)}, not a complete index of at least one file`,
+      );
     await waitIdle();
     for (const kind of args.kinds) {
       for (const boundary of args.boundaries) {

@@ -187,7 +187,11 @@ export function runCompleteness({ cases, args, stopRequested }) {
       const here = list.filter((c) => c?.kind === kind && c?.boundary === boundary);
       const notApplicable = here.filter((c) => c.notApplicable !== null && c.notApplicable !== undefined).length;
       const kept = here.length - notApplicable;
-      perCell[`${kind}@${boundary}`] = { kept, notApplicable, planned };
+      const usable = here.filter(
+        (c) => (c.notApplicable === null || c.notApplicable === undefined) && c.record?.action,
+      ).length;
+      perCell[`${kind}@${boundary}`] = { kept, notApplicable, usable, planned };
+      if (usable !== kept) problems.push(`${kind}@${boundary}: ${kept - usable} kept case(s) fired no action`);
       if (!wholeCount(kept) || !wholeCount(notApplicable))
         problems.push(`${kind}@${boundary}: a case count is not a whole non-negative number`);
       else if (kept + notApplicable !== planned)
