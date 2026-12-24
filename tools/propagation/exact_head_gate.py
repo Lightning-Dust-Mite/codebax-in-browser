@@ -18,6 +18,7 @@ Fail-closed rules (every one tested):
 
 from __future__ import annotations
 
+import copy
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -51,6 +52,10 @@ class Policy:
     authors: frozenset[str]  # whose PRs may be handed off at all
 
     def __post_init__(self) -> None:
+        # Reviewers and authors must stay disjoint (compared case-insensitively): a reviewer who may also author is never independent.
+        if isinstance(self.reviewers, frozenset) and isinstance(self.authors, frozenset):
+            if {x.casefold() for x in self.reviewers if isinstance(x, str)} & {x.casefold() for x in self.authors if isinstance(x, str)}:
+                raise TypeError("reviewers and authors must be disjoint")
         # A bare string would silently become a set of single characters (a one-letter login would then be trusted): refuse early.
         if not isinstance(self.repo, str) or not self.repo:
             raise TypeError("repo must be a non-empty string")
@@ -97,7 +102,8 @@ def decide(state: object, policy: Policy, handed_off: Iterable[str] = ()) -> Dec
     try:
         if isinstance(handed_off, (str, bytes)) or not isinstance(policy, Policy):
             return Decision(BLOCKED, ("handed_off must be a collection of keys and policy a Policy",))
-        d = _decide(state, policy, frozenset(handed_off))
+        # Evaluate a private snapshot: a live or stateful mapping must not show one value on one read and another on a later read.
+        d = _decide(copy.deepcopy(state), policy, frozenset(handed_off))
         return Decision(d.status, tuple(r[:200] for r in d.reasons), d.handoff)  # reasons never carry large caller values
     except Exception as e:  # noqa: BLE001 - a malformed state is a block with a reason, never a crash of the agent
         return Decision(BLOCKED, (f"the state could not be evaluated ({type(e).__name__})",))
@@ -153,7 +159,7 @@ def _decide(state: object, policy: Policy, handed_off: frozenset[str]) -> Decisi
     reviewer = review.get("reviewer")
     if not isinstance(reviewer, str) or reviewer not in policy.reviewers:
         return Decision(BLOCKED, (f"the reviewer {reviewer!r} is not an accepted reviewer identity",))
-    if reviewer == author:
+    if reviewer.casefold() == author.casefold():  # GitHub logins are case-insensitive
         return Decision(BLOCKED, ("the reviewer is the PR author: a self-review is not independent evidence",))
 
     required = s.get("required_checks")
