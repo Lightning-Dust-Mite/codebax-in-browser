@@ -144,11 +144,13 @@ class RealTransport:
 def scrub(text: object, limit: int = MAX_UNTRUSTED_CHARS) -> str:
     """Untrusted text as safe data: str only, credential-looking strings removed, the delimiter lines neutralised, length-capped."""
     s = text if isinstance(text, str) else ""
+    dropped = max(0, len(s) - limit)
+    s = s[:limit]  # cap BEFORE the patterns run: a huge input costs a bounded amount of matching
     for pat in SECRET_PATTERNS:
         s = pat.sub("[removed]", s)
     s = s.replace(DATA_OPEN, "[delimiter]").replace(DATA_CLOSE, "[delimiter]")
-    if len(s) > limit:
-        s = s[:limit] + f"\n[truncated: {len(s) - limit} more characters]"
+    if dropped:
+        s += f"\n[truncated: {dropped} more characters]"
     return s
 
 
@@ -262,17 +264,31 @@ def _paths_of_patch(patch: str) -> list[str]:
     if _UNSUPPORTED_PATCH.search(patch):
         raise AdapterError("the patch uses a rename, copy, mode, create/delete or binary section")
     paths: set[str] = set()
+    in_hunk = False
+    old_name: str | None = None
     for line in patch.split("\n"):
         if line.startswith("diff --git "):
             m = _DIFF_GIT.fullmatch(line)
             if m is None or m.group(1) != m.group(2):
                 raise AdapterError("unparseable or renaming diff header")
             paths.update(m.groups())
+            in_hunk, old_name = False, None
         elif line.startswith(("--- ", "+++ ")):
             m2 = _FILE_HEADER.fullmatch(line)
             if m2 is None:
                 raise AdapterError("unparseable file header (quoted, spaced or /dev/null paths are refused)")
             paths.add(m2.group(1))
+            if line.startswith("--- "):
+                old_name = m2.group(1)
+            else:
+                if old_name is None or old_name != m2.group(1):
+                    raise AdapterError("the --- and +++ names of a file must be present and equal")
+                old_name = None
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk and line != "" and not line.startswith("index "):
+            # GNU patch reads names from lines such as `Index:` or `***`; only git's own preamble is accepted, anything else is refused.
+            raise AdapterError("an unrecognised line before the first hunk")
     return sorted(paths)
 
 
@@ -376,8 +392,13 @@ def _propose(
         except AdapterError as e:
             return Refusal(f"the transport refused: {e}", HOLD_NEEDS_HUMAN)
         except Exception as e:  # noqa: BLE001 - any transport failure is a refusal, never a crash of the agent
+            budget.charge(reserved)  # the call may have been made and billed before it failed: charge the full reservation
             return Refusal(f"the transport failed ({type(e).__name__})", HOLD_NEEDS_HUMAN)
-        usage = reply.get("usage") if isinstance(reply, Mapping) else None
+        try:
+            usage = reply.get("usage") if isinstance(reply, Mapping) else None
+        except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
+            budget.charge(reserved)
+            return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
         t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
         t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
         if not all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in (t_in, t_out)):
