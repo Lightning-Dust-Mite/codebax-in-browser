@@ -1013,7 +1013,7 @@ test("a witness also binds a kill that leaves no after sample at all, and only w
   assert.equal(bindPhase(witnessed({ ...W, fromMs: 150, toMs: 150 })).exact, true, "the interval ends are inclusive");
 });
 
-test("malformed witnesses are refused at record time and fail closed at replay; a stale before sample is not rescued", async () => {
+test("malformed witnesses are refused at record time and fail closed at replay; a witness binds regardless of the before sample's age", async () => {
   const o = createPhaseObserver(idx);
   for (const bad of [
     null,
@@ -1040,9 +1040,13 @@ test("malformed witnesses are refused at record time and fail closed at replay; 
   forgedStale.witnesses = [{ ...W, toMs: 1000 }];
   assert.equal(
     bindPhase(forgedStale).exact,
-    false,
-    "the before sample is 760 ms old, so a witness cannot make it current",
+    true,
+    "the witness itself proves the phase at the send, however old the before sample is",
   );
+  forgedStale.witnesses = [{ ...W, toMs: 800 }];
+  assert.equal(bindPhase(forgedStale).exact, false, "a witness that ends before the send proves nothing about it");
+  forgedStale.witnesses = [];
+  assert.equal(bindPhase(forgedStale).exact, false, "without a witness the stale before sample is not bound");
 });
 
 test("runBoundaryCase passes the send time to the witness source and records its witnesses; a failing source is a problem", async () => {
