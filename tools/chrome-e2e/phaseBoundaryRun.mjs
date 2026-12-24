@@ -30,6 +30,7 @@ import {
   expectKillAfter,
   parseArgs,
   RUN_SCHEMA,
+  runCompleteness,
 } from "./phaseBoundaryRunLib.mjs";
 import {
   answerFixtureRequest,
@@ -483,15 +484,22 @@ try {
     // A case whose action could not exist (no offscreen document at that phase) is reported under `notApplicable`, never as a failure.
     const byKind = (k) => cases.filter((c) => c.kind === k && c.notApplicable === null).map((c) => c.record);
     const summaries = {};
-    if (args.kinds.includes("cancel")) summaries.cancel = summariseBoundaryCancel(byKind("cancel"));
+    if (args.kinds.includes("cancel"))
+      summaries.cancel = summariseBoundaryCancel(byKind("cancel"), { minPerBoundary: args.reps });
     for (const k of args.kinds.filter((x) => x !== "cancel"))
-      summaries[k] = summariseBoundaryActions(byKind(k), k, { expectAfter: expectKillAfter });
+      summaries[k] = summariseBoundaryActions(byKind(k), k, {
+        expectAfter: expectKillAfter,
+        minPerBoundary: args.reps,
+      });
     body = {
       schema: RUN_SCHEMA,
       mode: "run",
       provenance,
       baseline: { terminal: baseRun.terminal, indexed: baselineIndexed, seen: baseRun.seen },
       coverage: describeCoverage(cases, args),
+      // Complete = every wanted kind x boundary holds exactly the planned repetitions (a not-applicable case counts) and the run was not
+      // interrupted. A summary verdict on an incomplete run is not evidence of the planned coverage.
+      completeness: runCompleteness({ cases, args, stopRequested }),
       notApplicable: cases
         .filter((c) => c.notApplicable !== null)
         .map((c) => ({ kind: c.kind, boundary: c.boundary, nav: c.nav, reason: c.notApplicable })),

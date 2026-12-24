@@ -98,7 +98,8 @@ export function expectKillAfter(probe) {
   const base = probe.baselineIndexed;
   if (!Number.isInteger(base) || base < 1) return false;
   const t = probe.terminal;
-  if (t === "partial") return Number.isInteger(probe.indexed) && probe.indexed < base; // honest only if it really is smaller
+  // honest only if it really is smaller: a whole, non-negative count below the baseline (a negative or fractional count is not a count)
+  if (t === "partial") return Number.isInteger(probe.indexed) && probe.indexed >= 0 && probe.indexed < base;
   if (t === "complete") return probe.indexed === base;
   if (!LOST.has(t)) return false;
   const r = probe.recovery;
@@ -163,4 +164,35 @@ export function classifyAttempt({ record, probe, notApplicable, baselineIndexed 
       reason: "the job had already completed before the action landed (the restart was served from the stored index)",
     };
   return { keep: true, kind: "result" };
+}
+
+/**
+ * Is the run complete? Every wanted kind x boundary must hold exactly the planned number of kept cases, counting a case whose action
+ * cannot exist (not applicable) as kept, and the run must not have been interrupted. Counts are checked as whole non-negative numbers: a
+ * negative, fractional or missing count is never "enough". Pure; never throws.
+ *  -> { complete, problems, perCell } where perCell["kind@boundary"] = { kept, notApplicable, planned }.
+ */
+export function runCompleteness({ cases, args, stopRequested }) {
+  const problems = [];
+  const perCell = {};
+  const planned = args?.reps;
+  const wholeCount = (x) => Number.isInteger(x) && x >= 0;
+  if (!Number.isInteger(planned) || planned < 1)
+    problems.push("the planned repetition count is not a whole number of at least 1");
+  if (stopRequested !== null && stopRequested !== undefined)
+    problems.push(`the run was interrupted (${String(stopRequested)})`);
+  const list = Array.isArray(cases) ? cases : [];
+  for (const kind of args?.kinds ?? []) {
+    for (const boundary of args?.boundaries ?? []) {
+      const here = list.filter((c) => c?.kind === kind && c?.boundary === boundary);
+      const notApplicable = here.filter((c) => c.notApplicable !== null && c.notApplicable !== undefined).length;
+      const kept = here.length - notApplicable;
+      perCell[`${kind}@${boundary}`] = { kept, notApplicable, planned };
+      if (!wholeCount(kept) || !wholeCount(notApplicable))
+        problems.push(`${kind}@${boundary}: a case count is not a whole non-negative number`);
+      else if (kept + notApplicable !== planned)
+        problems.push(`${kind}@${boundary}: ${kept + notApplicable} of ${planned} planned repetitions`);
+    }
+  }
+  return { complete: problems.length === 0, problems, perCell };
 }
