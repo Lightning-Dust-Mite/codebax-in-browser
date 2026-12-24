@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import inspect
 import os
+import re
 import sys
 import unittest
 
@@ -22,6 +23,8 @@ REVIEWER = "claude-independent-agent"
 COMMENTER = "repo-identity"
 POLICY = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({AUTHOR}))
 TRUSTED = frozenset({COMMENTER})
+FEATURE = "mvp1.1/CIB-158/feat/x"
+DISPATCHER = "dispatcher-login"
 CI = ".github/workflows/ci.yml"
 E2E = ".github/workflows/chrome-e2e.yml"
 
@@ -36,7 +39,7 @@ def pull(**kw) -> dict:
         "mergeable_state": "clean",
         "user": {"login": AUTHOR},
         "labels": [{"name": "sync:wave"}],
-        "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+        "head": {"sha": HEAD, "ref": FEATURE, "repo": {"full_name": REPO}},
         "base": {"ref": "mvp-1.1", "repo": {"full_name": REPO}},
     }
     p.update(kw)
@@ -68,6 +71,11 @@ def workflows(overrides: dict | None = None) -> dict:
             "status": "completed",
             "conclusion": "success",
             "event": "pull_request",
+            "pull_requests": [{"number": 907, "base": {"ref": "mvp-1.1"}}],
+            "created_at": "2026-12-24T19:30:00Z",
+            "triggering_actor": {"login": DISPATCHER},
+            "actor": {"login": DISPATCHER},
+            "head_branch": FEATURE,
         }
 
     w = {11: wf(CI), 22: wf(E2E)}
@@ -122,13 +130,19 @@ def reader(**kw) -> sn.FakeReader:
         "issue_comments": page([comment()]),
         "events": page([event(1, "labeled", "sync:wave")]),
         "gate_record": gate_record(),
+        "run_bases": {n: {"head_sha": HEAD, "base_sha": BASE, "base_ref": "mvp-1.1"} for n in (11, 22)},
     }
     base.update(kw)
+    # every file that decides a verdict is identical at the base tip and the head unless a test says otherwise
+    paths = {p for ps in sn.REQUIRED_PATHS.values() for p in ps}
+    shas = {(ref, p): f"sha-{p}" for ref in (BASE, HEAD) for p in paths}
+    shas.update(kw.get("file_shas") or {})
+    base["file_shas"] = shas
     return sn.FakeReader(**base)
 
 
-def evaluate(r: sn.FakeReader, handed_off=(), trusted=TRUSTED):
-    return sn.evaluate(r, REPO, 907, POLICY, trusted, handed_off)
+def evaluate(r: sn.FakeReader, handed_off=(), trusted=TRUSTED, dispatch_actors=frozenset()):
+    return sn.evaluate(r, REPO, 907, POLICY, trusted, handed_off, dispatch_actors=dispatch_actors)
 
 
 class EndToEnd(unittest.TestCase):
@@ -140,8 +154,11 @@ class EndToEnd(unittest.TestCase):
     def test_the_pr_and_the_base_tip_are_read_before_and_after_everything_else(self):
         r = reader()
         evaluate(r)
-        self.assertEqual((r.calls[0], r.calls[-1]), ("pull", "gate"))
+        self.assertEqual((r.calls[0], r.calls[-1]), ("pull", "branch_tip"))
         self.assertEqual((r.calls.count("pull"), r.calls.count("branch_tip")), (2, 2))
+        # the second pass over every sibling happens BEFORE the final PR read and the final base-tip read
+        last_pull = len(r.calls) - 1 - r.calls[::-1].index("pull")
+        self.assertTrue(all(r.calls[i] not in ("check_runs", "comments", "label_events", "gate") for i in range(last_pull, len(r.calls))))
         for sibling in ("check_runs", "comments", "label_events", "gate"):
             self.assertEqual(r.calls.count(sibling), 2, f"{sibling} is read twice")
 
@@ -153,7 +170,7 @@ class EndToEnd(unittest.TestCase):
         evaluate(r)
         self.assertTrue(
             set(r.calls)
-            <= {"pull", "branch_tip", "behind_by", "check_runs", "workflow_run", "file_sha", "comments", "label_events", "gate"}
+            <= {"pull", "branch_tip", "behind_by", "check_runs", "workflow_run", "file_sha", "run_base", "comments", "label_events", "gate"}
         )
 
 
@@ -312,9 +329,12 @@ class SiblingsAndProvenance(unittest.TestCase):
         for kw in ({"updated_at": "2026-12-24T20:00:00Z"}, {"created_at": None}, {"updated_at": None}):
             d = evaluate(reader(issue_comments=page([comment(**kw)])))
             self.assertNotEqual(d.status, g.ELIGIBLE, str(kw))
-        # an edited comment without any review marker is irrelevant
+        # an edit could have removed the marker of an older FAIL: an edited trusted comment is a non-PASS record even without a marker
         other = comment(cid=2, body="thanks", updated_at="2026-12-24T20:00:00Z")
-        self.assertEqual(evaluate(reader(issue_comments=page([comment(cid=1), other]))).status, g.ELIGIBLE)
+        self.assertNotEqual(evaluate(reader(issue_comments=page([comment(cid=1), other]))).status, g.ELIGIBLE)
+        # a newer unedited review comment supersedes it
+        newer = comment(cid=3)
+        self.assertEqual(evaluate(reader(issue_comments=page([comment(cid=1), other, newer]))).status, g.ELIGIBLE)
 
     def test_the_workflow_file_must_be_identical_at_the_base_tip_and_the_head(self):
         for shas in ({(BASE, E2E): "x", (HEAD, E2E): "y"}, {(BASE, CI): "x", (HEAD, CI): "y"}):
@@ -331,13 +351,228 @@ class SiblingsAndProvenance(unittest.TestCase):
             self.assertEqual(evaluate(reader(workflows=wf)).status, g.BLOCKED, repr(event))
         for event in ("pull_request", "workflow_dispatch"):
             wf = workflows({11: {**workflows()[11], "event": event}, 22: {**workflows()[22], "event": event}})
-            self.assertEqual(evaluate(reader(workflows=wf)).status, g.ELIGIBLE, event)
+            self.assertEqual(evaluate(reader(workflows=wf), dispatch_actors=frozenset({DISPATCHER})).status, g.ELIGIBLE, event)
 
     def test_the_run_path_with_the_ref_suffix_the_api_returns_is_matched_on_the_file_part(self):
         wf = workflows({22: {**workflows()[22], "path": E2E + "@refs/pull/7/merge"}})
         self.assertEqual(evaluate(reader(workflows=wf)).status, g.ELIGIBLE)
         wf2 = workflows({22: {**workflows()[22], "path": ".github/workflows/other.yml@refs/pull/7/merge"}})
         self.assertEqual(evaluate(reader(workflows=wf2)).status, g.BLOCKED)
+
+    def test_a_pull_request_run_must_belong_to_this_pr(self):
+        for prs in ([], [{"number": 1}], [{"number": 907}, {"number": 908}], [{"number": True}], None, "x", [None], [{}]):
+            wf = workflows({22: {**workflows()[22], "pull_requests": prs}})
+            d = evaluate(reader(workflows=wf))
+            self.assertEqual(d.status, g.BLOCKED, repr(prs))
+            self.assertIn("UNATTESTED", " ".join(d.reasons))
+
+    def test_a_pull_request_run_older_than_the_last_base_change_is_not_provenance(self):
+        change = {"id": 5, "event": "base_ref_changed", "created_at": "2026-12-24T19:30:00Z"}
+        for created in ("2026-12-24T19:00:00Z", "2026-12-24T19:30:00Z", None, 5):  # older, equal, missing, not text
+            wf = workflows({22: {**workflows()[22], "created_at": created}})
+            ev = page([event(1, "labeled", "sync:wave"), change])
+            self.assertEqual(evaluate(reader(workflows=wf, events=ev)).status, g.BLOCKED, repr(created))
+        wf = workflows(
+            {n: {**workflows()[n], "created_at": "2026-12-24T19:31:00Z"} for n in (11, 22)}
+        )  # both required runs start after the change
+        self.assertEqual(evaluate(reader(workflows=wf, events=page([event(1, "labeled", "sync:wave"), change]))).status, g.ELIGIBLE)
+
+    def test_the_latest_base_change_decides_and_a_timestampless_one_is_refused(self):
+        early = {"id": 5, "event": "base_ref_changed", "created_at": "2026-12-24T18:00:00Z"}
+        late = {"id": 6, "event": "base_ref_changed", "created_at": "2026-12-24T19:45:00Z"}
+        ev = page([event(1, "labeled", "sync:wave"), late, early])
+        self.assertEqual(evaluate(reader(events=ev)).status, g.BLOCKED)  # the default run (19:30) predates the latest change (19:45)
+        for kind in sorted(sn.BASE_CHANGE_EVENTS):
+            for bad in (None, "", "2026-12-24T20:30:00+05:00", "zzz", 5):  # only GitHub's own UTC form is comparable
+                ev = page([event(1, "labeled", "sync:wave"), {"id": 7, "event": kind, "created_at": bad}])
+                d = evaluate(reader(events=ev))
+                self.assertEqual(d.status, g.BLOCKED, f"{kind} {bad!r}")
+                self.assertIn("no UTC timestamp", " ".join(d.reasons))
+
+    def test_an_automatic_base_change_counts_like_a_retarget(self):
+        change = {"id": 5, "event": "automatic_base_change_succeeded", "created_at": "2026-12-24T19:45:00Z"}
+        ev = page([event(1, "labeled", "sync:wave"), change])
+        self.assertEqual(evaluate(reader(events=ev)).status, g.BLOCKED)  # the runs (19:30) predate it
+
+    def test_a_run_timestamp_that_is_not_utc_text_is_refused(self):
+        for created in ("2026-12-24T20:30:00+05:00", "zzz", "2026-12-24 19:31:00"):
+            wf = workflows({n: {**workflows()[n], "created_at": created} for n in (11, 22)})
+            self.assertEqual(evaluate(reader(workflows=wf)).status, g.BLOCKED, created)
+
+    def test_a_dispatch_run_older_than_a_base_change_is_not_provenance(self):
+        change = {"id": 5, "event": "base_ref_changed", "created_at": "2026-12-24T19:45:00Z"}
+        wf = workflows({n: {**workflows()[n], "event": "workflow_dispatch"} for n in (11, 22)})
+        r = reader(workflows=wf, events=page([event(1, "labeled", "sync:wave"), change]))
+        self.assertEqual(evaluate(r, dispatch_actors=frozenset({DISPATCHER})).status, g.BLOCKED)
+        newer = workflows({n: {**workflows()[n], "event": "workflow_dispatch", "created_at": "2026-12-24T19:50:00Z"} for n in (11, 22)})
+        r = reader(workflows=newer, events=page([event(1, "labeled", "sync:wave"), change]))
+        self.assertEqual(evaluate(r, dispatch_actors=frozenset({DISPATCHER})).status, g.ELIGIBLE)
+
+    def test_the_run_must_be_bound_to_the_exact_head_and_the_pinned_base_tip(self):
+        good = {"head_sha": HEAD, "base_sha": BASE, "base_ref": "mvp-1.1"}
+        for kw in ({"base_sha": OTHER}, {"head_sha": OTHER}, {"base_sha": None}, {"head_sha": ""}):
+            for event_name in ("pull_request", "workflow_dispatch"):
+                wf = workflows({n: {**workflows()[n], "event": event_name} for n in (11, 22)})
+                bases = {n: {**good, **kw} for n in (11, 22)}
+                d = evaluate(reader(workflows=wf, run_bases=bases), dispatch_actors=frozenset({DISPATCHER}))
+                self.assertEqual(d.status, g.BLOCKED, f"{event_name} {kw}")
+                self.assertIn("UNATTESTED", " ".join(d.reasons))
+        # a dispatch run is also bound to the target branch it was asked to compare against
+        wf = workflows({n: {**workflows()[n], "event": "workflow_dispatch"} for n in (11, 22)})
+        for ref in ("mvp-2.0", None):
+            bases = {n: {**good, "base_ref": ref} for n in (11, 22)}
+            self.assertEqual(evaluate(reader(workflows=wf, run_bases=bases), dispatch_actors=frozenset({DISPATCHER})).status, g.BLOCKED)
+        for bad in ({}, None, "x", []):
+            self.assertEqual(evaluate(reader(run_bases={11: bad, 22: bad})).status, g.BLOCKED, repr(bad))
+
+    def test_a_reader_that_cannot_supply_the_run_bound_base_never_attests(self):
+        r = sn.RealReader()
+        with self.assertRaises(sn.SnapshotError):
+            r.run_base(REPO, 11)
+        self.assertEqual(evaluate(reader(run_bases={})).status, g.BLOCKED)  # an unconfigured run raises inside the reader: refused
+
+    def test_a_pull_request_run_must_name_this_prs_base_branch(self):
+        for base in ({"ref": "mvp-2.0"}, {}, None, "x"):
+            wf = workflows({n: {**workflows()[n], "pull_requests": [{"number": 907, "base": base}]} for n in (11, 22)})
+            self.assertEqual(evaluate(reader(workflows=wf)).status, g.BLOCKED, repr(base))
+
+    def test_both_dispatch_identities_must_be_named_and_not_the_author(self):
+        wf = {n: {**workflows()[n], "event": "workflow_dispatch"} for n in (11, 22)}
+        actors = frozenset({DISPATCHER})
+        for field_name, who in (("actor", AUTHOR), ("triggering_actor", AUTHOR), ("actor", "stranger"), ("actor", None)):
+            runs_ = workflows({n: {**wf[n], field_name: {"login": who}} for n in (11, 22)})
+            self.assertEqual(evaluate(reader(workflows=runs_), dispatch_actors=actors).status, g.BLOCKED, f"{field_name}={who}")
+
+    def test_dispatch_actors_must_not_be_a_policy_reviewer(self):
+        d = evaluate(reader(), dispatch_actors=frozenset({REVIEWER.upper()}))
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("reviewers", " ".join(d.reasons))
+
+    def test_a_dispatch_run_needs_a_named_actor_who_is_not_the_author_on_the_prs_own_branch(self):
+        def dispatch(**kw):
+            run = {**workflows()[22], "event": "workflow_dispatch", **kw}
+            return workflows({22: run})
+
+        actors = frozenset({DISPATCHER})
+        self.assertEqual(evaluate(reader(workflows=dispatch()), dispatch_actors=actors).status, g.ELIGIBLE)
+        self.assertEqual(evaluate(reader(workflows=dispatch())).status, g.BLOCKED)  # no actor named: no dispatch run counts
+        cases = (
+            {"triggering_actor": {"login": "someone-else"}},
+            {"triggering_actor": None},
+            {"triggering_actor": {"login": None}},
+            {"head_branch": "another-branch"},
+            {"head_branch": None},
+        )
+        for kw in cases:
+            self.assertEqual(evaluate(reader(workflows=dispatch(**kw)), dispatch_actors=actors).status, g.BLOCKED, str(kw))
+        # the PR author never counts as the dispatching actor, whatever the caller allows
+        authored = dispatch(triggering_actor={"login": AUTHOR.upper()}, actor={"login": AUTHOR.upper()})
+        self.assertEqual(evaluate(reader(workflows=authored), dispatch_actors=frozenset({AUTHOR.upper()})).status, g.BLOCKED)
+
+    def test_dispatch_actors_must_be_a_frozenset_disjoint_from_the_reviewers(self):
+        for bad in (["x"], {"x"}, "x", frozenset({""}), frozenset({COMMENTER}), frozenset({COMMENTER.upper()})):
+            d = evaluate(reader(), dispatch_actors=bad)
+            self.assertEqual(d.status, g.BLOCKED, repr(bad))
+
+    def test_the_verifier_paths_cover_every_tool_tree_the_workflows_run(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        for check, wf_path in (("checks", CI), ("real-chrome", E2E)):
+            full = os.path.join(root, wf_path)
+            if not os.path.exists(full):
+                self.skipTest(f"{wf_path} is not in this checkout")
+            with open(full, encoding="utf-8") as fh:
+                used = set(re.findall(r"tools/[a-z0-9-]+", fh.read()))
+            missing = sorted(u for u in used if u not in sn.REQUIRED_PATHS[check] and u != "tools/propagation")
+            self.assertEqual(missing, [], f"{check}: tool trees the workflow runs but REQUIRED_PATHS omits")
+
+    def test_every_workspace_package_the_workflows_run_is_a_listed_verifier_path(self):
+        # pnpm runs `--filter './apps/*' --filter './tools/*'` (minus the website): the trees are not named in the workflow text, so they
+        # are enumerated from the workspace itself. A package added later must be listed here (or exempted below) or this test fails.
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        exempt = {"apps/website"}  # the workflow filters it out of test, typecheck and build
+        found = 0
+        for base in ("apps", "tools"):
+            top = os.path.join(root, base)
+            if not os.path.isdir(top):
+                continue
+            for name in sorted(os.listdir(top)):
+                if not os.path.exists(os.path.join(top, name, "package.json")):
+                    continue
+                found += 1
+                rel = f"{base}/{name}"
+                if rel in exempt:
+                    continue
+                listed = rel in sn.REQUIRED_PATHS["checks"] or f"{rel}/package.json" in sn.REQUIRED_PATHS["checks"]
+                self.assertTrue(listed, f"{rel} is a workspace package the checks job runs but REQUIRED_PATHS omits it")
+        if not found:
+            self.skipTest("no workspace packages in this checkout")
+
+    def test_real_chrome_lists_the_extension_build_chain_it_runs(self):
+        for path in (
+            "apps/extension/package.json",
+            "apps/extension/wxt.config.ts",
+            "apps/extension/tsconfig.json",
+            "apps/extension/scripts",
+        ):
+            self.assertIn(path, sn.REQUIRED_PATHS["real-chrome"], path)
+        self.assertIn("apps/extension/py-engine.lock.json", sn.REQUIRED_PATHS["real-chrome"])
+
+    def test_the_verifier_configuration_paths_are_listed_for_the_checks_job(self):
+        for path in (
+            "biome.json",
+            "pyproject.toml",
+            "apps/extension/package.json",
+            ".npmrc",
+            ".pnpmfile.cjs",
+            "tools/scorer",
+            "tools/campaign",
+            "tools/panel-driver",
+            "tools/bench",
+            "tools/pyright-browser",
+            "apps/extension/tsconfig.json",
+            "apps/extension/py-engine.lock.json",
+            "ruff.toml",
+            "pyrightconfig.json",
+            "biome.jsonc",
+            ".pnpmfile.mjs",
+        ):
+            self.assertIn(path, sn.REQUIRED_PATHS["checks"], path)
+
+    def test_a_path_absent_at_both_refs_is_identical_but_present_at_one_is_not(self):
+        both = {(BASE, ".npmrc"): sn.ABSENT, (HEAD, ".npmrc"): sn.ABSENT}
+        self.assertEqual(evaluate(reader(file_shas=both)).status, g.ELIGIBLE)
+        added = {(BASE, ".npmrc"): sn.ABSENT, (HEAD, ".npmrc"): "sha-added"}
+        self.assertEqual(evaluate(reader(file_shas=added)).status, g.BLOCKED)
+
+    def test_every_file_that_decides_a_verdict_must_match_at_the_tip_and_the_head(self):
+        for name, paths in sn.REQUIRED_PATHS.items():
+            for path in paths:
+                d = evaluate(reader(file_shas={(BASE, path): "x", (HEAD, path): "y"}))
+                self.assertEqual(d.status, g.BLOCKED, f"{name}:{path}")
+                self.assertIn("UNATTESTED", " ".join(d.reasons))
+
+    def test_an_unconfigured_path_is_never_silently_treated_as_identical(self):
+        r = sn.FakeReader()
+        with self.assertRaises(KeyError):
+            r.file_sha(REPO, HEAD, "package.json")
+
+    def test_a_label_event_for_a_label_the_pr_does_not_list_is_refused(self):
+        ev = page([event(1, "labeled", "sync:wave"), event(2, "labeled", "sync:auto")])
+        d = evaluate(reader(events=ev))
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("label events", " ".join(d.reasons))
+
+    def test_an_applied_label_with_no_known_actor_that_the_pr_lacks_is_still_inconsistent(self):
+        for actor in (None, {}, {"login": None}, {"login": ""}):
+            ghost = {"id": 2, "event": "labeled", "label": {"name": "sync:auto"}, "actor": actor}
+            d = evaluate(reader(events=page([event(1, "labeled", "sync:wave"), ghost])))
+            self.assertEqual(d.status, g.BLOCKED, repr(actor))
+            self.assertIn("label events", " ".join(d.reasons))
+        # applied then removed is consistent (not applied), and an unattributed label the PR does list is simply not trusted
+        gone = [event(1, "labeled", "sync:wave"), event(2, "labeled", "sync:auto"), event(3, "unlabeled", "sync:auto")]
+        self.assertEqual(evaluate(reader(events=page(gone))).status, g.ELIGIBLE)
+        unattributed = {"id": 2, "event": "labeled", "label": {"name": "sync:wave"}, "actor": None}
+        self.assertEqual(evaluate(reader(events=page([unattributed]))).status, g.NOT_TRIGGERED)
 
     def test_the_required_workflow_map_cannot_be_mutated(self):
         with self.assertRaises(TypeError):
