@@ -54,7 +54,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any, Protocol
 
@@ -73,7 +73,29 @@ REQUIRED_WORKFLOWS: Mapping[str, str] = MappingProxyType(
 )
 RUN_URL = re.compile(r"^https://github\.com/(?P<repo>[^/]+/[^/]+)/actions/runs/(?P<run>\d+)(?:/|$)")
 CLEAN_STATES = ("clean", "has_hooks")
-ALLOWED_EVENTS = ("pull_request", "workflow_dispatch")  # never push, pull_request_target, schedule or workflow_run
+EVENT_PR = "pull_request"
+EVENT_DISPATCH = "workflow_dispatch"  # accepted only from a caller-named dispatch actor on the PR's own head branch (see _provenance)
+# Per required check: the files and trees whose content decides its verdict. Each must be byte-identical at the pinned base tip and at the
+# head, or the check is UNATTESTED (a PR that edits its own harness, workflow or lockfile is not evidence about itself).
+REQUIRED_PATHS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "checks": (
+            ".github/workflows/ci.yml",
+            "package.json",
+            "pnpm-lock.yaml",
+            "pnpm-workspace.yaml",
+            "tools/quality-gates",
+            "tools/tooling-checks",
+        ),
+        "real-chrome": (
+            ".github/workflows/chrome-e2e.yml",
+            "tools/chrome-e2e",
+            "package.json",
+            "pnpm-lock.yaml",
+            "pnpm-workspace.yaml",
+        ),
+    }
+)
 
 
 class SnapshotError(RuntimeError):
@@ -96,7 +118,7 @@ class Reader(Protocol):
     def behind_by(self, repo: str, base_sha: str, head_sha: str) -> int: ...  # GET /repos/{repo}/compare/{base_sha}...{head_sha}
     def check_runs(self, repo: str, sha: str) -> Mapping[str, Any]: ...  # GET /repos/{repo}/commits/{sha}/check-runs (total_count)
     def workflow_run(self, repo: str, run_id: int) -> Mapping[str, Any]: ...  # GET /repos/{repo}/actions/runs/{run_id}
-    def file_sha(self, repo: str, ref: str, path: str) -> str: ...  # GET /repos/{repo}/contents/{path}?ref={ref} -> blob sha
+    def file_sha(self, repo: str, ref: str, path: str) -> str: ...  # blob or tree sha of `path` at `ref` (git trees API)
     def comments(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue comments, "complete": bool}
     def label_events(self, repo: str, number: int) -> Mapping[str, Any]: ...  # {"items": issue events, "complete": bool}
     def gate(self, repo: str, number: int) -> Mapping[str, Any]: ...  # owner-merge-gate.py check --pr N (JSON as printed)
@@ -151,7 +173,7 @@ class FakeReader:
 
     def file_sha(self, repo: str, ref: str, path: str) -> str:
         self.calls.append("file_sha")
-        return self.file_shas.get((ref, path), self.file_shas.get(path, "blob-same"))
+        return self.file_shas[(ref, path)]  # an unconfigured path raises: a test that forgets to set it proves nothing
 
     def comments(self, repo: str, number: int) -> Mapping[str, Any]:
         self.calls.append("comments")
@@ -236,6 +258,7 @@ def _pull_facts(p: object) -> dict:
         "head_repo": head_repo.get("full_name") if head_repo else None,  # None for a deleted fork: refused downstream
         "repo": base_repo.get("full_name") if base_repo else None,
         "target": base.get("ref"),
+        "head_ref": head.get("ref"),
         "draft": p.get("draft"),
         "merged": p.get("merged"),
         "state": p.get("state"),
@@ -243,6 +266,19 @@ def _pull_facts(p: object) -> dict:
         "mergeable": _mergeable(p),
         "label_names": _label_names(p.get("labels")),
     }
+
+
+def _base_changed_at(page: object) -> str | None:
+    """created_at of the latest `base_ref_changed` event; one without a timestamp is refused (run order cannot be proved)."""
+    latest: str | None = None
+    for ev in _ordered(page, "label events"):
+        if ev.get("event") != "base_ref_changed":
+            continue
+        created = ev.get("created_at")
+        if not isinstance(created, str) or not created:
+            raise SnapshotError("a base-change event has no timestamp")
+        latest = created if latest is None or created > latest else latest
+    return latest
 
 
 def _label_actors(page: object, names: list[str]) -> list[dict]:
@@ -258,12 +294,30 @@ def _label_actors(page: object, names: list[str]) -> list[dict]:
         actor = ev.get("actor")
         login = actor.get("login") if isinstance(actor, Mapping) else None
         latest[name] = login if ev["event"] == "labeled" and isinstance(login, str) and login else "unknown"
+    applied = {n for n, who in latest.items() if who != "unknown"}
+    if applied - set(names):  # the events show a label the PR snapshot lacks: the snapshot is stale or inconsistent
+        raise SnapshotError("the label events show an applied label that the pull request snapshot does not list")
     return [{"name": n, "actor": latest.get(n, "unknown")} for n in names]
 
 
-def _checks(
-    reader: Reader, repo: str, head: str, tip: str, runs: Mapping[str, Any], required: tuple[str, ...], workflows: Mapping[str, str]
-) -> dict:
+@dataclass(frozen=True)
+class _Ctx:
+    reader: Reader
+    repo: str
+    head: str
+    tip: str
+    head_ref: str
+    author: str
+    dispatch_actors: frozenset[str]
+    workflows: Mapping[str, str]
+    number: int
+    base_changed_at: str | None = (
+        None  # created_at of the latest `base_ref_changed` event on the PR; a run older than it tested another base
+    )
+
+
+def _checks(ctx: _Ctx, runs: Mapping[str, Any], required: tuple[str, ...]) -> dict:
+    head = ctx.head
     items = runs.get("check_runs") if isinstance(runs, Mapping) else None
     total = runs.get("total_count") if isinstance(runs, Mapping) else None
     if not isinstance(items, list) or isinstance(total, bool) or not isinstance(total, int) or total != len(items):
@@ -287,35 +341,63 @@ def _checks(
         else:
             value = "UNKNOWN_CONCLUSION"
         if value == "SUCCESS" and name in required:
-            value = _provenance(reader, repo, head, tip, cr, workflows.get(name))
+            value = _provenance(ctx, cr, name)
         # one name with two different outcomes is never SUCCESS
         results[name] = value if name not in results or results[name] == value else "CONFLICTING"
     return {"head": head, "results": results}
 
 
-def _provenance(reader: Reader, repo: str, head: str, tip: str, cr: Mapping[str, Any], workflow: str | None) -> str:
-    """A required check is SUCCESS only if its run belongs to this repository and to the expected workflow file for this exact head."""
+def _provenance(ctx: _Ctx, cr: Mapping[str, Any], name: str) -> str:
+    """A required check is SUCCESS only if its run belongs to this repository, to the expected workflow file, for this exact head, was
+    triggered by a pull request (or, only when the caller names the dispatch actors, by one of them on the PR's own head branch and never by
+    the PR author), and every file that decides the check's verdict is identical at the pinned base tip and at the head."""
+    workflow = ctx.workflows.get(name)
     url = cr.get("details_url")
     m = RUN_URL.match(url) if isinstance(url, str) else None
-    if workflow is None or m is None or m.group("repo") != repo:
+    if workflow is None or m is None or m.group("repo") != ctx.repo:
         return "UNATTESTED"
-    run = reader.workflow_run(repo, int(m.group("run")))
+    run = ctx.reader.workflow_run(ctx.repo, int(m.group("run")))
     repository = run.get("repository") if isinstance(run, Mapping) else None
     if (
         not isinstance(run, Mapping)
         or str(run.get("path")).split("@")[0] != workflow  # the API appends the ref: ".github/workflows/ci.yml@refs/pull/7/merge"
-        or run.get("head_sha") != head
+        or run.get("head_sha") != ctx.head
         or not isinstance(repository, Mapping)
-        or repository.get("full_name") != repo
+        or repository.get("full_name") != ctx.repo
         or run.get("status") != "completed"
         or run.get("conclusion") != "success"
-        or run.get("event") not in ALLOWED_EVENTS
     ):
         return "UNATTESTED"
-    # the workflow file must be byte-identical at the pinned base tip and at the head: a PR that edits its own workflow is not evidence
-    at_tip, at_head = reader.file_sha(repo, tip, workflow), reader.file_sha(repo, head, workflow)
-    if not isinstance(at_tip, str) or not at_tip or at_tip != at_head:
+    event = run.get("event")
+    if event == EVENT_DISPATCH:
+        actor = run.get("triggering_actor")
+        login = actor.get("login") if isinstance(actor, Mapping) else None
+        if (
+            not isinstance(login, str)
+            or login not in ctx.dispatch_actors
+            or login.casefold() == ctx.author.casefold()
+            or run.get("head_branch") != ctx.head_ref
+        ):
+            return "UNATTESTED"
+    elif event == EVENT_PR:
+        # A pull_request run counts only for THIS PR (its own number, exactly one) and only if it started after the PR's last base change.
+        prs, created = run.get("pull_requests"), run.get("created_at")
+        if (
+            not isinstance(prs, list)
+            or len(prs) != 1
+            or not isinstance(prs[0], Mapping)
+            or prs[0].get("number") != ctx.number
+            or isinstance(prs[0].get("number"), bool)
+            or not isinstance(created, str)
+            or (ctx.base_changed_at is not None and created <= ctx.base_changed_at)
+        ):
+            return "UNATTESTED"
+    else:
         return "UNATTESTED"
+    for path in REQUIRED_PATHS.get(name, (workflow,)):
+        at_tip, at_head = ctx.reader.file_sha(ctx.repo, ctx.tip, path), ctx.reader.file_sha(ctx.repo, ctx.head, path)
+        if not isinstance(at_tip, str) or not at_tip or at_tip != at_head:
+            return "UNATTESTED"
     return "SUCCESS"
 
 
@@ -329,7 +411,9 @@ def _review(page: object, head: str, trusted: frozenset[str], author: object, ti
         if not isinstance(login, str) or login not in trusted:
             continue
         loose = len(REVIEW_LOOSE.findall(c["body"]))
-        edited = loose > 0 and (not isinstance(c.get("created_at"), str) or c.get("updated_at") != c.get("created_at"))
+        # ANY edited or untimestamped comment from a trusted commenter is a non-PASS record, marker or not: an edit could have removed the
+        # marker of an older FAIL. A newer, unedited review comment supersedes it.
+        edited = not isinstance(c.get("created_at"), str) or c.get("updated_at") != c.get("created_at")
         lines = [m for m in REVIEW_LINE.finditer(c["body"])]
         mine = [m for m in lines if m.group("head") == head]
         if edited:  # an edited (or untimestamped) review comment is not the record that was written: never PASS
@@ -385,6 +469,14 @@ def _check_commenters(trusted: object) -> frozenset[str]:
     return trusted
 
 
+def _check_dispatch(actors: object, trusted: frozenset[str]) -> frozenset[str]:
+    if not isinstance(actors, frozenset) or not all(isinstance(x, str) and x for x in actors):
+        raise SnapshotError("dispatch_actors must be a frozenset of non-empty strings (empty: no dispatch run counts)")
+    if {x.casefold() for x in actors} & {x.casefold() for x in trusted}:
+        raise SnapshotError("dispatch actors overlap the trusted review commenters: the one who runs the check must not also review")
+    return actors
+
+
 def build_state(
     reader: Reader,
     repo: str,
@@ -392,6 +484,7 @@ def build_state(
     trusted_commenters: frozenset[str],
     required_checks: tuple[str, ...] = gate.MINIMUM_CHECKS,
     required_workflows: Mapping[str, str] = REQUIRED_WORKFLOWS,
+    dispatch_actors: frozenset[str] = frozenset(),
 ) -> dict:
     """The normalised state for `exact_head_gate.decide`, or SnapshotError. Reads the PR, the base tip and the label events before and after
     everything else."""
@@ -409,10 +502,23 @@ def build_state(
     if not isinstance(behind, int) or isinstance(behind, bool) or behind < 0:
         raise SnapshotError("behind_by is not a non-negative integer")
 
+    ctx = _Ctx(
+        reader,
+        repo,
+        head,
+        tip,
+        str(first.get("head_ref")),
+        str(author),
+        _check_dispatch(dispatch_actors, trusted),
+        required_workflows,
+        number,
+    )
+
     def evidence() -> tuple[dict, dict | None, list, dict | None]:
-        checks_ = _checks(reader, repo, head, tip, reader.check_runs(repo, head), tuple(required_checks), required_workflows)
+        events = reader.label_events(repo, number)  # one page serves both the labels and the base-change time of this pass
+        checks_ = _checks(replace(ctx, base_changed_at=_base_changed_at(events)), reader.check_runs(repo, head), tuple(required_checks))
         review_ = _review(reader.comments(repo, number), head, trusted, author, tip)
-        labels_ = _label_actors(reader.label_events(repo, number), first["label_names"])
+        labels_ = _label_actors(events, first["label_names"])
         gate_ = _gate(reader.gate(repo, number), repo, head, target, tip)
         if behind != 0:  # necessary, not sufficient: a head that does not contain the pinned tip cannot have been reviewed against it
             for rec in (review_, gate_):
@@ -421,13 +527,14 @@ def build_state(
         return checks_, review_, labels_, gate_
 
     checks, review, labels, gate_rec = evidence()
+    # The last reads are the PR facts (holds included) and the base tip: everything else is read again BEFORE them.
+    if evidence() != (checks, review, labels, gate_rec):  # every sibling is read again: checks, review comments, label events, gate record
+        raise SnapshotError("the checks, review, labels or gate record changed while the snapshot was being read")
     second = _pull_facts(reader.pull(repo, number))
     if second != first:
         raise SnapshotError("the pull request changed while the snapshot was being read")
     if reader.branch_tip(repo, target) != tip:
         raise SnapshotError("the base branch tip moved while the snapshot was being read")
-    if evidence() != (checks, review, labels, gate_rec):  # every sibling is read again: checks, review comments, label events, gate record
-        raise SnapshotError("the checks, review, labels or gate record changed while the snapshot was being read")
     state = {k: v for k, v in first.items() if k != "label_names"}
     state.update(
         {
@@ -451,6 +558,7 @@ def evaluate(
     handed_off: Any = (),
     required_checks: tuple[str, ...] = gate.MINIMUM_CHECKS,
     required_workflows: Mapping[str, str] = REQUIRED_WORKFLOWS,
+    dispatch_actors: frozenset[str] = frozenset(),
 ) -> gate.Decision:
     """Snapshot, normalise, decide. Any reader failure or inconsistency is a BLOCKED decision with the reason; this never raises. ELIGIBLE
     is only possible with a proven exact base SHA (see the module docstring); there is no weaker mode."""
@@ -460,7 +568,7 @@ def evaluate(
             return gate.Decision(
                 gate.BLOCKED, ("trusted commenters overlap the policy's authors: a self-review is not independent evidence",)
             )
-        state = build_state(reader, repo, number, trusted, required_checks, required_workflows)
+        state = build_state(reader, repo, number, trusted, required_checks, required_workflows, dispatch_actors)
     except HoldSeen as e:
         return gate.Decision(gate.HELD, tuple(f"hold label {h}"[:200] for h in e.holds))
     except SnapshotError as e:
