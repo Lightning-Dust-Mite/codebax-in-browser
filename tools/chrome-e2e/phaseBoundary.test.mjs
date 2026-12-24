@@ -1120,3 +1120,27 @@ test("runBoundaryCase fires only once the driver's extra ready condition holds; 
   });
   assert.equal(truthy.action, null, "only a boolean true counts");
 });
+
+test("a witness contradicted by the record's own running-phase samples inside its interval is ignored; a terminal sample is not a contradiction", async () => {
+  const mk = (afterPhase, withWitness = true) => {
+    const o = createPhaseObserver(idx);
+    o.observe({ ...idx, phase: "downloading", tMs: 140 });
+    o.act("sw-terminate", 150, idx);
+    o.observe({ ...idx, phase: afterPhase, tMs: 160 });
+    o.result({ ok: true, ackMs: 151 });
+    o.probeAfter({ x: 1 });
+    if (withWitness) o.witness(W);
+    return o.record();
+  };
+  assert.equal(bindPhase(mk("extracting")).exact, false, "the after sample says extracting at 160, inside [100,400]");
+  assert.equal(bindPhase(mk("indexing")).exact, false);
+  assert.equal(bindPhase(mk("cancelled")).exact, true, "an abort ends the job inside the interval it aborted");
+  const fullSet = async (afterPhase) => {
+    const bad = JSON.parse(JSON.stringify(mk(afterPhase)));
+    const rest = JSON.parse(
+      JSON.stringify([await run("extracting", "sw-terminate", {}, 2), await run("indexing", "sw-terminate", {}, 3)]),
+    );
+    return summariseBoundaryActions([bad, ...rest], "sw-terminate", { expectAfter: () => true });
+  };
+  assert.notEqual((await fullSet("extracting")).boundaries.downloading.verdict, "PASS");
+});

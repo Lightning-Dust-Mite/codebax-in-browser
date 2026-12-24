@@ -5,6 +5,7 @@ import {
   bulkFiles,
   cancelReply,
   cdpReply,
+  classifyAttempt,
   DEFAULTS,
   describeCoverage,
   expectKillAfter,
@@ -79,7 +80,7 @@ test("expectKillAfter: lost job needs a clean restart equal to the baseline; com
     false,
     "complete with fewer files is a partial index served as complete",
   );
-  assert.equal(expectKillAfter({ ...base, terminal: "partial" }), true);
+  assert.equal(expectKillAfter({ ...base, terminal: "partial", indexed: 12 }), true);
   for (const bad of [
     null,
     undefined,
@@ -117,4 +118,45 @@ test("describeCoverage names what a run wanted and what it did not produce", () 
     "sw-terminate@indexing",
   ]);
   assert.deepEqual(c.missing, ["cancel@indexing", "sw-terminate@downloading", "sw-terminate@indexing"]);
+});
+
+test("classifyAttempt: only a missing action or a restart served from the stored index is discarded; a failed restart is kept as a result", () => {
+  const record = { action: { kind: "sw-terminate" } };
+  const rec = (over) => ({ terminal: "complete", indexed: 50, ranPhases: true, ...over });
+  const base = { record, notApplicable: null, baselineIndexed: 50 };
+  assert.deepEqual(classifyAttempt({ ...base, probe: { recovery: rec() } }), { keep: true, kind: "result" });
+  assert.equal(
+    classifyAttempt({ ...base, probe: { recovery: rec({ ranPhases: false }) } }).keep,
+    false,
+    "served from the stored index",
+  );
+  for (const bad of [
+    rec({ ranPhases: false, terminal: "failed" }),
+    rec({ ranPhases: false, terminal: null }),
+    rec({ ranPhases: false, indexed: 49 }),
+    rec({ ranPhases: false, indexed: null }),
+  ])
+    assert.equal(classifyAttempt({ ...base, probe: { recovery: bad } }).keep, true, JSON.stringify(bad));
+  assert.equal(classifyAttempt({ ...base, record: { action: null }, probe: null }).keep, false);
+  assert.equal(classifyAttempt({ ...base, record: undefined, probe: null }).keep, false);
+  assert.deepEqual(classifyAttempt({ ...base, notApplicable: "no offscreen", probe: null }), {
+    keep: true,
+    kind: "not-applicable",
+  });
+  assert.equal(classifyAttempt({ ...base, probe: { recovery: null } }).keep, true);
+});
+
+test("expectKillAfter: partial is honest only when it is really smaller than the baseline; describeCoverage does not count not-applicable cases", () => {
+  assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed: 12 }), true);
+  for (const indexed of [50, 51, null, undefined, "12"])
+    assert.equal(expectKillAfter({ baselineIndexed: 50, terminal: "partial", indexed }), false, String(indexed));
+  const args = { kinds: ["offscreen-close"], boundaries: ["downloading", "indexing"] };
+  const c = describeCoverage(
+    [
+      { kind: "offscreen-close", boundary: "downloading", notApplicable: "no offscreen document" },
+      { kind: "offscreen-close", boundary: "indexing", notApplicable: null },
+    ],
+    args,
+  );
+  assert.deepEqual(c.missing, ["offscreen-close@downloading"]);
 });
