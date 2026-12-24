@@ -14,11 +14,13 @@ Standard library only. Offline tests: test_propagation.py (real throwaway git re
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import re
 import subprocess
+import time
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -161,13 +163,17 @@ class ReadOnlyGit:
 # ---- plan keys, waves, staleness -------------------------------------------------------------------------------------------------
 
 
-def plan_key(source_branch: str, source_sha: str, target: str) -> str:
-    """The dedup key of one unit of work: (source branch, source tip, target). Stable and printable."""
+def plan_key(source_branch: str, source_sha: str, target: str, target_tip: str) -> str:
+    """The dedup key of one unit of work: (source branch, source tip, target, target tip). Stable and printable. The target tip is part
+    of the key on purpose: a plan made against target tip T1 is void once the target moved to T2 without containing the source, so the
+    moved target is a NEW unit of work (fresh plan), never the old key reused as ALREADY_PLANNED."""
     if not SHA40.match(source_sha or ""):
         raise ValueError("source_sha must be 40 lowercase hex characters")
+    if not SHA40.match(target_tip or ""):
+        raise ValueError("target_tip must be 40 lowercase hex characters")
     if target in EXCLUDED_TARGETS or not VERSION_BRANCH.fullmatch(target):
         raise ValueError(f"target {target!r} is not a plannable version branch")
-    return f"{source_branch}@{source_sha}->{target}"
+    return f"{source_branch}@{source_sha}->{target}@{target_tip}"
 
 
 @dataclass(frozen=True)
@@ -193,7 +199,9 @@ def detect(git: ReadOnlyGit, dag: Mapping[str, Mapping], source_branch: str) -> 
             continue
         if git.is_ancestor(source_sha, tip):
             continue  # already contains the source tip
-        items.append(Item(plan_key(source_branch, source_sha, target), target, source_branch, source_sha, tip, git.behind(tip, source_sha)))
+        items.append(
+            Item(plan_key(source_branch, source_sha, target, tip), target, source_branch, source_sha, tip, git.behind(tip, source_sha))
+        )
     return items
 
 
@@ -270,6 +278,10 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 FORBIDDEN_ACTIONS = ("merge", "push", "force-push", "tag", "release", "publish", "deploy", "approve", "write-main")
 
 
+class JournalBusy(RuntimeError):
+    pass
+
+
 class TransitionError(ValueError):
     pass
 
@@ -311,7 +323,34 @@ class Journal:
     def _digest(key: str) -> str:
         return hashlib.sha256(key.encode()).hexdigest()[:12]
 
+    LOCK_NAME = ".journal.lock"  # not a journal file name, so replay ignores it; never deleted
+    LOCK_WAIT_S = 10.0
+
+    def _locked(self):
+        """Exclusive writer lock (flock on a lock file in the journal directory; released by the kernel if the process dies, so a crash
+        never leaves a stale lock). Every append holds it across replay, sequence assignment and the write, so two writers can never
+        assign the same sequence number to different keys. Bounded wait: a writer that cannot get the lock in LOCK_WAIT_S refuses."""
+        fd = os.open(os.path.join(self.dir, self.LOCK_NAME), os.O_CREAT | os.O_RDWR, 0o600)
+        deadline = time.monotonic() + self.LOCK_WAIT_S
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except OSError:
+                if time.monotonic() >= deadline:
+                    os.close(fd)
+                    raise JournalBusy(f"another writer holds the journal lock (waited {self.LOCK_WAIT_S} s)") from None
+                time.sleep(0.01)
+
     def append(self, key: str, state: str, evidence: Mapping | None = None, next_wake: Mapping | None = None) -> str:
+        fd = self._locked()
+        try:
+            return self._append_locked(key, state, evidence, next_wake)
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def _append_locked(self, key: str, state: str, evidence: Mapping | None, next_wake: Mapping | None) -> str:
         latest = self.replay().get(key)  # validates the whole history first
         current = None if latest is None else latest["state"]
         resume_to = None if latest is None else latest["resume_to"]
@@ -330,10 +369,14 @@ class Journal:
             "evidence": dict(evidence or {}),
             "next_wake": dict(next_wake) if next_wake else None,
         }
-        with open(path, "x", encoding="utf-8") as f:  # exclusive: an existing file is never overwritten
+        if os.path.exists(path):
+            raise ValueError(f"journal file {os.path.basename(path)} already exists")  # never overwritten
+        tmp = os.path.join(self.dir, f".tmp-{seq:08d}-{os.getpid()}")  # not a journal name; a reader never sees a half-written record
+        with open(tmp, "x", encoding="utf-8") as f:
             f.write(json.dumps(record, sort_keys=True, indent=1) + "\n")
             f.flush()
             os.fsync(f.fileno())
+        os.rename(tmp, path)  # atomic; the path was checked absent while holding the writer lock
         return path
 
     def replay(self) -> dict[str, dict]:
@@ -403,6 +446,18 @@ def shadow_plan(
         held = holds_for((labels or {}).get(it.target, ()), implicit_holds)
         prior = done.get(it.key)
         status = "HELD" if held else ("ALREADY_PLANNED" if prior is not None else "PLAN")
-        plan.append({**it.__dict__, "status": status, "holds": held, "journal_state": None if prior is None else prior["state"]})
+        # Older plans for the same (source, source tip, target) made against ANOTHER target tip are void (the target moved): reported,
+        # never reused, never ALREADY_PLANNED. This item is a fresh plan against the target's current tip.
+        stem = it.key.rsplit("@", 1)[0] + "@"
+        voided = sorted(k for k in done if k.startswith(stem) and k != it.key)
+        plan.append(
+            {
+                **it.__dict__,
+                "status": status,
+                "holds": held,
+                "journal_state": None if prior is None else prior["state"],
+                "voided_keys": [{"key": k, "state": done[k]["state"]} for k in voided],
+            }
+        )
     notes = [f"origin/{t} is absent: not planned" for t in downstream_targets(dag, source_branch) if git.tip(f"origin/{t}") is None]
     return {"source_branch": source_branch, "wave_tip": git.tip(f"origin/{source_branch}"), "items": plan, "notes": notes, "writes": []}

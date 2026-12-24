@@ -10,7 +10,7 @@ scheduled or deployed; there is no API call, no secret, no workflow edit and no 
 |---|---|---|
 | DAG reader | `propagation.py` `parse_dag`, `downstream_targets` | strict reader of the yaml block of `docs/engineering/VERSION-DAG.md`; only existing `release_version` branches are targets; `main`, release branches and tags are never targets |
 | Read-only git | `ReadOnlyGit` | exactly `rev-parse`, `merge-base`, `rev-list`; any other command is refused before a process starts |
-| Detect and plan | `detect`, `plan_key`, `shadow_plan` | a target is behind when the source tip is not its ancestor (truth is ancestry, not the ledger); one wave per source tip; key `source@sha->target` |
+| Detect and plan | `detect`, `plan_key`, `shadow_plan` | a target is behind when the source tip is not its ancestor (truth is ancestry, not the ledger); one wave per source tip; key `source@sha->target@targettip` (a moved target is a fresh plan; older keys are reported as `voided_keys`, never reused) |
 | Staleness | `is_superseded` | a moved source tip or target tip voids the plan and any hand-off made at the old tip |
 | Holds | `holds_for` | `sync:hold`, `sync:needs-human` and caller-supplied implicit holds stop every action on the item |
 | State machine | `STATES`, `TRANSITIONS`, `check_transition` | DETECTED to RECORDED; `MERGED` is only ever OBSERVED and only after `HANDED_OFF`; the agent never merges |
