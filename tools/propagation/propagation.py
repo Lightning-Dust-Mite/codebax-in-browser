@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import time
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
@@ -369,14 +370,24 @@ class Journal:
             "evidence": dict(evidence or {}),
             "next_wake": dict(next_wake) if next_wake else None,
         }
-        if os.path.exists(path):
-            raise ValueError(f"journal file {os.path.basename(path)} already exists")  # never overwritten
-        tmp = os.path.join(self.dir, f".tmp-{seq:08d}-{os.getpid()}")  # not a journal name; a reader never sees a half-written record
+        payload = json.dumps(record, sort_keys=True, indent=1) + "\n"  # serialize FIRST: a record that cannot be written leaves no file
+        # A unique temp name (not a journal name, so a reader never sees a half-written record and a leftover never wedges a later append).
+        tmp = os.path.join(self.dir, f".tmp-{seq:08d}-{os.getpid()}-{uuid.uuid4().hex}")
         with open(tmp, "x", encoding="utf-8") as f:
-            f.write(json.dumps(record, sort_keys=True, indent=1) + "\n")
+            f.write(payload)
             f.flush()
             os.fsync(f.fileno())
-        os.rename(tmp, path)  # atomic; the path was checked absent while holding the writer lock
+        try:
+            os.link(tmp, path)  # atomic and refuses to replace an existing file (never overwritten)
+        except FileExistsError:
+            raise ValueError(f"journal file {os.path.basename(path)} already exists") from None
+        # The unique temp name stays beside the record (a second link to the same bytes): this module has no delete primitive by design,
+        # and a leftover `.tmp-*` is ignored by replay and can never collide with a later append.
+        dfd = os.open(self.dir, os.O_RDONLY)
+        try:
+            os.fsync(dfd)  # make the new directory entry durable
+        finally:
+            os.close(dfd)
         return path
 
     def replay(self) -> dict[str, dict]:

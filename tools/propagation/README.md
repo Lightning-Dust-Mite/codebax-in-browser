@@ -36,3 +36,5 @@ Release-skill integration (one stage, no file in the skills tree is changed here
 release run calls `propagate(kind=detect)` for every downstream node of the DAG and proceeds only when the result is NOOP (every
 downstream branch already contains the source tip), or lists the waiting waves as BLOCKED with their keys. A release itself, a tag or a
 publication is never a step of this module.
+
+Journal keys written before the target tip became part of the key (`source@sha->target`) never match a new key: such a plan is made again, fresh. No journal in that format exists yet.
