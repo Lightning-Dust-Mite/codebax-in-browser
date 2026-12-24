@@ -1346,3 +1346,144 @@ test("tripwire: validateSession, DEFAULT_PRIMARY and the session schema version 
     assert.ok(growth.includes(marker), `session-growth.ts no longer contains ${marker}: re-check sessionProblems`);
   assert.deepEqual([...DEFAULT_PRIMARY], ["tree@pre", "ext@post_+0s"]);
 });
+
+// ---- review round 5: the post-release series needs the numeric 0 offset in the plan; hostile nested JSON fails closed, never throws ----
+test("REPRODUCTION: an ext@post_+0s series the plan cannot measure never passes (offsetsS without numeric 0)", () => {
+  const ok = session100();
+  assert.equal(releaseOf(ok, growthOf(ok)).status, STATUS.PASS);
+  for (const offsetsS of [[30], [], ["0", 30], [0.5, 30], [null, 30], [-0, 30].slice(1), ["0"], [30, "0"]]) {
+    const s = session100({ mutate: (x) => (x.plan.offsetsS = offsetsS) });
+    const r = releaseOf(s, growthOf(s));
+    assert.notEqual(r.status, STATUS.PASS, `offsetsS ${JSON.stringify(offsetsS)}`);
+  }
+  for (const offsetsS of [[0], [0, 30], [30, 0]]) {
+    const s = session100({ mutate: (x) => (x.plan.offsetsS = offsetsS) });
+    assert.equal(releaseOf(s, growthOf(s)).status, STATUS.PASS, `offsetsS ${JSON.stringify(offsetsS)}`);
+  }
+});
+
+test("a renamed or absent post_+0s sample never passes, whatever the report says", () => {
+  const original = session100();
+  const goodReport = growthOf(original);
+  for (const name of ["post_+1s", "post_0s", "post_+0.0s", "post"]) {
+    const s = session100({
+      mutate: (x) => {
+        for (const smp of x.samples) if (smp.name === "post_+0s") smp.name = name;
+      },
+    });
+    assert.notEqual(releaseOf(s, goodReport).status, STATUS.PASS, name);
+  }
+  const dropped = session100({ mutate: (x) => (x.samples = x.samples.filter((smp) => smp.name !== "post_+0s")) });
+  assert.notEqual(releaseOf(dropped, goodReport).status, STATUS.PASS);
+});
+
+test("the independent cancellation criterion does not depend on offsetsS", () => {
+  const s = session100({ mutate: (x) => (x.plan.offsetsS = [30]) });
+  const base = judge(session100());
+  const r = judge(s);
+  assert.equal(st(r, "cancel-ack-250ms-fixed-delay"), st(base, "cancel-ack-250ms-fixed-delay"));
+  assert.equal(st(r, "cancel-ack-250ms"), st(base, "cancel-ack-250ms"));
+});
+
+const HOSTILE = [
+  JSON.parse('{"toString":null}'),
+  JSON.parse('{"valueOf":null,"toString":null}'),
+  JSON.parse('{"__proto__":{"toString":null}}'),
+  JSON.parse('[{"toString":null},[{"toString":null}]]'),
+  JSON.parse('{"length":-1}'),
+  JSON.parse('{"length":"x","0":{"toString":null}}'),
+  null,
+  [],
+  "",
+  -1,
+  Number.POSITIVE_INFINITY,
+  true,
+];
+
+test("REPRODUCTION: primarySeries with a non-string element is rejected without throwing", () => {
+  const s = session100();
+  for (const primary of [
+    [JSON.parse('{"toString":null}'), "tree@pre"],
+    ["tree@pre", JSON.parse('{"valueOf":null,"toString":null}')],
+    [JSON.parse('[{"toString":null}]'), "ext@post_+0s"],
+    [null, "tree@pre"],
+    [1, 2],
+    JSON.parse('{"toString":null}'),
+    "tree@pre",
+    null,
+  ]) {
+    let r;
+    assert.doesNotThrow(() => {
+      r = releaseOf(s, growthOf(s, { primarySeries: primary }));
+    });
+    assert.notEqual(r.status, STATUS.PASS);
+  }
+});
+
+test("hostile nested JSON at every leaf of the valid records never throws and never passes the criterion it feeds", () => {
+  const paths = (obj, prefix = []) => {
+    if (obj === null || typeof obj !== "object") return [prefix];
+    const keys = Object.keys(obj);
+    // sample the large arrays: first, middle and last element
+    const picked =
+      Array.isArray(obj) && keys.length > 6
+        ? [keys[0], keys[Math.floor(keys.length / 2)], keys[keys.length - 1]]
+        : keys;
+    return [prefix, ...picked.flatMap((k) => paths(obj[k], [...prefix, k]))];
+  };
+  const setAt = (root, p, v) => {
+    let o = root;
+    for (const k of p.slice(0, -1)) o = o[k];
+    o[p[p.length - 1]] = v;
+  };
+  const s0 = session100();
+  const base = { kill: killRun(), session: s0, cancel: cancelOf(s0), growth: growthOf(s0), quota: quotaRun() };
+  const before = classifyKillCoverage(clone(base));
+  for (const [rec, val] of Object.entries(base)) {
+    for (const p of paths(val)) {
+      if (p.length === 0) continue;
+      for (const bad of HOSTILE) {
+        const recs = clone(base);
+        setAt(recs[rec], p, clone(bad));
+        let r;
+        assert.doesNotThrow(
+          () => {
+            r = classifyKillCoverage(recs);
+          },
+          `${rec}.${p.join(".")} = ${JSON.stringify(bad)}`,
+        );
+        for (const k of Object.keys(r.criteria)) {
+          assert.ok(Object.values(STATUS).includes(r.criteria[k].status), `${k} status`);
+          if (NO_PRODUCER.includes(k)) assert.notEqual(r.criteria[k].status, STATUS.PASS, k);
+        }
+        // a PASS the unmodified records did not have can never appear from corrupting a record
+        for (const k of Object.keys(r.criteria))
+          if (r.criteria[k].status === STATUS.PASS)
+            assert.equal(before.criteria[k].status, STATUS.PASS, `${rec}.${p.join(".")} -> ${k}`);
+      }
+    }
+  }
+});
+
+test("the whole record being hostile never throws", () => {
+  for (const bad of HOSTILE) {
+    for (const key of ["kill", "session", "cancel", "growth", "quota"]) {
+      let r;
+      assert.doesNotThrow(() => {
+        r = classifyKillCoverage({ [key]: clone(bad) });
+      });
+      for (const c of Object.values(r.criteria)) assert.notEqual(c.status, STATUS.PASS);
+    }
+  }
+});
+
+test("tripwire: the analyzer still builds post only from plan.offsetsS and reads numeric offset 0", () => {
+  const src = readFileSync(path.join(here, "..", "bench", "src", "session-growth.ts"), "utf8");
+  assert.ok(/m\.plan\.offsetsS\.map\(/.test(src), "analyzeSessionGrowth no longer builds post from plan.offsetsS");
+  assert.ok(
+    /at\s*=\s*\(o: number, n: number\)[^\n]*post\.get\(o\)/.test(src),
+    "analyzeSessionGrowth no longer reads post by numeric offset",
+  );
+  assert.ok(/at\(0,\s*n\)/.test(src), "analyzeSessionGrowth no longer reads the numeric offset 0");
+  assert.ok(src.includes("post_+"), "post sample naming changed");
+});
