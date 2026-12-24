@@ -195,7 +195,8 @@ class NeverCleanWhenUnproven(unittest.TestCase):
     def test_a_conflict_marker_of_any_size_is_a_conflict(self):
         sha = "a" * 40
         for marker in ("<<<<<<<", "<<<", "<", "<<<<<<<<<<<<<<<<"):
-            text = f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n@@ -1 +1,5 @@\n+{marker} .our\n x\n"
+            head = f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n"
+            text = head + f"@@ -1 +1,5 @@\n+{marker} .our\n x\n"
             self.assertEqual(cr.parse(text)[0], ("f",), marker)
         plain = (
             f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n@@ -1 +1 @@\n+<<< not a label\n"
