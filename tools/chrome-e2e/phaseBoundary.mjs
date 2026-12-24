@@ -89,6 +89,11 @@ export function createPhaseObserver(identity, { maxBeforeGapMs = DEFAULTS.maxBef
       if (typeof ok !== "boolean") return refuse(`result ok is ${text(ok)}, not a boolean`);
       if (ok === true && error !== null && error !== undefined)
         return refuse("a successful result that also carries an error");
+      const terminal = observations.slice(action.beforeIndex + 1).find((x) => TERMINAL.has(x.phase));
+      if (ackMs !== null && finite(ackMs) && terminal !== undefined && terminal.tMs < ackMs)
+        return refuse(
+          `ack at ${ackMs} is later than the terminal status ${terminal.phase} observed at ${terminal.tMs}`,
+        );
       if (ackMs !== null && (!finite(ackMs) || ackMs < action.sentMs))
         return refuse(`ack time ${text(ackMs)} is before the send at ${action.sentMs}`);
       ack = {
@@ -207,6 +212,11 @@ function shapeProblems(rec) {
       out.push("the after sample is missing though one was recorded");
     if (finite(a.sentMs) && finite(obs[bi + 1]?.tMs) && obs[bi + 1].tMs < a.sentMs)
       out.push("the after sample is earlier than the send");
+  }
+  if (finite(a.ackMs) && Number.isInteger(bi) && bi >= 0) {
+    const t = obs.slice(bi + 1).find((x) => x !== null && typeof x === "object" && TERMINAL.has(x.phase));
+    if (t !== undefined && finite(t.tMs) && t.tMs < a.ackMs)
+      out.push("the ack is later than the terminal status observed after the send");
   }
   if (a.ok !== null && typeof a.ok !== "boolean") out.push("result ok is not a boolean");
   if (a.ok === true && a.error !== null && a.error !== undefined) out.push("a successful result carries an error");
@@ -367,6 +377,11 @@ function acknowledgement(reply, jobId, now) {
     return { ok: false, error: `no explicit acknowledgement (reply was ${text(reply)})` };
   if (reply.acknowledged !== true)
     return { ok: false, error: `action did not acknowledge (acknowledged is ${text(reply.acknowledged)})` };
+  // A reply that acknowledges AND carries a rejection (ok other than true, or any error) is a conflict, never a success.
+  if (reply.ok !== undefined && reply.ok !== true)
+    return { ok: false, error: `acknowledged reply is contradicted by ok ${text(reply.ok)}` };
+  if (reply.error !== undefined && reply.error !== null)
+    return { ok: false, error: `acknowledged reply carries an error (${text(reply.error)})` };
   if (reply.jobId !== undefined && reply.jobId !== jobId)
     return { ok: false, error: `acknowledgement is for job ${text(reply.jobId)}, not ${jobId}` };
   return { ok: true, ackMs: now() };
