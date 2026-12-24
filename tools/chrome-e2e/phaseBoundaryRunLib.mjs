@@ -96,10 +96,10 @@ const LOST = new Set(["unknown", "failed", "cancelled"]);
 export function expectKillAfter(probe) {
   if (probe === null || typeof probe !== "object") return false;
   const base = probe.baselineIndexed;
-  if (!Number.isInteger(base) || base < 1) return false;
+  if (!Number.isSafeInteger(base) || base < 1) return false;
   const t = probe.terminal;
   // honest only if it really is smaller: a whole, non-negative count below the baseline (a negative or fractional count is not a count)
-  if (t === "partial") return Number.isInteger(probe.indexed) && probe.indexed >= 0 && probe.indexed < base;
+  if (t === "partial") return Number.isSafeInteger(probe.indexed) && probe.indexed >= 0 && probe.indexed < base;
   if (t === "complete") return probe.indexed === base;
   if (!LOST.has(t)) return false;
   const r = probe.recovery;
@@ -182,8 +182,13 @@ export function runCompleteness({ cases, args, stopRequested }) {
   if (stopRequested !== null && stopRequested !== undefined)
     problems.push(`the run was interrupted (${String(stopRequested)})`);
   const list = Array.isArray(cases) ? cases : [];
-  for (const kind of args?.kinds ?? []) {
-    for (const boundary of args?.boundaries ?? []) {
+  const kinds = Array.isArray(args?.kinds) ? args.kinds : [];
+  const boundaries = Array.isArray(args?.boundaries) ? args.boundaries : [];
+  // An empty dimension would make the run vacuously complete.
+  if (kinds.length === 0) problems.push("no kinds were planned");
+  if (boundaries.length === 0) problems.push("no boundaries were planned");
+  for (const kind of kinds) {
+    for (const boundary of boundaries) {
       const here = list.filter((c) => c?.kind === kind && c?.boundary === boundary);
       const notApplicable = here.filter((c) => c.notApplicable !== null && c.notApplicable !== undefined).length;
       const kept = here.length - notApplicable;
@@ -196,6 +201,24 @@ export function runCompleteness({ cases, args, stopRequested }) {
         problems.push(`${kind}@${boundary}: a case count is not a whole non-negative number`);
       else if (kept + notApplicable !== planned)
         problems.push(`${kind}@${boundary}: ${kept + notApplicable} of ${planned} planned repetitions`);
+      // Exact distinct zero-based repetition ids 0..planned-1 (not-applicable cases included): a count alone would let two rows of rep 0
+      // stand in for rep 1.
+      if (Number.isInteger(planned) && planned >= 1) {
+        const ids = here.map((c) => c.rep);
+        const seen = new Set();
+        const dup = [];
+        for (const id of ids) {
+          if (!Number.isInteger(id) || id < 0 || id >= planned) continue;
+          if (seen.has(id)) dup.push(id);
+          seen.add(id);
+        }
+        const bad = ids.filter((id) => !Number.isInteger(id) || id < 0 || id >= planned);
+        const missing = Array.from({ length: planned }, (_, i) => i).filter((i) => !seen.has(i));
+        if (bad.length > 0)
+          problems.push(`${kind}@${boundary}: ${bad.length} case(s) with a missing or out-of-range rep id`);
+        if (dup.length > 0) problems.push(`${kind}@${boundary}: duplicate rep id(s) ${[...new Set(dup)].join(",")}`);
+        if (missing.length > 0) problems.push(`${kind}@${boundary}: missing rep id(s) ${missing.join(",")}`);
+      }
     }
   }
   return { complete: problems.length === 0, problems, perCell };
