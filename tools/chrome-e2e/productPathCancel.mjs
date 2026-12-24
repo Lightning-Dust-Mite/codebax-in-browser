@@ -56,10 +56,8 @@ const indexReplyContradicts = (nav) => {
 /** True when the harness attached an error to this navigation record. It does that only when the navigation went wrong (an index request
  * that did not start, or no terminal status within the timeout), so an error beside a cancel, a terminal status and a release is
  * contradictory evidence. undefined, null and the empty string mean no error (every clean run and the sparse legacy fixtures). */
-const navErrorPresent = (nav) => {
-  const e = nav?.error;
-  return e !== undefined && e !== null && e !== "";
-};
+const errorPresent = (e) => e !== undefined && e !== null && e !== "";
+const navErrorPresent = (nav) => errorPresent(nav?.error);
 
 /** Classifies one navigation record. Returns { cls, ... } with cls in cancelled | violation | gap. Pure. A record that would count as a
  * proven cancellation but whose indexReply contradicts a started job, or that carries a harness error, is a gap (NOT_VERIFIED, invalid
@@ -325,6 +323,11 @@ export function summariseCancel(session, params = {}) {
     if (counts.missing > 0) gaps.push(`${counts.missing} of ${expected} planned navigations have no valid record`);
   }
   if (session?.outcome !== "complete") gaps.push(`session outcome ${describe(session?.outcome)}, not complete`);
+  // productPathLib puts an error on the session only when it did not finish cleanly: an interrupted snapshot is outcome "aborted" with
+  // "session in progress or interrupted", a thrown failure is outcome "error". A session that claims "complete" and also carries an error
+  // contradicts itself. (Any other outcome already has its own gap above, so the reasons of those sessions are unchanged.)
+  else if (errorPresent(session.error))
+    gaps.push(`session error ${describe(session.error)} contradicts a session that reports outcome complete`);
   if (session?.provenance?.cancel !== true) gaps.push("not a cancel-arm session (provenance.cancel is not true)");
   else {
     // productPathLib refuses cancel together with control or extensionIdle and sends no index request in those modes, so a record that
