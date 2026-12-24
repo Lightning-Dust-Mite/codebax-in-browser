@@ -278,7 +278,7 @@ class JournalTests(unittest.TestCase):
         before = open(existing, encoding="utf-8").read()
         stale = p.Journal(self.dir)
         stale._names = lambda: []  # a stale directory listing, as a concurrent writer would see
-        stale.state_of = lambda key: "DETECTED"
+        stale.replay = lambda: {self.key: {"state": "DETECTED", "resume_to": None}}
         with self.assertRaises(FileExistsError):
             stale.append(self.key, "PLANNED")
         self.assertEqual(open(existing, encoding="utf-8").read(), before)
@@ -353,3 +353,100 @@ class ShadowCli(unittest.TestCase):
                 f.write(DAG_TEXT)
             self.assertEqual(shadow.main(["--repo", r.path, "--source", "main", "--dag", dag]), 2)
         self.assertIn("refused", err.getvalue())
+
+
+class ReviewFindings(unittest.TestCase):
+    """Regressions for the independent review of the first head."""
+
+    def setUp(self):
+        self.dir = os.path.join(tempfile.mkdtemp(prefix="prop-review-"), "j")
+        self.j = p.Journal(self.dir)
+
+    def test_a_parked_key_resumes_only_to_where_it_was_parked(self):
+        self.j.append("k", "DETECTED")
+        self.j.append("k", "HELD")
+        for forward in ["HANDED_OFF", "GATE_ELIGIBLE", "REVIEW_PASS", "PLANNED", "GENERATED", "MERGED"]:
+            with self.assertRaises(p.TransitionError, msg=forward):
+                self.j.append("k", forward)
+        self.j.append("k", "DETECTED")
+        self.assertEqual(self.j.state_of("k"), "DETECTED")
+        for state in ["PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS"]:
+            self.j.append("k", state)
+        self.j.append("k", "BLOCKED")
+        with self.assertRaises(p.TransitionError):
+            self.j.append("k", "HANDED_OFF")
+        self.j.append("k", "REVIEW_PASS")
+        self.assertEqual(self.j.state_of("k"), "REVIEW_PASS")
+
+    def test_the_reported_path_detected_held_handed_off_merged_is_closed(self):
+        self.j.append("k", "DETECTED")
+        self.j.append("k", "HELD")
+        with self.assertRaises(p.TransitionError):
+            self.j.append("k", "HANDED_OFF")
+        self.assertEqual(self.j.state_of("k"), "HELD")
+
+    def test_a_forged_foreign_file_is_refused_not_trusted(self):
+        import json
+
+        for name, rec in [
+            ("00000001-000000000000.json", {"seq": 1, "key": "z", "state": "MERGED", "from": None}),  # wrong digest, illegal start
+            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": "z", "state": "MERGED", "from": None}),  # right digest, illegal start
+            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 7, "key": "z", "state": "DETECTED", "from": None}),  # seq mismatch
+            ("00000002-" + p.Journal._digest("z") + ".json", {"seq": 2, "key": "z", "state": "DETECTED", "from": None}),  # gap in the sequence
+            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": ["z"], "state": "DETECTED", "from": None}),  # unhashable key
+            ("00000001-" + p.Journal._digest("z") + ".json", {"seq": 1, "key": "z", "state": "DETECTED", "from": "PLANNED"}),  # wrong previous state
+        ]:
+            d = os.path.join(tempfile.mkdtemp(prefix="prop-forged-"), "j")
+            os.makedirs(d)
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                json.dump(rec, f)
+            with self.assertRaises(ValueError, msg=f"{name} {rec}"):
+                p.Journal(d).replay()
+            with self.assertRaises(ValueError):
+                p.Journal(d).append("z", "DETECTED")
+
+    def test_a_torn_file_is_one_kind_of_error_and_it_blocks_appends(self):
+        self.j.append("k", "DETECTED")
+        with open(os.path.join(self.dir, "00000002-" + p.Journal._digest("k") + ".json"), "w", encoding="utf-8") as f:
+            f.write('{"seq": 2, "key": "k", "sta')
+        with self.assertRaises(ValueError):
+            self.j.replay()
+        with self.assertRaises(ValueError):
+            self.j.append("k", "PLANNED")
+
+    def test_two_writers_racing_for_one_sequence_number_are_caught_by_replay(self):
+        import json
+
+        self.j.append("a", "DETECTED")
+        twin = os.path.join(self.dir, "00000001-" + p.Journal._digest("b") + ".json")
+        with open(twin, "w", encoding="utf-8") as f:
+            json.dump({"seq": 1, "key": "b", "state": "DETECTED", "from": None}, f)
+        with self.assertRaises(ValueError):
+            self.j.replay()
+
+    def test_the_dag_parser_does_not_attach_fields_to_the_wrong_node(self):
+        good = "```yaml\nnodes:\n  mvp-1.1:\n    kind: release_version\n    source_branch: main\n    branch_exists: true\n  mvp-2.0:\n    kind: release_version\n    source_branch: mvp-1.1\n    branch_exists: true\n```"
+        self.assertEqual(p.parse_dag(good)["mvp-2.0"]["source_branch"], "mvp-1.1")
+        hostile = good.replace("  mvp-2.0:", "  mvp-2.0; rm -rf /:")
+        with self.assertRaises(p.DagError):
+            p.parse_dag(hostile)
+        with self.assertRaises(p.DagError):
+            p.parse_dag(good.replace("  mvp-2.0:", "  mvp-1.1:"))  # duplicate node
+        with self.assertRaises(p.DagError):
+            p.parse_dag(good.replace("    branch_exists: true\n  mvp-2.0", "    branch_exists: true\n    branch_exists: false\n  mvp-2.0"))  # duplicate field
+        with self.assertRaises(p.DagError):
+            p.parse_dag(good.replace("  mvp-2.0:", "   mvp-2.0:"))  # an odd indent
+
+    def test_a_trailing_newline_is_not_a_version_branch(self):
+        with self.assertRaises(ValueError):
+            p.plan_key("mvp-1.1", "a" * 40, "mvp-2.0\n")
+
+    def test_a_git_error_is_not_read_as_not_an_ancestor(self):
+        def runner(cmd, **kw):
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal")
+
+        git = p.ReadOnlyGit("/nonexistent", runner=runner)
+        with self.assertRaises(RuntimeError):
+            git.is_ancestor("a" * 40, "b" * 40)
+        git2 = p.ReadOnlyGit("/nonexistent", runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", ""))
+        self.assertFalse(git2.is_ancestor("a" * 40, "b" * 40))
