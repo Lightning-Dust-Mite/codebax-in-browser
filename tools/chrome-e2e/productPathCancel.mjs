@@ -6,7 +6,7 @@
 // no offscreen document, or a job that had already finished is NOT_VERIFIED, never PASS; a measured violation is FAIL and wins over a gap.
 // Parameters are PROPOSED and unratified (CIB-42 acceptance 3 and 4; founder item 17 for the growth side). The latency is what the driver
 // measured around the CDP round trip, so it includes the harness hop: an upper bound on the product's own ack time.
-import { CANCEL_PARAMS, PARAMS } from "./productPathLib.mjs";
+import { CANCEL_PARAMS, navIdentity, PARAMS } from "./productPathLib.mjs";
 
 export const CANCEL_LABEL =
   "proposed parameters (ack <= 250 ms, release <= 30 s after the terminal status), unratified; ack latency includes the CDP round trip; release is judged by bounds (poll-relative lower bound, send-time upper bound), NOT_VERIFIED when they straddle the limit";
@@ -346,6 +346,74 @@ export function summariseCancel(session, params = {}) {
   // contradicts itself. (Any other outcome already has its own gap above, so the reasons of those sessions are unchanged.)
   else if (errorPresent(session.error))
     gaps.push(`session error ${describe(session.error)} contradicts a session that reports outcome complete`);
+  // LifecycleTracker attributes every offscreen-document target to exactly one navigation and the runner records the tracker's total as
+  // offscreenDocumentsSeen, so the total can never be below the number of distinct navigations whose record shows an observed document
+  // (several documents for one navigation are fine, hence only a lower bound). A missing field (legacy and sparse sessions) is not judged;
+  // a present value that is not a non-negative integer, or is below that bound, is contradictory evidence.
+  // productPathLib gives navigation i the deterministic identity navIdentity(i) (a commit sha that exists nowhere else) and writes it into
+  // the record, so in a session the runner wrote every valid record must carry exactly the sha of its own id. A record copied under another
+  // id, a swapped or duplicated sha, or a missing or malformed one is contradictory evidence about WHICH navigation was measured. Only a
+  // session the runner wrote (kind "product-path-session") is judged; hand-built analyzer inputs carry no such identity.
+  if (session?.kind === "product-path-session") {
+    for (const id of [...byId.keys()].sort((a, b) => a - b)) {
+      const { n } = byId.get(id);
+      const want = navIdentity(id).sha;
+      if (n?.sha !== want)
+        gaps.push(
+          `navigation ${id} carries sha ${describe(n?.sha)}, not the deterministic identity of navigation ${id} (${want}); the record may belong to another navigation`,
+        );
+    }
+  }
+  // productPathLib runs the navigations one after another on one clock: it awaits a navigation's terminal poll and its post samples before
+  // the next navigation starts, so a navigation's terminal observation can never be later than a LATER navigation's cancel send. Rows are
+  // taken in navigation-id order (never record order), each compared with the latest terminal observation of every earlier id; equality is
+  // allowed (no minimum delay is assumed), and a row without a finite send or terminal time is skipped here (it has its own gap). Only a
+  // session the runner wrote (kind "product-path-session") is judged: hand-built analyzer inputs often reuse one set of times for every
+  // navigation and say nothing about the harness clock.
+  if (session?.kind === "product-path-session") {
+    const finite = (x) => typeof x === "number" && Number.isFinite(x);
+    let latest = null;
+    for (const id of [...byId.keys()].sort((a, b) => a - b)) {
+      const { n } = byId.get(id);
+      const sent = n?.cancel?.sentMs;
+      const term = n?.terminal?.tMs;
+      if (latest !== null && finite(sent) && sent < latest.tMs)
+        gaps.push(
+          `navigation ${id} cancel was sent at ${sent} ms, before navigation ${latest.id} was last observed terminal at ${latest.tMs} ms, but the harness runs navigations one after another`,
+        );
+      if (finite(term) && (latest === null || term > latest.tMs)) latest = { id, tMs: term };
+    }
+  }
+  if (session?.offscreenDocumentsSeen !== undefined) {
+    const seenDocs = session.offscreenDocumentsSeen;
+    let observed = 0;
+    let releasedNavs = 0;
+    for (const { n } of byId.values()) {
+      if (typeof n?.offscreen?.createdMs === "number" && Number.isFinite(n.offscreen.createdMs)) {
+        observed += 1;
+        if (n.offscreen.released === true) releasedNavs += 1;
+      }
+    }
+    if (!Number.isInteger(seenDocs) || seenDocs < 0)
+      gaps.push(`offscreenDocumentsSeen ${describe(seenDocs)} is not a non-negative integer`);
+    else if (seenDocs < observed)
+      gaps.push(
+        `offscreenDocumentsSeen ${seenDocs} is below the ${observed} navigations that each record an observed offscreen document (every document belongs to exactly one navigation)`,
+      );
+    // The runner records offscreenAliveAtEnd (documents never destroyed) right after the navigation records are derived, and a destruction
+    // is never undone, so the documents destroyed at that point (seen minus alive) can only be at least the documents of the navigations
+    // recorded as released (a released navigation has every one of its documents destroyed). Extra or unassigned documents only raise the
+    // total, so this too is a lower bound. Judged only when both counts are present and the total is itself valid.
+    const alive = session.offscreenAliveAtEnd;
+    if (alive !== undefined) {
+      if (!Number.isInteger(alive) || alive < 0)
+        gaps.push(`offscreenAliveAtEnd ${describe(alive)} is not a non-negative integer`);
+      else if (Number.isInteger(seenDocs) && seenDocs >= observed && seenDocs - alive < releasedNavs)
+        gaps.push(
+          `offscreenDocumentsSeen ${seenDocs} with ${alive} still alive leaves ${seenDocs - alive} destroyed documents, below the ${releasedNavs} navigations recorded as released (a released navigation has all of its documents destroyed)`,
+        );
+    }
+  }
   if (session?.provenance?.cancel !== true) gaps.push("not a cancel-arm session (provenance.cancel is not true)");
   else {
     // productPathLib refuses cancel together with control or extensionIdle and sends no index request in those modes, so a record that
