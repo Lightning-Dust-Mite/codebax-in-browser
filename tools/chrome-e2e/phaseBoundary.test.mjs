@@ -706,3 +706,68 @@ test("the stale-sample limit must be a finite non-negative number at constructio
   assert.equal(tight.record().maxBeforeGapMs, 5);
   assert.equal(bindPhase(tight.record()).exact, false, "an intentionally stricter limit is honoured at replay");
 });
+
+test("a kill-like row with the after-state omitted (not just null) never reaches the judge and never PASSes, in a complete otherwise passing set", async () => {
+  const kind = "offscreen-close";
+  const mk = async () =>
+    JSON.parse(
+      JSON.stringify([
+        await run("downloading", kind, {}, 1),
+        await run("extracting", kind, {}, 2),
+        await run("indexing", kind, {}, 3),
+      ]),
+    );
+  const strict = { expectAfter: (s) => s.alive === false };
+  assert.equal(summariseBoundaryActions(await mk(), kind, strict).verdict, "PASS");
+  for (const i of [0, 1, 2]) {
+    for (const drop of [
+      (r) => delete r.action.afterProbe,
+      (r) => {
+        r.action.afterProbe = undefined;
+      },
+      (r) => {
+        r.action.afterProbe = null;
+      },
+    ]) {
+      const set = await mk();
+      drop(set[i]);
+      let vacuousCalls = 0;
+      const vacuous = summariseBoundaryActions(set, kind, {
+        expectAfter: () => {
+          vacuousCalls += 1;
+          return true;
+        },
+      });
+      assert.notEqual(vacuous.verdict, "PASS");
+      assert.equal(vacuous.boundaries[BOUNDARY_PHASES[i]].verdict, "NOT_VERIFIED");
+      assert.match(vacuous.boundaries[BOUNDARY_PHASES[i]].gaps.join(), /no after-state/);
+      assert.equal(vacuousCalls, 2, "the judge ran only for the two rows that have an after-state");
+      let real;
+      assert.doesNotThrow(() => {
+        real = summariseBoundaryActions(set, kind, strict);
+      });
+      assert.equal(real.boundaries[BOUNDARY_PHASES[i]].verdict, "NOT_VERIFIED");
+    }
+  }
+});
+
+test("a judge that throws on a recorded after-state is a gap, never a throw and never PASS", async () => {
+  const kind = "analyzer-kill";
+  const set = JSON.parse(
+    JSON.stringify([
+      await run("downloading", kind, {}, 1),
+      await run("extracting", kind, {}, 2),
+      await run("indexing", kind, {}, 3),
+    ]),
+  );
+  let s;
+  assert.doesNotThrow(() => {
+    s = summariseBoundaryActions(set, kind, {
+      expectAfter: () => {
+        throw new Error("judge bug");
+      },
+    });
+  });
+  assert.notEqual(s.verdict, "PASS");
+  assert.match(s.boundaries.downloading.gaps.join(), /judge threw/);
+});
