@@ -57,7 +57,7 @@ SECRET_PATTERNS = (
     # name=value, name: value and JSON "name": "value", with identifier prefixes/suffixes (DB_PASSWORD, AWS_SECRET_ACCESS_KEY) and the
     # whole quoted value consumed.
     re.compile(
-        r"""(?i)(?<![\w-])[\w-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|credential)[\w-]{0,40}["']?\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|\S+)"""
+        r"""(?i)(?<![\w-])[\w-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|credential)[\w-]{0,40}["']?\s*[:=]\s*(?:"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\S+)"""
     ),
     # A private key is removed as a whole block, a truncated one (no END line) to the end of the text.
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)"),
@@ -180,17 +180,40 @@ SHAPES = {
 }
 
 
-def _plain(x: object, depth: int = 0) -> object:
-    """A JSON-safe copy of caller facts: keys become text, depth and size are bounded, anything unusual becomes its type name."""
+SENSITIVE_KEY = re.compile(r"(?i)api[_-]?key|secret|token|passw(?:or)?d|credential|authorization|private[_-]?key")
+
+
+def _plain(x: object, depth: int = 0, key: str = "") -> object:
+    """A JSON-safe, SCRUBBED copy of caller facts: keys become scrubbed text, every string value is scrubbed before it is serialised
+    (so an escaped quote or newline cannot hide a secret), the value under a sensitive-looking key is replaced whole, depth and size are
+    bounded, anything unusual becomes its type name."""
     if depth > 6:
         return "[too deep]"
+    if SENSITIVE_KEY.search(key) and not isinstance(x, (Mapping, list, tuple)):
+        return "[removed]"
     if isinstance(x, Mapping):
-        return {str(k)[:64]: _plain(v, depth + 1) for k, v in list(x.items())[:50]}
+        return {scrub(str(k), 64): _plain(v, depth + 1, str(k)) for k, v in list(x.items())[:50]}
     if isinstance(x, (list, tuple)):
-        return [_plain(v, depth + 1) for v in list(x)[:50]]
-    if isinstance(x, (str, int, float, bool)) or x is None:
+        return [_plain(v, depth + 1, key) for v in list(x)[:50]]
+    if isinstance(x, str):
+        return scrub(x, 1000)
+    if isinstance(x, (int, float, bool)) or x is None:
         return x
     return f"[{type(x).__name__}]"
+
+
+def _raw_strings(x: object, depth: int = 0) -> list[str]:
+    """Every raw string (keys and values) of a nested value, bounded like _plain, for the injection check BEFORE serialisation."""
+    if depth > 6:
+        return []
+    if isinstance(x, Mapping):
+        out = [str(k) for k in list(x)[:50]]
+        for v in list(x.values())[:50]:
+            out += _raw_strings(v, depth + 1)
+        return out
+    if isinstance(x, (list, tuple)):
+        return [t for v in list(x)[:50] for t in _raw_strings(v, depth + 1)]
+    return [x] if isinstance(x, str) else []
 
 
 def _block_name(name: object) -> str:
@@ -334,7 +357,7 @@ def _propose(
         return Refusal("the API is disabled: no call was made")
     marks = [m for v in untrusted.values() for m in injection_markers(v)]
     marks += [m for k in untrusted for m in injection_markers(k)]
-    marks += [m for m in injection_markers(json.dumps(_plain(facts), sort_keys=True))]
+    marks += [m for t in _raw_strings(facts) for m in injection_markers(t)]
     if marks:
         return Refusal("an instruction addressed to an AI was found in repository text: no call was made", HOLD_NEEDS_HUMAN)
     if getattr(transport, "enforces_max_output", False) is not True:
