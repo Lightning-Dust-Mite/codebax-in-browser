@@ -1329,3 +1329,85 @@ test("a measured violation keeps FAIL precedence over a session-error gap, and t
   assert.ok(m.reasons.some((x) => /1 of 2 planned navigations have no valid record/.test(x)));
   assert.ok(m.reasons.some((x) => x.startsWith("session error ")));
 });
+
+// ---- terminal.earliestMs: the harness emits it only as a finite number in 0..tMs (the first observation), or not at all ----
+
+test("REPRODUCTION: terminal earliestMs after the observation (tMs 1500, earliestMs 1501) is NOT_VERIFIED, not PASS", () => {
+  const n = nav({ terminal: { earliestMs: 1501 } });
+  const r = classifyNav(n, LIMITS);
+  assert.equal(r.cls, "gap");
+  assert.equal(r.invalid, true);
+  assert.match(r.why, /terminal earliestMs 1501 is not a finite number within 0\.\.1500/);
+  const s = summariseCancel(session(n));
+  assert.equal(s.verdict, "NOT_VERIFIED");
+  assert.equal(s.counts.invalidTiming, 1);
+  assert.equal(s.counts.cancelled, 0);
+  assert.equal(s.counts.missing, 0);
+});
+
+test("earliestMs endpoints: 0 and tMs are valid, just outside either end is a gap", () => {
+  for (const earliestMs of [0, 1, 750, 1499.999, 1500]) {
+    assert.equal(classifyNav(nav({ terminal: { earliestMs } }), LIMITS).cls, "cancelled", String(earliestMs));
+    assert.equal(summariseCancel(session(nav({ terminal: { earliestMs } }))).verdict, "PASS", String(earliestMs));
+  }
+  for (const earliestMs of [-0.001, -1, 1500.001, 1501, 1e9]) {
+    const r = classifyNav(nav({ terminal: { earliestMs } }), LIMITS);
+    assert.equal(r.cls, "gap", String(earliestMs));
+    assert.equal(r.invalid, true);
+  }
+});
+
+test("an absent earliestMs stays compatible (legacy fixtures, runs without a usable bound)", () => {
+  assert.equal(classifyNav(nav(), LIMITS).cls, "cancelled");
+  assert.equal(classifyNav(nav({ terminal: { earliestMs: undefined } }), LIMITS).cls, "cancelled");
+  assert.equal(summariseCancel(session(nav({ terminal: { earliestMs: undefined } }))).verdict, "PASS");
+  assert.deepEqual(summariseCancel(session(nav())).reasons, []);
+});
+
+test("an earliestMs of any non-number or non-finite value is a gap", () => {
+  const values = [
+    null,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    "5",
+    "",
+    "1000",
+    true,
+    false,
+    [],
+    [5],
+    {},
+    { v: 5 },
+    10n,
+  ];
+  for (const earliestMs of values) {
+    const r = classifyNav(nav({ terminal: { earliestMs } }), LIMITS);
+    assert.equal(r.cls, "gap", String(typeof earliestMs));
+    assert.equal(r.invalid, true);
+    assert.equal(summariseCancel(session(nav({ terminal: { earliestMs } }))).verdict, "NOT_VERIFIED");
+  }
+});
+
+test("independently measured violations keep FAIL precedence over an invalid earliestMs, and existing gap reasons come first", () => {
+  const bad = { earliestMs: 99999 };
+  const late = summariseCancel(session(nav({ cancel: { ackLatencyMs: 900 }, terminal: bad })));
+  assert.equal(late.verdict, "FAIL");
+  assert.equal(late.counts.ackLate, 1);
+  const ended = summariseCancel(session(nav({ terminal: { phase: "complete", ...bad } })));
+  assert.equal(ended.verdict, "FAIL");
+  assert.equal(ended.counts.endedNotCancelled, 1);
+  const kept = classifyNav(
+    nav({ terminal: bad, offscreen: { released: false, destroyedMs: null, releaseMs: null, lifetimeMs: null } }),
+    LIMITS,
+  );
+  assert.equal(kept.cls, "violation");
+  assert.equal(kept.notReleased, true);
+  // a record already a gap for another reason keeps that reason, not the earliestMs one
+  const n = { ...nav({ terminal: bad }), error: "no terminal status within the timeout" };
+  assert.match(classifyNav(n, LIMITS).why, /^nav error /);
+  const ir = { ...nav({ terminal: bad }), indexReply: { status: "failed" } };
+  assert.match(classifyNav(ir, LIMITS).why, /^index reply /);
+  const missing = classifyNav({ ...nav({ terminal: bad }), cancel: undefined }, LIMITS);
+  assert.match(missing.why, /^no cancel record/);
+});
