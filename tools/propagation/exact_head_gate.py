@@ -20,13 +20,18 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 SHA40 = re.compile(r"[0-9a-f]{40}")
 TARGET = re.compile(r"mvp-\d+\.\d+")
 TRIGGER_LABELS = ("sync:auto", "sync:wave")
-HOLD_LABELS = ("sync:hold", "sync:needs-human")
+HOLD_LABELS = ("sync:hold", "sync:needs-human", "do-not-merge")
+# A hold is matched on the label with case, width and every separator removed, so `Do Not Merge`, `do_not_merge`, `DO-NOT-MERGE`,
+# `sync hold` and `sync/hold` all count; any label that contains a hold name stops the PR.
+_HOLD_KEYS = tuple("".join(c for c in unicodedata.normalize("NFKC", h).casefold() if c.isalnum()) for h in HOLD_LABELS)
+APPROVED_BASE_POLICY = "approved version integration branch"  # the owner gate's own wording for a routine version integration target
 OPTIONAL_SKIP_LABEL = "sync:skip-optional"
 
 ELIGIBLE = "ELIGIBLE"
@@ -81,6 +86,10 @@ def _sha(x: object) -> bool:
     return isinstance(x, str) and SHA40.fullmatch(x) is not None
 
 
+def _hold_key(name: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKC", name).casefold() if c.isalnum())
+
+
 def _labels(raw: object) -> list[tuple[str, str]] | None:
     """(label, actor) pairs from `[{"name":..,"actor":..}, ...]`; None when the shape is wrong."""
     if not isinstance(raw, (list, tuple)):
@@ -95,9 +104,13 @@ def _labels(raw: object) -> list[tuple[str, str]] | None:
 
 def decide(state: object, policy: Policy, handed_off: Iterable[str] = ()) -> Decision:
     """The decision for one PR. `state` is a mapping:
-    repo, number, head, base_tip, target, draft, merged, author, labels [{name, actor}], required_checks [name],
+    repo, head_repo, mergeable, number, head, base_tip, target, draft, merged, author, labels [{name, actor}], required_checks [name],
     checks {head, results: {name: conclusion}}, review {head, base_tip, verdict, blocking, reviewer} | None,
-    gate {repo, head, base_tip, verdict, merge_eligibility, denies} | None.
+    gate {repo, base_policy, head, base_tip, verdict, merge_eligibility, denies} | None.
+    TRUSTED CALLER CONTRACT: head_repo, mergeable, the labels and their actors, the checks, the review and the gate result must come from
+    authenticated GitHub/gate reads taken just before the call (never from PR text), `head_repo` being the repository the head branch
+    lives in, `mergeable` GitHub's own verdict and `gate.base_policy` the owner gate's classification of the target. The repo string
+    of the PR alone does not prove any of them, which is why each is a separate field the function insists on.
     `policy` is the caller's own trust configuration; `handed_off` the dedup keys already emitted."""
     try:
         if isinstance(handed_off, (str, bytes)) or not isinstance(policy, Policy):
@@ -127,6 +140,10 @@ def _decide(state: object, policy: Policy, handed_off: frozenset[str]) -> Decisi
         return Decision(BLOCKED, (f"target {target!r} is not a version integration branch (main, release branches and tags are excluded)",))
     if s.get("repo") != policy.repo:
         return Decision(BLOCKED, (f"the PR is in repository {s.get('repo')!r}, not {policy.repo!r}",))
+    if s.get("head_repo") != policy.repo:  # a fork's head is never handed off: the head repository must be the policy repository itself
+        return Decision(BLOCKED, (f"the PR head is in repository {s.get('head_repo')!r}, not {policy.repo!r}",))
+    if s.get("mergeable") != "MERGEABLE":
+        return Decision(BLOCKED, (f"GitHub reports the PR as {s.get('mergeable')!r}, not MERGEABLE",))
     author = s.get("author")
     if not isinstance(author, str) or author not in policy.authors:
         return Decision(BLOCKED, (f"the PR author {author!r} is not an authorized author",))
@@ -138,7 +155,7 @@ def _decide(state: object, policy: Policy, handed_off: frozenset[str]) -> Decisi
 
     # A hold stops everything, whoever set it, however it is spelled: case and surrounding space are ignored and any label that contains a
     # hold name counts (a label fails open only if it is missed, so the match is deliberately wide).
-    holds = [name for name, _ in labels if any(h in name.strip().casefold() for h in HOLD_LABELS)]
+    holds = [name for name, _ in labels if any(k in _hold_key(name) for k in _HOLD_KEYS)]
     if holds:
         return Decision(HELD, tuple(f"hold label {h}" for h in sorted(set(holds))))
     trusted = [name for name, actor in labels if name in TRIGGER_LABELS and actor in policy.trigger_actors]
@@ -187,6 +204,10 @@ def _decide(state: object, policy: Policy, handed_off: frozenset[str]) -> Decisi
         return Decision(STALE_BASE, ("the gate record is not for the current base tip",))
     if gate.get("repo") != policy.repo:
         return Decision(BLOCKED, (f"the gate record is for repository {gate.get('repo')!r}, not {policy.repo!r}",))
+    if (
+        gate.get("base_policy") != APPROVED_BASE_POLICY
+    ):  # the target must be an approved version integration branch, never main or a release
+        return Decision(BLOCKED, (f"the gate classifies the base as {gate.get('base_policy')!r}, not {APPROVED_BASE_POLICY!r}",))
     if gate.get("verdict") != "PASS" or gate.get("merge_eligibility") != "ELIGIBLE" or gate.get("denies") != []:
         return Decision(
             BLOCKED,
