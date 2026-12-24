@@ -1,0 +1,355 @@
+"""Offline tests of the version-propagation core: real throwaway git repositories under a fresh temp directory, no network, no API,
+no write to any repository of this project. Run: python3 -m unittest -v tools/propagation/test_propagation.py (or from this directory)."""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import propagation as p  # noqa: E402
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+DAG_TEXT = open(os.path.join(REPO_ROOT, "docs", "engineering", "VERSION-DAG.md"), encoding="utf-8").read()
+ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+       "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+
+class Repo:
+    """A scratch repository whose `origin/<branch>` refs are plain refs/remotes/origin/* (no remote, no network)."""
+
+    def __init__(self, test):
+        self.tmp = tempfile.mkdtemp(prefix="prop-test-")  # fresh unique directory, kept (no cleanup by design)
+        self.path = os.path.join(self.tmp, "repo")
+        self.git("init", "-q", self.path, cwd=self.tmp)
+        self.n = 0
+
+    def git(self, *args, cwd=None):
+        r = subprocess.run(["git", *args] if cwd else ["git", "-C", self.path, *args], cwd=cwd, env=ENV, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        assert r.returncode == 0, (args, r.stderr)
+        return r.stdout.strip()
+
+    def commit(self, branch, parents=()):
+        self.n += 1
+        tree = self._empty_tree()
+        args = ["commit-tree", tree, "-m", f"c{self.n}"]
+        for par in parents:
+            args += ["-p", par]
+        sha = self.git(*args)
+        self.git("update-ref", f"refs/remotes/origin/{branch}", sha)
+        return sha
+
+    def _empty_tree(self):
+        r = subprocess.run(["git", "-C", self.path, "hash-object", "-t", "tree", "-w", "--stdin"], input="", env=ENV, capture_output=True, text=True)
+        return r.stdout.strip()
+
+    def tip(self, branch):
+        return self.git("rev-parse", f"refs/remotes/origin/{branch}")
+
+
+def build(test):
+    """mvp-1.1 with two commits; mvp-2.0 sits on the first, mvp-2.1 and mvp-3.0 contain the whole source (nothing to do)."""
+    r = Repo(test)
+    a = r.commit("mvp-1.1")
+    b = r.commit("mvp-1.1", [a])
+    r.commit("mvp-2.0", [a])
+    r.commit("mvp-2.1", [b])
+    r.commit("mvp-3.0", [b])
+    return r
+
+
+class ParseDag(unittest.TestCase):
+    def test_the_real_document_yields_the_downstream_set(self):
+        dag = p.parse_dag(DAG_TEXT)
+        self.assertEqual(p.downstream_targets(dag, "mvp-1.1"), ["mvp-2.0", "mvp-2.1", "mvp-3.0"])
+        self.assertNotIn("mvp-1.2", p.downstream_targets(dag, "mvp-1.1"), "a candidate with no branch is never a target")
+
+    def test_garbage_fails_closed(self):
+        for bad in [None, 5, "", "no yaml here", "```yaml\nschema: 1\n```", "```yaml\nnodes:\n  mvp-9.9:\n    kind: release_version\n    source_branch: mvp-0.0\n```"]:
+            with self.assertRaises(p.DagError, msg=repr(bad)):
+                p.parse_dag(bad)
+
+    def test_excluded_names_are_never_targets(self):
+        dag = {"mvp-2.0": {"source_branch": "main", "branch_exists": True}, "main": {"source_branch": "mvp-1.1", "branch_exists": True}}
+        self.assertEqual(p.downstream_targets(dag, "mvp-1.1"), [])
+        self.assertEqual(p.downstream_targets(dag, "main"), ["mvp-2.0"])
+
+
+class PlanKeys(unittest.TestCase):
+    def test_key_shape_and_refusals(self):
+        sha = "a" * 40
+        self.assertEqual(p.plan_key("mvp-1.1", sha, "mvp-2.0"), f"mvp-1.1@{sha}->mvp-2.0")
+        for bad_target in ["main", "master", "release/1.0", "refs/tags/v1", "mvp-2", "v1.0"]:
+            with self.assertRaises(ValueError, msg=bad_target):
+                p.plan_key("mvp-1.1", sha, bad_target)
+        for bad_sha in ["", "abc", "A" * 40, None, "g" * 40]:
+            with self.assertRaises(ValueError, msg=str(bad_sha)):
+                p.plan_key("mvp-1.1", bad_sha, "mvp-2.0")
+
+
+class Detect(unittest.TestCase):
+    def test_only_the_branch_that_lacks_the_source_tip_is_behind(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        items = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")
+        self.assertEqual([i.target for i in items], ["mvp-2.0"])
+        self.assertEqual(items[0].behind, 1)
+        self.assertEqual(items[0].key, f"mvp-1.1@{r.tip('mvp-1.1')}->mvp-2.0")
+
+    def test_a_second_source_commit_is_a_new_wave_not_a_duplicate(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        first = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")
+        r.commit("mvp-1.1", [r.tip("mvp-1.1")])
+        second = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")
+        self.assertEqual({i.target for i in second}, {"mvp-2.0", "mvp-2.1", "mvp-3.0"})
+        self.assertTrue({i.key for i in first}.isdisjoint({i.key for i in second}))
+
+    def test_same_refs_give_the_same_keys_and_no_new_work(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        dag = p.parse_dag(DAG_TEXT)
+        self.assertEqual([i.key for i in p.detect(git, dag, "mvp-1.1")], [i.key for i in p.detect(git, dag, "mvp-1.1")])
+
+    def test_a_missing_target_ref_is_skipped_and_noted_not_guessed(self):
+        r = build(self)
+        r.git("update-ref", "-d", "refs/remotes/origin/mvp-3.0")
+        plan = p.shadow_plan(p.ReadOnlyGit(r.path), DAG_TEXT, "mvp-1.1")
+        self.assertEqual([i["target"] for i in plan["items"]], ["mvp-2.0"])
+        self.assertIn("origin/mvp-3.0 is absent: not planned", plan["notes"])
+
+    def test_a_missing_source_ref_raises(self):
+        r = build(self)
+        r.git("update-ref", "-d", "refs/remotes/origin/mvp-1.1")
+        with self.assertRaises(p.DagError):
+            p.detect(p.ReadOnlyGit(r.path), p.parse_dag(DAG_TEXT), "mvp-1.1")
+
+    def test_main_and_unknown_sources_are_refused(self):
+        r = build(self)
+        for src in ["main", "master", "mvp-9.9", ""]:
+            with self.assertRaises(p.DagError, msg=src):
+                p.shadow_plan(p.ReadOnlyGit(r.path), DAG_TEXT, src)
+
+
+class Staleness(unittest.TestCase):
+    def test_a_moved_source_or_target_supersedes_the_item(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        item = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")[0]
+        self.assertFalse(p.is_superseded(git, item))
+        r.commit("mvp-2.0", [r.tip("mvp-2.0")])
+        self.assertTrue(p.is_superseded(git, item), "the target moved: a hand-off at the old tip is void")
+        item2 = p.detect(git, p.parse_dag(DAG_TEXT), "mvp-1.1")[0]
+        r.commit("mvp-1.1", [r.tip("mvp-1.1")])
+        self.assertTrue(p.is_superseded(git, item2), "the source moved: a new wave exists")
+
+
+class Holds(unittest.TestCase):
+    def test_table(self):
+        cases = [
+            ((), (), []),
+            (("sync:hold",), (), ["sync:hold"]),
+            (("sync:needs-human",), (), ["sync:needs-human"]),
+            (("sync:auto", "sync:wave", "bug"), (), []),
+            ((), ("do-not-merge draft on the same paths",), ["implicit:do-not-merge draft on the same paths"]),
+            (("sync:hold",), ("pins missing",), ["sync:hold", "implicit:pins missing"]),
+        ]
+        for labels, implicit, expected in cases:
+            self.assertEqual(p.holds_for(labels, implicit), expected, (labels, implicit))
+
+    def test_a_held_item_is_reported_held_and_not_planned(self):
+        r = build(self)
+        plan = p.shadow_plan(p.ReadOnlyGit(r.path), DAG_TEXT, "mvp-1.1", labels={"mvp-2.0": ["sync:hold"]})
+        self.assertEqual(plan["items"][0]["status"], "HELD")
+        self.assertEqual(plan["items"][0]["holds"], ["sync:hold"])
+        plan2 = p.shadow_plan(p.ReadOnlyGit(r.path), DAG_TEXT, "mvp-1.1", implicit_holds=["resource guard refusal"])
+        self.assertEqual(plan2["items"][0]["status"], "HELD")
+
+
+class ReadOnly(unittest.TestCase):
+    def test_only_three_git_commands_exist_and_a_write_is_refused_before_a_process_starts(self):
+        calls = []
+
+        def spy(cmd, **kw):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        git = p.ReadOnlyGit("/nonexistent", runner=spy)
+        for cmd in [("push", "origin", "main"), ("merge", "x"), ("commit", "-m", "x"), ("update-ref", "x", "y"), ("tag", "v1"), ("checkout", "x"), ("branch", "x"), ()]:
+            with self.assertRaises(PermissionError, msg=str(cmd)):
+                git._git(*cmd)
+        self.assertEqual(calls, [])
+        git._git("rev-parse", "HEAD")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(set(p.ReadOnlyGit.ALLOWED), {"rev-parse", "merge-base", "rev-list"})
+
+    def test_refs_that_are_tags_or_odd_are_not_resolved(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        for bad in ["refs/tags/v1", "origin/x;rm", "origin/ x", "", "a b"]:
+            self.assertIsNone(git.tip(bad), bad)
+
+    def test_the_module_source_has_no_write_primitive(self):
+        with open(p.__file__, encoding="utf-8") as f:
+            src = f.read()
+        code = re.sub(r'"""[\s\S]*?"""', "", src)  # docstrings may name what is forbidden
+        code = re.sub(r"^FORBIDDEN_ACTIONS = .*$", "", code, flags=re.M)  # the list of things it must never do names them
+        for bad in ['"push"', '"merge",', '"commit"', '"tag"', "gh pr", "requests", "urllib", "anthropic", "os.remove", "shutil.rmtree", "os.unlink"]:
+            self.assertNotIn(bad, code, bad)
+        self.assertIn("merge", p.FORBIDDEN_ACTIONS)
+
+
+class StateMachine(unittest.TestCase):
+    def test_a_key_starts_at_detected_and_unknowns_refuse(self):
+        p.check_transition(None, "DETECTED")
+        for new in ["PLANNED", "MERGED", "NOPE"]:
+            with self.assertRaises(p.TransitionError, msg=new):
+                p.check_transition(None, new)
+        with self.assertRaises(p.TransitionError):
+            p.check_transition("NOPE", "PLANNED")
+
+    def test_the_agent_never_reaches_merged_without_a_hand_off(self):
+        for before in ["DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE"]:
+            with self.assertRaises(p.TransitionError, msg=before):
+                p.check_transition(before, "MERGED")
+        p.check_transition("HANDED_OFF", "MERGED")
+
+    def test_terminal_states_have_no_exits_and_nothing_skips_a_stage(self):
+        for terminal in ["RECORDED", "SUPERSEDED"]:
+            self.assertEqual(p.TRANSITIONS[terminal], ())
+        for a, b in [("PLANNED", "CI_PENDING"), ("GENERATED", "REVIEW_PASS"), ("CI_PENDING", "GATE_ELIGIBLE"), ("REVIEW_REQUESTED", "HANDED_OFF"), ("GATE_ELIGIBLE", "VERIFIED")]:
+            with self.assertRaises(p.TransitionError, msg=f"{a}->{b}"):
+                p.check_transition(a, b)
+
+    def test_every_state_is_in_the_table_and_every_target_is_a_state(self):
+        self.assertEqual(set(p.TRANSITIONS), set(p.STATES))
+        for outs in p.TRANSITIONS.values():
+            self.assertTrue(set(outs) <= set(p.STATES))
+
+    def test_held_and_blocked_resume_only_to_a_working_stage_never_to_done(self):
+        for parked in ["HELD", "BLOCKED"]:
+            self.assertNotIn("MERGED", p.TRANSITIONS[parked])
+            self.assertNotIn("RECORDED", p.TRANSITIONS[parked])
+
+
+class JournalTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.join(tempfile.mkdtemp(prefix="prop-journal-"), "j")  # fresh, kept
+        self.j = p.Journal(self.dir)
+        self.key = "mvp-1.1@" + "b" * 40 + "->mvp-2.0"
+
+    def walk(self, states):
+        for s in states:
+            self.j.append(self.key, s, {"note": s})
+
+    def test_append_replay_and_files_are_new_each_time(self):
+        self.walk(["DETECTED", "PLANNED", "GENERATED"])
+        self.assertEqual(self.j.state_of(self.key), "GENERATED")
+        self.assertEqual(len(os.listdir(self.dir)), 3)
+
+    def test_an_invalid_transition_writes_nothing(self):
+        self.walk(["DETECTED"])
+        with self.assertRaises(p.TransitionError):
+            self.j.append(self.key, "MERGED")
+        self.assertEqual(len(os.listdir(self.dir)), 1)
+
+    def test_resume_after_a_crash_in_every_state_gives_the_same_final_state_and_no_duplicate_action(self):
+        path = ["DETECTED", "PLANNED", "GENERATED", "CI_PENDING", "REVIEW_REQUESTED", "REVIEW_PASS", "GATE_ELIGIBLE", "HANDED_OFF", "MERGED", "VERIFIED", "RECORDED"]
+        for cut in range(1, len(path)):
+            d = os.path.join(tempfile.mkdtemp(prefix="prop-resume-"), "j")
+            first = p.Journal(d)
+            for s in path[:cut]:
+                first.append(self.key, s)
+            second = p.Journal(d)  # a new process: only the files exist
+            self.assertEqual(second.state_of(self.key), path[cut - 1])
+            with self.assertRaises(p.TransitionError, msg=f"repeating {path[cut - 1]}"):
+                second.append(self.key, path[cut - 1])  # the step that already happened is refused
+            for s in path[cut:]:
+                second.append(self.key, s)
+            self.assertEqual(second.state_of(self.key), "RECORDED")
+            self.assertEqual(len(os.listdir(d)), len(path))
+
+    def test_an_existing_file_is_never_overwritten(self):
+        # Two writers racing for the same sequence number: the loser must fail, never replace the winner's file.
+        self.walk(["DETECTED"])
+        existing = os.path.join(self.dir, sorted(os.listdir(self.dir))[0])
+        before = open(existing, encoding="utf-8").read()
+        stale = p.Journal(self.dir)
+        stale._names = lambda: []  # a stale directory listing, as a concurrent writer would see
+        stale.state_of = lambda key: "DETECTED"
+        with self.assertRaises(FileExistsError):
+            stale.append(self.key, "PLANNED")
+        self.assertEqual(open(existing, encoding="utf-8").read(), before)
+        self.assertEqual(len(os.listdir(self.dir)), 1)
+
+    def test_a_torn_or_foreign_record_stops_the_replay(self):
+        self.walk(["DETECTED"])
+        open(os.path.join(self.dir, "00000002-aaaaaaaaaaaa.json"), "w", encoding="utf-8").write('{"key": "k", "state": "NOPE"}')
+        with self.assertRaises(ValueError):
+            self.j.replay()
+        open(os.path.join(self.dir, "00000003-bbbbbbbbbbbb.json"), "w", encoding="utf-8").write("{ not json")
+        with self.assertRaises(ValueError):
+            self.j.replay()
+
+    def test_two_keys_are_independent(self):
+        other = "mvp-1.1@" + "b" * 40 + "->mvp-2.1"
+        self.j.append(self.key, "DETECTED")
+        self.j.append(other, "DETECTED")
+        self.j.append(other, "PLANNED")
+        self.assertEqual((self.j.state_of(self.key), self.j.state_of(other)), ("DETECTED", "PLANNED"))
+
+    def test_journal_aware_plan_reports_already_planned_and_never_a_second_item(self):
+        r = build(self)
+        git = p.ReadOnlyGit(r.path)
+        plan = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)
+        key = plan["items"][0]["key"]
+        self.assertEqual(plan["items"][0]["status"], "PLAN")
+        self.j.append(key, "DETECTED")
+        self.j.append(key, "PLANNED")
+        again = p.shadow_plan(git, DAG_TEXT, "mvp-1.1", journal=self.j)
+        self.assertEqual([(i["key"], i["status"], i["journal_state"]) for i in again["items"]], [(key, "ALREADY_PLANNED", "PLANNED")])
+        self.assertEqual(again["writes"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class ShadowCli(unittest.TestCase):
+    def test_prints_a_plan_writes_one_new_file_and_never_overwrites(self):
+        import io
+        import contextlib
+        import shadow
+
+        r = build(self)
+        dag = os.path.join(r.tmp, "dag.md")
+        with open(dag, "w", encoding="utf-8") as f:
+            f.write(DAG_TEXT)
+        out_dir = os.path.join(r.tmp, "out")
+        refs_before = r.git("for-each-ref", "--format=%(refname) %(objectname)")
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = shadow.main(["--repo", r.path, "--dag", dag, "--out", out_dir, "--hold", "mvp-2.0=sync:hold"])
+        self.assertEqual(rc, 0)
+        plan = __import__("json").loads(buf.getvalue())
+        self.assertEqual([(i["target"], i["status"]) for i in plan["items"]], [("mvp-2.0", "HELD")])
+        self.assertEqual(plan["writes"], [])
+        self.assertEqual(len(os.listdir(out_dir)), 1)
+        self.assertEqual(r.git("for-each-ref", "--format=%(refname) %(objectname)"), refs_before, "no ref was touched")
+
+    def test_refuses_an_unknown_source_and_an_unreadable_dag(self):
+        import io
+        import contextlib
+        import shadow
+
+        r = build(self)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(shadow.main(["--repo", r.path, "--source", "main", "--dag", os.path.join(r.tmp, "nope.md")]), 2)
+            dag = os.path.join(r.tmp, "dag.md")
+            with open(dag, "w", encoding="utf-8") as f:
+                f.write(DAG_TEXT)
+            self.assertEqual(shadow.main(["--repo", r.path, "--source", "main", "--dag", dag]), 2)
+        self.assertIn("refused", err.getvalue())
