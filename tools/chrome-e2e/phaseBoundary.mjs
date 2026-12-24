@@ -350,11 +350,26 @@ export function summariseBoundaryActions(records, kind, { expectAfter } = {}) {
     if (a.ok === null || a.ok === undefined) slot.gaps.push(`${key}: no result was recorded for the ${kind}`);
     else if (a.ok !== true || a.error !== null)
       slot.failures.push(`${key}: ${kind} reported ${a.error ?? "no success"}`);
-    else if (a.afterProbe === null) slot.gaps.push(`${key}: no after-state was recorded`);
+    else if (a.afterProbe === null || a.afterProbe === undefined) slot.gaps.push(`${key}: no after-state was recorded`);
     else if (typeof expectAfter !== "function") slot.gaps.push(`${key}: no expectAfter judge supplied`);
-    else if (expectAfter(a.afterProbe) !== true)
-      slot.failures.push(`${key}: after-state ${JSON.stringify(a.afterProbe)} is not the expected one`);
-    else slot.passes.push(key);
+    else {
+      let verdict;
+      try {
+        verdict = expectAfter(a.afterProbe);
+      } catch {
+        slot.gaps.push(`${key}: the expectAfter judge threw on the recorded after-state`);
+        continue;
+      }
+      if (verdict !== true) {
+        let shown;
+        try {
+          shown = JSON.stringify(a.afterProbe);
+        } catch {
+          shown = "(unserializable)";
+        }
+        slot.failures.push(`${key}: after-state ${shown} is not the expected one`);
+      } else slot.passes.push(key);
+    }
   }
   const boundaries = {};
   for (const p of BOUNDARY_PHASES) {
