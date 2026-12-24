@@ -30,7 +30,7 @@ ALLOWED = ("rev-parse", "merge-base", "merge-tree", "ls-tree")
 HOLD_NEEDS_HUMAN = "sync:needs-human"
 CLEAN, CONFLICT, PROVISIONAL = "CLEAN", "CONFLICT", "PROVISIONAL"
 _HEADER = re.compile(r"^(merged|added in (?:local|remote|both)|removed in (?:local|remote)|changed in both)$")
-_MARKER = re.compile(r"^\+<+ \.our$")
+_MARKER = re.compile(r"^\+<+ \.our\r?$")  # the label line ends with the file's own EOL, so CRLF files keep a \r
 _ENTRY = re.compile(r"^  (base|our|their|result)\s+(\d+) ([0-9a-f]{40}) (.+)$")
 
 
@@ -95,7 +95,9 @@ def parse(output: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
             body.append(lines[k])
             k += 1
         path = next((entries[x][2] for x in ("result", "our", "their", "base") if x in entries), None)
-        marked = any(_MARKER.match(ln) for ln in body)  # any marker length: a conflict-marker-size attribute can shorten it
+        marked = any(
+            ln.startswith("+<<<<<<<") or _MARKER.match(ln) for ln in body
+        )  # any marker length: a conflict-marker-size attribute can shorten it
         hunk = any(ln.startswith("@@") for ln in body)
         if path is None:
             unproven.append("a section with no path" + (" and a conflict marker" if marked else ""))
