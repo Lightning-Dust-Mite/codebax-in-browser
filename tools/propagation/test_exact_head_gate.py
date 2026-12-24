@@ -13,26 +13,32 @@ import exact_head_gate as g  # noqa: E402
 HEAD = "a" * 40
 BASE = "b" * 40
 OWNER = "owner"
+REVIEWER = "claude-independent-agent"
+REPO = "Lightning-Dust-Mite/codebax-in-browser"
+POLICY = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({"author-login"}))
 
 
 def good() -> dict:
     return {
+        "repo": REPO,
         "number": 903,
         "head": HEAD,
         "base_tip": BASE,
         "target": "mvp-2.0",
         "draft": False,
         "merged": False,
+        "state": "open",
+        "author": "author-login",
         "labels": [{"name": "sync:wave", "actor": OWNER}],
         "required_checks": ["checks", "real-chrome"],
-        "checks": {"checks": "SUCCESS", "real-chrome": "SUCCESS", "smoke": "FAILURE"},
-        "review": {"head": HEAD, "base_tip": BASE, "verdict": "PASS", "blocking": 0, "reviewer": "claude-independent-agent"},
-        "gate": {"head": HEAD, "base_tip": BASE, "verdict": "PASS", "denies": []},
+        "checks": {"head": HEAD, "results": {"checks": "SUCCESS", "real-chrome": "SUCCESS", "smoke": "FAILURE"}},
+        "review": {"head": HEAD, "base_tip": BASE, "verdict": "PASS", "blocking": 0, "reviewer": REVIEWER},
+        "gate": {"repo": REPO, "head": HEAD, "base_tip": BASE, "verdict": "PASS", "merge_eligibility": "ELIGIBLE", "denies": []},
     }
 
 
 def decide(state, handed_off=()):
-    return g.decide(state, {OWNER}, handed_off)
+    return g.decide(state, POLICY, handed_off)
 
 
 def with_(**kw):
@@ -49,11 +55,12 @@ class Eligible(unittest.TestCase):
             d.handoff,
             {
                 "key": f"pr903@{HEAD}->{BASE}",
+                "repo": REPO,
                 "pr": 903,
                 "head": HEAD,
                 "base_tip": BASE,
                 "target": "mvp-2.0",
-                "reviewer": "claude-independent-agent",
+                "reviewer": REVIEWER,
             },
         )
 
@@ -85,6 +92,9 @@ class Triggers(unittest.TestCase):
     def test_unrelated_labels_never_trigger(self):
         self.assertEqual(decide(with_(labels=[{"name": "bug", "actor": OWNER}])).status, g.NOT_TRIGGERED)
 
+    def test_a_one_letter_actor_is_not_trusted_through_a_string(self):
+        self.assertEqual(decide(with_(labels=[{"name": "sync:wave", "actor": "o"}])).status, g.NOT_TRIGGERED)
+
 
 class Holds(unittest.TestCase):
     def test_each_hold_label_stops_the_pr_whoever_set_it(self):
@@ -95,9 +105,14 @@ class Holds(unittest.TestCase):
                 self.assertEqual(d.status, g.HELD, f"{hold} by {actor}")
                 self.assertIn(hold, " ".join(d.reasons))
 
+    def test_a_hold_label_stops_the_pr_however_it_is_spelled(self):
+        for spelling in ("Sync:Hold", "sync:hold ", " SYNC:NEEDS-HUMAN", "sync:needs-human​", "x-sync:hold-x"):
+            s = with_(labels=[{"name": "sync:wave", "actor": OWNER}, {"name": spelling, "actor": "stranger"}])
+            self.assertEqual(decide(s).status, g.HELD, repr(spelling))
+
     def test_skip_optional_never_skips_a_required_check(self):
         s = with_(labels=[{"name": "sync:wave", "actor": OWNER}, {"name": g.OPTIONAL_SKIP_LABEL, "actor": OWNER}])
-        s["checks"] = {"checks": "SUCCESS"}  # real-chrome missing
+        s["checks"]["results"] = {"checks": "SUCCESS"}  # real-chrome missing
         self.assertEqual(decide(s).status, g.BLOCKED)
 
 
@@ -124,6 +139,107 @@ class Staleness(unittest.TestCase):
         s2["gate"]["base_tip"] = "c" * 40
         self.assertEqual(decide(s2).status, g.STALE_BASE)
 
+    def test_checks_read_for_another_head_are_stale_whatever_they_say(self):
+        s = good()
+        s["checks"]["head"] = "c" * 40
+        self.assertEqual(decide(s).status, g.STALE_HEAD)
+        s2 = good()
+        del s2["checks"]["head"]
+        self.assertEqual(decide(s2).status, g.STALE_HEAD)
+
+
+class Evidence(unittest.TestCase):
+    def test_a_reviewer_outside_the_accepted_set_is_not_evidence(self):
+        for reviewer in ("stranger", "", None, 7, "Claude-Independent-Agent"):
+            s = good()
+            s["review"]["reviewer"] = reviewer
+            self.assertEqual(decide(s).status, g.BLOCKED, str(reviewer))
+
+    def test_a_review_by_the_pr_author_is_not_independent(self):
+        s = good()
+        s["author"] = REVIEWER
+        pol = g.Policy(REPO, frozenset({OWNER}), frozenset({REVIEWER}), frozenset({REVIEWER}))
+        d = g.decide(s, pol)
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("self-review", " ".join(d.reasons))
+
+    def test_an_empty_reviewer_set_accepts_nobody(self):
+        pol = g.Policy(REPO, frozenset({OWNER}), frozenset(), frozenset({"author-login"}))
+        self.assertEqual(g.decide(good(), pol).status, g.BLOCKED)
+
+    def test_blocking_must_be_the_integer_zero(self):
+        for blocking in (0.0, False, "0", None, 1, -1):
+            s = good()
+            s["review"]["blocking"] = blocking
+            self.assertEqual(decide(s).status, g.BLOCKED, repr(blocking))
+
+
+class MinimumChecksAndGate(unittest.TestCase):
+    def test_the_module_requires_checks_and_real_chrome_whatever_the_caller_lists(self):
+        for required in (["lint"], ["checks"], ["real-chrome"], [], ["checks", "smoke"]):
+            s = good()
+            s["required_checks"] = required
+            s["checks"]["results"] = {"lint": "SUCCESS", "checks": "SUCCESS", "real-chrome": "SUCCESS", "smoke": "SUCCESS"}
+            self.assertEqual(decide(s).status, g.BLOCKED, str(required))
+        s = good()
+        s["required_checks"] = ["checks", "real-chrome", "extra"]
+        s["checks"]["results"]["extra"] = "SUCCESS"
+        self.assertEqual(decide(s).status, g.ELIGIBLE, "a caller can add checks, never drop the minimum")
+        s["checks"]["results"]["extra"] = "FAILURE"
+        self.assertEqual(decide(s).status, g.BLOCKED)
+
+    def test_every_required_check_must_be_success_on_the_current_head(self):
+        for results in (
+            {"checks": "SUCCESS"},
+            {"checks": "SUCCESS", "real-chrome": "PENDING"},
+            {"checks": "SUCCESS", "real-chrome": "FAILURE"},
+            {},
+        ):
+            self.assertEqual(decide(with_(checks={"head": HEAD, "results": results})).status, g.BLOCKED, str(results))
+        for conclusion in ("NEUTRAL", "SKIPPED", "success", "", None):
+            self.assertEqual(
+                decide(with_(checks={"head": HEAD, "results": {"checks": "SUCCESS", "real-chrome": conclusion}})).status,
+                g.BLOCKED,
+                str(conclusion),
+            )
+
+    def test_a_missing_real_chrome_check_blocks_even_when_everything_else_passes(self):
+        # the #906 situation: checks SUCCESS, no real-chrome on the exact head, while the standing CIB rule requires both
+        s = good()
+        s["checks"]["results"] = {"checks": "SUCCESS"}
+        d = decide(s)
+        self.assertEqual(d.status, g.BLOCKED)
+        self.assertIn("real-chrome is missing", " ".join(d.reasons))
+
+    def test_a_check_named_like_a_required_one_but_different_does_not_satisfy_it(self):
+        s = good()
+        s["checks"]["results"] = {"checks": "SUCCESS", "real-chrome ": "SUCCESS", "Real-Chrome": "SUCCESS"}
+        self.assertEqual(decide(s).status, g.BLOCKED)
+
+    def test_the_repository_must_match_the_policy_in_the_pr_and_in_the_gate(self):
+        self.assertEqual(decide(with_(repo="Someone/else")).status, g.BLOCKED)
+        s = good()
+        s["gate"]["repo"] = "Someone/else"
+        self.assertEqual(decide(s).status, g.BLOCKED)
+        s2 = good()
+        del s2["gate"]["repo"]
+        self.assertEqual(decide(s2).status, g.BLOCKED)
+
+    def test_the_author_must_be_authorized(self):
+        for author in ("stranger", "", None, "Author-Login"):
+            self.assertEqual(decide(with_(author=author)).status, g.BLOCKED, str(author))
+
+    def test_the_gate_must_say_eligible_pass_and_no_denies(self):
+        for me in ("INELIGIBLE", "", None, "eligible"):
+            s = good()
+            s["gate"]["merge_eligibility"] = me
+            self.assertEqual(decide(s).status, g.BLOCKED, str(me))
+        for patch in ({"verdict": "REFUSE"}, {"denies": ["X"]}, {"denies": None}, {"denies": ()}):
+            s = good()
+            s["gate"].update(patch)
+            self.assertEqual(decide(s).status, g.BLOCKED, str(patch))
+        self.assertEqual(decide(with_(gate=None)).status, g.BLOCKED)
+
 
 class FailClosed(unittest.TestCase):
     def test_review_must_pass_with_zero_blocking(self):
@@ -133,31 +249,26 @@ class FailClosed(unittest.TestCase):
             self.assertEqual(decide(s).status, g.BLOCKED, str(patch))
         self.assertEqual(decide(with_(review=None)).status, g.BLOCKED)
 
-    def test_required_checks_must_all_be_success_on_the_current_head(self):
-        for checks in (
-            {"checks": "SUCCESS"},
-            {"checks": "SUCCESS", "real-chrome": "PENDING"},
-            {"checks": "SUCCESS", "real-chrome": "FAILURE"},
-            {},
-        ):
-            self.assertEqual(decide(with_(checks=checks)).status, g.BLOCKED, str(checks))
-        self.assertEqual(decide(with_(required_checks=[])).status, g.BLOCKED, "an empty required set is refused, not vacuously satisfied")
-
-    def test_gate_must_be_pass_with_no_denies(self):
-        for patch in ({"verdict": "REFUSE"}, {"denies": ["X"]}, {"denies": None}):
-            s = good()
-            s["gate"].update(patch)
-            self.assertEqual(decide(s).status, g.BLOCKED, str(patch))
-        self.assertEqual(decide(with_(gate=None)).status, g.BLOCKED)
-
     def test_excluded_or_unknown_targets_and_drafts_are_never_eligible(self):
         for target in ("main", "master", "release/1.0", "refs/tags/v1", "mvp-2", "mvp-2.0\n", None):
             self.assertEqual(decide(with_(target=target)).status, g.BLOCKED, str(target))
         for draft in (True, None, "no"):
             self.assertEqual(decide(with_(draft=draft)).status, g.BLOCKED, str(draft))
 
-    def test_a_merged_pr_is_a_noop(self):
+    def test_a_merged_pr_is_a_noop_and_an_unknown_merge_state_is_a_block(self):
         self.assertEqual(decide(with_(merged=True)).status, g.NOOP)
+        for merged in (None, "true", "false", 0, 1):
+            self.assertEqual(decide(with_(merged=merged)).status, g.BLOCKED, str(merged))
+        s = good()
+        del s["merged"]
+        self.assertEqual(decide(s).status, g.BLOCKED)
+
+    def test_a_closed_or_unknown_state_is_never_eligible(self):
+        for state in ("closed", "merged", "OPEN", None, ""):
+            self.assertEqual(decide(with_(state=state)).status, g.BLOCKED, str(state))
+        s = good()
+        del s["state"]
+        self.assertEqual(decide(s).status, g.BLOCKED)
 
     def test_bad_shas_and_numbers_are_blocked(self):
         for patch in ({"head": "abc"}, {"head": "A" * 40}, {"base_tip": ""}, {"number": 0}, {"number": True}, {"number": "903"}):
@@ -173,26 +284,33 @@ class FailClosed(unittest.TestCase):
             with_(labels=[1]),
             with_(labels=[{"name": 1, "actor": "a"}]),
             with_(checks=[]),
+            with_(checks={"head": HEAD}),
+            with_(checks={"head": HEAD, "results": []}),
             with_(required_checks="checks"),
         ):
             d = decide(state)
             self.assertIn(d.status, g.STATUSES)
             self.assertNotEqual(d.status, g.ELIGIBLE)
-        d = g.decide(good(), None)  # type: ignore[arg-type]
-        self.assertEqual(d.status, g.BLOCKED)
+        self.assertEqual(g.decide(good(), None).status, g.BLOCKED)  # type: ignore[arg-type]
+        self.assertEqual(g.decide(good(), POLICY, "pr903").status, g.BLOCKED, "a string handed_off is refused, not iterated")
 
-    def test_a_check_named_like_a_required_one_but_different_does_not_satisfy_it(self):
-        s = good()
-        s["checks"] = {"checks": "SUCCESS", "real-chrome ": "SUCCESS", "Real-Chrome": "SUCCESS"}
-        self.assertEqual(decide(s).status, g.BLOCKED)
-
-    def test_a_missing_real_chrome_check_blocks_even_when_everything_else_passes(self):
-        # the #906 situation: checks SUCCESS, no real-chrome on the exact head, while the standing CIB rule requires both
-        s = good()
-        s["checks"] = {"checks": "SUCCESS"}
-        d = decide(s)
+    def test_reasons_never_carry_large_caller_values(self):
+        d = decide(with_(target="x" * 100_000))
         self.assertEqual(d.status, g.BLOCKED)
-        self.assertIn("real-chrome is missing", " ".join(d.reasons))
+        self.assertTrue(all(len(r) <= 200 for r in d.reasons))
+
+
+class PolicyConstruction(unittest.TestCase):
+    def test_a_policy_built_from_a_string_or_a_non_set_is_refused_at_construction(self):
+        for bad in ("owner", b"owner", {"owner"}, ["owner"], frozenset({""}), frozenset({1})):
+            for slot in range(3):
+                args: list = [frozenset({"a"}), frozenset({"b"}), frozenset({"c"})]
+                args[slot] = bad
+                with self.assertRaises(TypeError, msg=f"{bad!r} in slot {slot}"):
+                    g.Policy(REPO, *args)
+        for bad_repo in ("", None, 1):
+            with self.assertRaises(TypeError):
+                g.Policy(bad_repo, frozenset(), frozenset(), frozenset())  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":
