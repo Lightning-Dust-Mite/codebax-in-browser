@@ -617,3 +617,92 @@ test("a valid cancel record forged so the ack sits past the terminal, latency re
   const ok = structuredClone(good);
   assert.equal(summariseBoundaryCancel([...rest, ok]).verdict, "PASS");
 });
+
+const roundTrip = async () => JSON.parse(JSON.stringify(await cancels()));
+
+test("identity is part of the evidence: a round-tripped passing set with jobId or navIndex dropped or malformed from one row never qualifies", async () => {
+  assert.equal(summariseBoundaryCancel(await roundTrip()).verdict, "PASS");
+  const bads = [
+    (r) => delete r.jobId,
+    (r) => delete r.navIndex,
+    (r) => {
+      r.jobId = "";
+    },
+    (r) => {
+      r.jobId = 7;
+    },
+    (r) => {
+      r.navIndex = 0;
+    },
+    (r) => {
+      r.navIndex = 1.5;
+    },
+    (r) => {
+      r.navIndex = "1";
+    },
+  ];
+  for (const bad of bads) {
+    for (const i of [0, 1, 2]) {
+      const set = await roundTrip();
+      bad(set[i]);
+      const c = summariseBoundaryCancel(set);
+      assert.notEqual(c.verdict, "PASS", bad.toString());
+      assert.notEqual(c.boundaries[BOUNDARY_PHASES[i]].verdict, "PASS", bad.toString());
+      assert.match(c.boundaries[BOUNDARY_PHASES[i]].gaps.join(), /jobId|navIndex/);
+    }
+  }
+});
+
+test("identity is part of the evidence for kill-like actions too", async () => {
+  const kind = "sw-terminate";
+  const recs = JSON.parse(
+    JSON.stringify([
+      await run("downloading", kind, {}, 1),
+      await run("extracting", kind, {}, 2),
+      await run("indexing", kind, {}, 3),
+    ]),
+  );
+  const judge = { expectAfter: (s) => s.alive === false };
+  assert.equal(summariseBoundaryActions(recs, kind, judge).verdict, "PASS");
+  delete recs[1].jobId;
+  assert.notEqual(summariseBoundaryActions(recs, kind, judge).verdict, "PASS");
+  assert.notEqual(summariseBoundaryActions(recs, kind, judge).boundaries.extracting.verdict, "PASS");
+  const two = JSON.parse(JSON.stringify(recs));
+  delete two[1].navIndex;
+  delete two[2].jobId;
+  assert.notEqual(summariseBoundaryActions(two, kind, judge).verdict, "PASS");
+});
+
+test("the stale-sample limit must be a finite non-negative number at construction and at replay; a smaller limit is kept", async () => {
+  for (const bad of ["bad", Number.NaN, -1, Number.POSITIVE_INFINITY, null, {}, [], true])
+    assert.throws(() => createPhaseObserver(idx, { maxBeforeGapMs: bad }), TypeError, String(bad));
+  assert.doesNotThrow(() => createPhaseObserver(idx, { maxBeforeGapMs: 0 }));
+  const stale = (limit) => {
+    const o = createPhaseObserver(idx, limit === undefined ? {} : { maxBeforeGapMs: limit });
+    o.observe({ ...idx, phase: "downloading", tMs: 100 });
+    o.act("cancel", 100 + 500, idx);
+    o.observe({ ...idx, phase: "downloading", tMs: 610 });
+    return o.record();
+  };
+  assert.equal(bindPhase(stale()).exact, false, "500 ms old is stale under the default 200");
+  const forged = JSON.parse(JSON.stringify(stale()));
+  for (const bad of ["bad", Number.NaN, null, undefined, -1, "300"]) {
+    forged.maxBeforeGapMs = bad;
+    assert.equal(bindPhase(forged).exact, false, String(bad));
+  }
+  const delimiter = JSON.parse(JSON.stringify(await cancels()));
+  for (const bad of ["bad", null, -5]) {
+    const set = JSON.parse(JSON.stringify(delimiter));
+    set[0].maxBeforeGapMs = bad;
+    const s = summariseBoundaryCancel(set);
+    assert.notEqual(s.boundaries.downloading.verdict, "PASS", String(bad));
+    assert.notEqual(s.verdict, "PASS", String(bad));
+    assert.match(s.stray.join(), /maxBeforeGapMs|usable/);
+  }
+  const tight = createPhaseObserver(idx, { maxBeforeGapMs: 5 });
+  tight.observe({ ...idx, phase: "downloading", tMs: 100 });
+  tight.act("cancel", 110, idx);
+  tight.observe({ ...idx, phase: "downloading", tMs: 111 });
+  assert.equal(tight.record().maxBeforeGapMs, 5);
+  assert.equal(bindPhase(tight.record()).exact, false, "an intentionally stricter limit is honoured at replay");
+});
