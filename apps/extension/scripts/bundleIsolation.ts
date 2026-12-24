@@ -12,6 +12,7 @@ export const TOOLING_NAMES: readonly string[] = [
   "fixture-preview",
   "merge-policy",
   "panel-driver",
+  "propagation",
   "quality-gates",
   "scorer",
   "ticket-id",
