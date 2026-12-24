@@ -172,6 +172,36 @@ class NeverCleanWhenUnproven(unittest.TestCase):
         )
         self.assertTrue(cr.parse(text)[1])
 
+    def test_delete_versus_mode_change_is_held_in_both_directions(self):
+        for target, source in (({"f.sh": None}, {"f.sh": ("100755", "x\n")}), ({"f.sh": ("100755", "x\n")}, {"f.sh": None})):
+            rep = Fx({"f.sh": "x\n", "g.txt": "g\n"}).pair(target, source)
+            self.assertNotEqual(rep.status, cr.CLEAN, rep)
+            self.assertIn("mode changed", rep.reason)
+
+    def test_a_removal_of_an_unchanged_file_with_an_unchanged_mode_is_still_clean(self):
+        for target, source in (({"f.sh": None}, {"g.txt": "g2\n"}), ({"g.txt": "g2\n"}, {"f.sh": None})):
+            self.assertEqual(Fx({"f.sh": "x\n", "g.txt": "g\n"}).pair(target, source).status, cr.CLEAN)
+
+    def test_a_removed_section_parse_distinguishes_mode_from_content(self):
+        base, other = "a" * 40, "b" * 40
+        mode_only = f"removed in remote\n  base   100644 {base} f\n  our    100755 {base} f\n"
+        self.assertEqual(cr.parse(mode_only)[0], ())
+        self.assertTrue(cr.parse(mode_only)[1])
+        content = f"removed in remote\n  base   100644 {base} f\n  our    100644 {other} f\n"
+        self.assertEqual(cr.parse(content)[0], ("f",))
+        unchanged = f"removed in remote\n  base   100644 {base} f\n  our    100644 {base} f\n"
+        self.assertEqual(cr.parse(unchanged), ((), ()))
+
+    def test_a_conflict_marker_of_any_size_is_a_conflict(self):
+        sha = "a" * 40
+        for marker in ("<<<<<<<", "<<<", "<", "<<<<<<<<<<<<<<<<"):
+            text = f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n@@ -1 +1,5 @@\n+{marker} .our\n x\n"
+            self.assertEqual(cr.parse(text)[0], ("f",), marker)
+        plain = (
+            f"changed in both\n  base   100644 {sha} f\n  our    100644 {sha} f\n  their  100644 {sha} f\n@@ -1 +1 @@\n+<<< not a label\n"
+        )
+        self.assertEqual(cr.parse(plain)[0], ())
+
     def test_a_merged_section_with_differing_modes_is_not_proof(self):
         sha = "a" * 40
         text = f"merged\n  result 100755 {sha} f\n  our    100644 {sha} f\n@@ -1 +1 @@\n-a\n+b\n"
