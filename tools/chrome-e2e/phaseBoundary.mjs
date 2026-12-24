@@ -215,28 +215,13 @@ export function bindPhase(rec) {
       phase: null,
       why: `the last observation before the send was ${text(a.before?.phase)}`,
     };
-  const limit = rec.maxBeforeGapMs;
-  const gap = a.sentMs - a.before.tMs;
-  // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
-  // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
-  if (!withinCeiling(limit, DEFAULTS.maxBeforeGapMs) || !finite(gap))
-    return {
-      exact: false,
-      phase: null,
-      why: "the stale-sample limit (finite, 0..200) or the send-to-sample gap is not a usable number",
-    };
-  if (gap > limit)
-    return {
-      exact: false,
-      phase: null,
-      why: `the last observation before the send is ${gap} ms old`,
-    };
   const bp = a.before.phase;
   const aft = a.after;
-  // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send even when the
-  // status reads around it cannot (a cancel takes effect before the next read; a killed worker has no next read at all).
-  // A witness is dropped when the record's own observations contradict it: any running-phase sample inside its interval that shows a
-  // different phase (a terminal sample is not a contradiction: a cancel ends the job inside the interval it just aborted).
+  // An independent witness that the job was in `bp` throughout an interval covering the send pins the phase at the send by itself: it
+  // does not depend on how old the before sample is (the witness IS the evidence of the phase then), nor on any status read after the
+  // send (a cancel takes effect before the next read; a killed worker has no next read at all). It is dropped when the record's own
+  // observations contradict it: a running-phase sample inside its interval that shows a different phase (a terminal sample is not a
+  // contradiction: a cancel ends the job inside the interval it just aborted).
   const contradicted = (x) =>
     (Array.isArray(rec.observations) ? rec.observations : []).some(
       (o) =>
@@ -258,25 +243,35 @@ export function bindPhase(rec) {
       a.sentMs <= x.toMs &&
       !contradicted(x),
   );
-  const witnessed = {
-    exact: true,
-    phase: bp,
-    why: `witnessed in ${bp} by ${w === undefined ? "?" : text(w.source)} across the send`,
-  };
-  if (aft === null || aft === undefined || typeof aft !== "object") {
-    if (w !== undefined) return witnessed;
+  if (w !== undefined)
+    return { exact: true, phase: bp, why: `witnessed in ${bp} by ${text(w.source)} across the send` };
+  const limit = rec.maxBeforeGapMs;
+  const gap = a.sentMs - a.before.tMs;
+  // The stale-sample policy must be a usable number and the gap a computable one: a NaN comparison is false and would let a stale
+  // sample through, so anything unusable is "not exact". A smaller limit chosen at construction is kept as it is.
+  if (!withinCeiling(limit, DEFAULTS.maxBeforeGapMs) || !finite(gap))
+    return {
+      exact: false,
+      phase: null,
+      why: "the stale-sample limit (finite, 0..200) or the send-to-sample gap is not a usable number",
+    };
+  if (gap > limit)
+    return {
+      exact: false,
+      phase: null,
+      why: `the last observation before the send is ${gap} ms old`,
+    };
+  if (aft === null || aft === undefined || typeof aft !== "object")
     return {
       exact: false,
       phase: null,
       why: "no sample was taken after the send, so the phase at the send is not bracketed",
     };
-  }
   if (aft.phase === bp) return { exact: true, phase: bp, why: "same phase before and after the send" };
   // Nothing follows the last running phase except a terminal status, so a before sample in it and a later sample that is the same
   // phase or terminal cannot hide a phase change.
   if (bp === BOUNDARY_PHASES[BOUNDARY_PHASES.length - 1] && TERMINAL.has(aft.phase))
     return { exact: true, phase: bp, why: "last running phase, then a terminal status" };
-  if (w !== undefined) return witnessed;
   return { exact: false, phase: null, why: `the job moved from ${bp} to ${text(aft.phase)} around the send` };
 }
 
