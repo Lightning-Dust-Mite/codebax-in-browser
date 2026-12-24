@@ -534,5 +534,58 @@ class FactsHygiene(unittest.TestCase):
             self.assertIn(expected, t.requests[0]["user"])
 
 
+class PreambleAndCharges(unittest.TestCase):
+    HDR = "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-a\n+b\n"
+
+    def check(self, patch, files=("src/x.ts",), allowed=("src/x.ts",)):
+        return a.validate("conflict", {"text": json.dumps({"kind": "conflict", "patch": patch, "files": list(files)})}, allowed)
+
+    def test_junk_before_the_first_hunk_is_refused(self):
+        for pre in ("Index: .github/x\n", "*** .github/x\n", "Binary-ish note\n", "From: someone\n"):
+            with self.assertRaises(a.AdapterError, msg=pre):
+                self.check(pre + self.HDR)
+        self.assertEqual(self.check("index 1234567..89abcde 100644\n" + self.HDR)["files"], ["src/x.ts"])
+
+    def test_old_and_new_names_must_be_equal(self):
+        bad = "--- a/src/x.ts\n+++ b/src/y.ts\n@@ -1 +1 @@\n-a\n+b\n"
+        with self.assertRaises(a.AdapterError):
+            a.validate(
+                "conflict",
+                {"text": json.dumps({"kind": "conflict", "patch": bad, "files": ["src/x.ts", "src/y.ts"]})},
+                ("src/x.ts", "src/y.ts"),
+            )
+        with self.assertRaises(a.AdapterError):
+            self.check("+++ b/src/x.ts\n@@ -1 +1 @@\n-a\n+b\n")
+
+    def test_a_failed_or_unreadable_call_is_charged_the_full_reservation(self):
+        def boom(_):
+            raise OSError("late failure")
+
+        boom.enforces_max_output = True  # type: ignore[attr-defined]
+        b = a.Budget(10**6)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=boom, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertGreaterEqual(b.spent, a.MAX_OUTPUT_TOKENS["conflict"])
+
+        class Hostile(dict):
+            def get(self, *_a, **_k):
+                raise RuntimeError("hostile")
+
+        b2 = a.Budget(10**6)
+        t = a.FakeTransport([Hostile(text="x")])
+        out2 = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b2, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out2, a.Refusal)
+        self.assertGreaterEqual(b2.spent, a.MAX_OUTPUT_TOKENS["conflict"])
+
+    def test_scrub_caps_before_matching_so_huge_input_stays_bounded(self):
+        import time
+
+        t0 = time.monotonic()
+        out = a.scrub("token " + " " * 3_000_000 + "x" * 3_000_000)
+        self.assertLess(time.monotonic() - t0, 2.0)
+        self.assertLessEqual(len(out), a.MAX_UNTRUSTED_CHARS + 100)
+        self.assertIn("[truncated:", out)
+
+
 if __name__ == "__main__":
     unittest.main()
