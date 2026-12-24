@@ -30,6 +30,7 @@ ALLOWED = ("rev-parse", "merge-base", "merge-tree", "ls-tree")
 HOLD_NEEDS_HUMAN = "sync:needs-human"
 CLEAN, CONFLICT, PROVISIONAL = "CLEAN", "CONFLICT", "PROVISIONAL"
 _HEADER = re.compile(r"^(merged|added in (?:local|remote|both)|removed in (?:local|remote)|changed in both)$")
+_MARKER = re.compile(r"^\+<+ \.our$")
 _ENTRY = re.compile(r"^  (base|our|their|result)\s+(\d+) ([0-9a-f]{40}) (.+)$")
 
 
@@ -94,7 +95,7 @@ def parse(output: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
             body.append(lines[k])
             k += 1
         path = next((entries[x][2] for x in ("result", "our", "their", "base") if x in entries), None)
-        marked = any(ln.startswith("+<<<<<<<") for ln in body)
+        marked = any(_MARKER.match(ln) for ln in body)  # any marker length: a conflict-marker-size attribute can shorten it
         hunk = any(ln.startswith("@@") for ln in body)
         if path is None:
             unproven.append("a section with no path" + (" and a conflict marker" if marked else ""))
@@ -108,6 +109,8 @@ def parse(output: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
                 unproven.append(f"{path}: an unrecognised removal section")
             elif survivor[1] != base[1]:  # the surviving side changed what the other side deleted
                 conflicted.add(path)
+            elif survivor[0] != base[0]:  # same content but a changed mode (or type): a change the deletion would discard
+                unproven.append(f"{path}: removed on one side, mode changed on the other")
         elif header == "merged":  # git merged it cleanly: provable only when no marker and every side agrees on the mode
             if len({entries[x][0] for x in entries}) != 1:
                 unproven.append(f"{path}: merged with differing modes")
