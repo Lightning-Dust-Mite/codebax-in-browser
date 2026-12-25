@@ -50,7 +50,8 @@ def _all_entry_paths(section: list[str]) -> set[str]:
 
 def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
     """The sections of legacy merge-tree output that name a conflicted file, or None when the text must not be sent: a line outside any
-    section, a section naming a forbidden path (clean or not), or no section for any conflicted file. Everything else is dropped."""
+    section, a section naming a forbidden path (clean or not), or no section for ANY ONE conflicted file
+    (every one must be covered). Everything else is dropped."""
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
@@ -63,6 +64,7 @@ def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
         else:
             return None
     kept: list[str] = []
+    covered: set[str] = set()
     for sec in sections:
         entries = []  # only the entry lines directly after the header count (as conflict_report.parse reads them); a body line never does
         for ln in sec[1:]:
@@ -75,6 +77,9 @@ def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
             return None
         if paths & files:
             kept.extend(sec)
+            covered |= paths & files
+    if covered != files:  # every conflicted file needs its own section: partial context is never sent
+        return None
     return "\n".join(kept) + "\n" if kept else None
 
 
