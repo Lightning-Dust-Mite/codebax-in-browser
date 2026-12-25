@@ -11,7 +11,8 @@
 //
 // Fail-closed rules (each tested; nothing here can throw on bad input, it returns NOT_VERIFIED instead):
 //   - the candidate must be a full lowercase 40-hex SHA, and the run and EVERY job must carry exactly that head SHA;
-//   - the run must be the expected workflow (name and path) and one of the expected events (a pull_request or manual run is never a main run);
+//   - the run must be the expected workflow (name and path), one of the expected events (a pull_request or manual run is never a main run),
+//     on the expected branch (`expected.branch`, e.g. main) and in the expected repository, with the head repository the same one (no fork);
 //   - the run must be completed, and every required job must be present exactly once, completed with `success`; failure, cancelled,
 //     timed_out, action_required, stale, neutral and an unexpected `skipped` are FAIL, a missing, duplicated or unfinished one is not a pass;
 //   - a job that is neither required nor the aggregate itself must not have failed or been cancelled either;
@@ -78,6 +79,8 @@ function checkExpected(expected, problems) {
   const events = elements(own(expected, "events"));
   const required = elements(own(expected, "requiredJobs"));
   const aggregateJob = own(expected, "aggregateJob");
+  const branch = own(expected, "branch");
+  const repository = own(expected, "repository");
   const allowedSkipped =
     own(expected, "allowedSkippedJobs") === undefined ? [] : elements(own(expected, "allowedSkippedJobs"));
   const bad = [];
@@ -88,13 +91,15 @@ function checkExpected(expected, problems) {
     bad.push("expected.requiredJobs");
   }
   if (!isText(aggregateJob)) bad.push("expected.aggregateJob");
+  if (!isText(branch)) bad.push("expected.branch");
+  if (!isText(repository)) bad.push("expected.repository");
   if (!allowedSkipped?.every(isText)) bad.push("expected.allowedSkippedJobs");
   if (required && aggregateJob && required.includes(aggregateJob)) bad.push("expected.aggregateJob is also required");
   if (bad.length) {
     problems.push(`the expectation is malformed: ${bad.join(", ")}`);
     return null;
   }
-  return { workflow, path, events, required, aggregateJob, allowedSkipped };
+  return { workflow, path, events, required, aggregateJob, allowedSkipped, branch, repository };
 }
 
 function checkRun(run, candidate, exp, fails, unknowns) {
@@ -108,6 +113,17 @@ function checkRun(run, candidate, exp, fails, unknowns) {
   if (own(run, "path") !== exp.path) fails.push(`the run is not from the expected workflow file`);
   if (!exp.events.includes(own(run, "event")))
     fails.push(`the run event ${shown(own(run, "event"))} is not one of the expected main events`);
+  const branch = own(run, "headBranch");
+  if (!isText(branch)) unknowns.push("the workflow run does not name its branch");
+  else if (branch !== exp.branch) fails.push(`the run was on branch ${shown(branch)}, not the expected branch`);
+  for (const [field, what] of [
+    ["repository", "repository"],
+    ["headRepository", "head repository"],
+  ]) {
+    const repo = own(run, field);
+    if (!isText(repo)) unknowns.push(`the workflow run does not name its ${what}`);
+    else if (repo !== exp.repository) fails.push(`the run ${what} is not the expected repository`);
+  }
   const head = own(run, "headSha");
   if (!(typeof head === "string" && SHA40.test(head))) unknowns.push("the workflow run has no valid head SHA");
   else if (head !== candidate) fails.push("the workflow run was for a different commit than the candidate");
@@ -157,13 +173,17 @@ function checkJobs(jobsRaw, runId, candidate, exp, fails, unknowns) {
   }
 }
 
-function checkReport(report, reportHeadSha, candidate, fails, unknowns) {
+function checkReport(report, reportHeadSha, reportRunId, runId, candidate, fails, unknowns) {
   if (!isPlain(report)) return unknowns.push("the report.json receipt is missing or malformed");
   if (own(report, "schema") !== REPORT_SCHEMA) unknowns.push("the report receipt has an unexpected schema");
   if (!(typeof reportHeadSha === "string" && SHA40.test(reportHeadSha)))
     unknowns.push("the report receipt is not tied to a head SHA");
   else if (reportHeadSha !== candidate)
     fails.push("the report receipt was produced for a different commit than the candidate");
+  if (!(Number.isSafeInteger(reportRunId) && reportRunId > 0))
+    unknowns.push("the report receipt is not tied to a workflow run id");
+  else if (Number.isSafeInteger(runId) && reportRunId !== runId)
+    fails.push("the report receipt came from a different workflow run");
   const assertions = elements(own(report, "assertions"));
   if (!assertions || assertions.length === 0 || !assertions.every(isPlain)) {
     return unknowns.push("the report receipt has no assertions");
@@ -181,7 +201,9 @@ function checkReport(report, reportHeadSha, candidate, fails, unknowns) {
 }
 
 /**
- * @param {{candidateSha: string, expected: object, run: object, jobs: object[], report: object|null, reportHeadSha: string}} input
+ * The caller names reportHeadSha and reportRunId from the artifact's own metadata (not from the report body) and must itself confirm that
+ * candidateSha is reachable from the expected branch; this function only checks the run says it was on that branch and repository.
+ * @param {{candidateSha: string, expected: object, run: object, jobs: object[], report: object|null, reportHeadSha: string, reportRunId: number}} input
  * @returns {Readonly<{status: string, reasons: readonly string[], assurance: string, candidateSha?: string}>}
  */
 export function aggregatePostMerge(input) {
@@ -197,7 +219,15 @@ export function aggregatePostMerge(input) {
     if (!exp) return result(STATUS.NOT_VERIFIED, unknowns, { candidateSha: candidate });
     const runId = checkRun(own(input, "run"), candidate, exp, fails, unknowns);
     checkJobs(own(input, "jobs"), runId, candidate, exp, fails, unknowns);
-    checkReport(own(input, "report"), own(input, "reportHeadSha"), candidate, fails, unknowns);
+    checkReport(
+      own(input, "report"),
+      own(input, "reportHeadSha"),
+      own(input, "reportRunId"),
+      runId,
+      candidate,
+      fails,
+      unknowns,
+    );
   } catch {
     return result(STATUS.NOT_VERIFIED, ["the input could not be read safely"]);
   }
