@@ -294,6 +294,27 @@ class CommandLine(unittest.TestCase):
         r.dcommit("mvp-3.0", [a], T0 + 200)
         self.assertEqual(self.run_cli(r, fresh()).returncode, 3)
 
+    def test_a_missing_dag_file_exits_two_not_one(self):
+        r = history(self)
+        res = subprocess.run(
+            [
+                sys.executable,
+                os.path.join(os.path.dirname(__file__), "replay.py"),
+                "--repo",
+                r.path,
+                "--scratch",
+                fresh(),
+                "--dag",
+                "/nonexistent/dag.md",
+            ],
+            capture_output=True,
+            text=True,
+            env=ENV,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("error", json.loads(res.stdout))
+
     def test_a_failed_replay_exits_two_not_one(self):
         r = history(self)
         d = tempfile.mkdtemp(prefix="replay-test-")  # exists: refused
