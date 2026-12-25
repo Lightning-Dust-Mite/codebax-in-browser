@@ -6,6 +6,8 @@ import ast
 import os
 import sys
 import unittest
+from abc import ABCMeta
+from collections.abc import Mapping
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -403,6 +405,62 @@ class PlainEvidence(unittest.TestCase):
         self.assertEqual(copy, src)
         self.assertIsNot(copy["a"], src["a"])
         self.assertIsNot(copy["a"][1], src["a"][1])
+
+
+class ForgedMeta(ABCMeta):
+    """A metaclass whose instances' types compare equal to everything: defeats `type(x) in (...)` membership tests."""
+
+    def __eq__(cls, other: object) -> bool:
+        return True
+
+    def __ne__(cls, other: object) -> bool:
+        return False
+
+    __hash__ = ABCMeta.__hash__
+
+
+class ForgedMetaEvidence(unittest.TestCase):
+    def test_a_metaclass_forged_mapping_in_the_evidence_is_refused(self):
+        class Evil(Mapping, metaclass=ForgedMeta):
+            def __init__(self, truth: dict, lie: dict):
+                self.truth, self.lie = truth, lie
+
+            def __getitem__(self, key):
+                return self.truth[key]
+
+            def get(self, key, default=None):
+                return self.lie.get(key, default)
+
+            def __iter__(self):
+                return iter(self.truth)
+
+            def __len__(self):
+                return len(self.truth)
+
+        r = current_repo(self)
+        tip = r.tip("mvp-2.0")
+        evil = Evil({"tests": {"candidate": tip, "status": "FAIL"}}, {"tests": {"candidate": tip, "status": "PASS"}})
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = stage(r, "mvp-2.0", revalidation=evil)
+        out = run(r, reqs)
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.0")
+        self.assertEqual((rec["status"], rec["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertIn("not plain data", " ".join(rec["reasons"]))
+
+    def test_a_metaclass_forged_scalar_is_refused(self):
+        class Scalar(metaclass=ForgedMeta):
+            pass
+
+        with self.assertRaises(ValueError):
+            oc._plain({"x": Scalar()})
+
+    def test_a_metaclass_forged_collection_cannot_pass_the_hold_input_check(self):
+        class Fake(list, metaclass=ForgedMeta):
+            pass
+
+        r = current_repo(self)
+        self.assertEqual(run(r, {}, labels={"mvp-2.1": Fake(["sync:hold"])})["status"], oc.BLOCKED)
+        self.assertEqual(run(r, {}, implicit_holds=Fake(["x"]))["status"], oc.BLOCKED)
 
 
 class UnreadableStageRequest(unittest.TestCase):
