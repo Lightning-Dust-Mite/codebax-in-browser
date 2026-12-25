@@ -28,7 +28,12 @@ import propagation as p
 import release_stage as rs
 
 HOLD, BLOCKED, WAITING, NOOP = "HOLD", "BLOCKED", "WAITING", "NOOP"
-_GIT_ERRORS = (OSError, RuntimeError, p.subprocess.SubprocessError)  # an unreadable repository, a failed or timed-out git command
+_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    p.subprocess.SubprocessError,
+)  # an unreadable repository, a failed, timed-out or undecodable git command
 PRIORITY = (HOLD, BLOCKED, WAITING, NOOP)  # the first that applies to any target wins
 
 
@@ -52,7 +57,9 @@ def aggregate(
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
     except _GIT_ERRORS as e:  # an operational git failure is a deterministic block, never an escaping exception
-        return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"])
+        return _result(
+            BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"], release="BLOCKED"
+        )
     source_tip = plan["wave_tip"]
     if not targets:
         return _result(BLOCKED, source_branch, source_tip, [], [], ["the DAG yields no downstream target"])
@@ -89,6 +96,7 @@ def aggregate(
             records,
             plan["notes"],
             [f"snapshot could not be re-read: a git read failed ({type(e).__name__})"],
+            release="BLOCKED",  # the target rows are diagnostics of an unconfirmed snapshot, never release readiness
         )
     if source_now != source_tip:  # the source moved while the targets were read: no consistent snapshot
         return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
