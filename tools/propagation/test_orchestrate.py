@@ -234,6 +234,48 @@ class HoldsAreNeverDropped(unittest.TestCase):
         for value in (["sync:hold"], ("sync:hold",), {"sync:hold"}, frozenset({"sync:hold"})):
             self.assertEqual(run(r, {}, labels={"mvp-2.1": value})["status"], oc.HOLD, repr(value))
 
+    def test_a_forged_str_key_cannot_slip_a_hold_past_the_target_check(self):
+        class ForgedKey(str):
+            def __eq__(self, other: object) -> bool:
+                return True
+
+            def __ne__(self, other: object) -> bool:
+                return False
+
+            __hash__ = str.__hash__
+
+        r = current_repo(self)
+        out = run(r, {}, labels={ForgedKey("typo"): ["sync:hold"]})
+        self.assertEqual(out["status"], oc.BLOCKED)
+        self.assertEqual(run(r, {}, labels={ForgedKey("mvp-2.1"): ["sync:hold"]})["status"], oc.BLOCKED)  # even a real name: exact str only
+
+    def test_collections_that_change_between_passes_are_refused_or_read_once(self):
+        class Flapping(list):
+            def __init__(self):
+                super().__init__(["sync:hold"])
+                self.n = 0
+
+            def __iter__(self):
+                self.n += 1
+                return iter(["sync:hold"] if self.n % 2 else [])
+
+        r = current_repo(self)
+        self.assertEqual(run(r, {}, labels={"mvp-2.1": Flapping()})["status"], oc.BLOCKED)
+        self.assertEqual(run(r, {}, implicit_holds=Flapping())["status"], oc.BLOCKED)
+
+    def test_the_caller_input_is_read_once(self):
+        class Counting(dict):
+            reads = 0
+
+            def items(self):
+                type(self).reads += 1
+                return super().items()
+
+        r = current_repo(self)
+        labels = Counting({"mvp-2.1": ["sync:hold"]})
+        self.assertEqual(run(r, {}, labels=labels)["status"], oc.HOLD)
+        self.assertEqual(Counting.reads, 1)
+
     def test_a_hold_declared_by_the_evidence_is_a_hold_not_discarded(self):
         r = current_repo(self)
         reqs = {t: stage(r, t) for t in TARGETS}
