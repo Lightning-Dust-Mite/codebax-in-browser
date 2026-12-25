@@ -27,7 +27,7 @@ Every clause this ADR supersedes, and no other:
 
 Other documents that still say SaaS is parked (`docs/discovery/browser-support-tiers.md:127`, `docs/discovery/adr/0001-build-vs-reuse.md:31`, `docs/engineering/VERSION-DAG.md:200` "SaaS 4.0", and ADR-0008's own restatements) concern the managed PRODUCT and the client provider designed here; they are reconciled when this ADR is ACCEPTED, not edited now.
 
-Not changed: ADR-0021 and the page line "does not work with private repositories and never asks for a GitHub token" (`security-and-privacy.md:71`). The cloud provider adds no GitHub credential to the client. **It serves PUBLIC repositories only, and decides that BEFORE any request**: visibility is established on the client from the existing anonymous GitHub repository-metadata read (`apps/extension/src/githubApi.ts`; its reliability is NOT_VERIFIED here), with "unknown" as the default. For a private or unknown-visibility repository the provider answers `refused: policy` locally and makes ZERO calls to the cloud host, because the snapshot key itself discloses a repository's id and commit. Private support needs its own ADR-0021 amendment.
+Not changed: ADR-0021 and the page line "does not work with private repositories and never asks for a GitHub token" (`security-and-privacy.md:71`). The cloud provider adds no GitHub credential to the client. **It serves PUBLIC repositories only, and decides that BEFORE any request**: visibility is established on the client from an anonymous, credential-free GitHub repository-metadata read. Today `apps/extension/src/githubApi.ts` makes that kind of read (`repoId`, `GET /repos/{owner}/{repo}`) but returns only the numeric id and reads no `private` or `visibility` field; the implementing task adds a typed visibility result. An anonymous success means public (an anonymous caller gets 404 for a private repository); `not-found`, `rate-limited` and `error` all mean "unknown". "Unknown" is the default. Visibility is re-read on every session start and before every request batch, so a repository that turns private after opt-in stops being sent at once. This mechanism is NOT_VERIFIED against live GitHub. For a private or unknown-visibility repository the provider answers `refused: policy` locally and makes ZERO calls to the cloud host, because the snapshot key itself discloses a repository's id and commit. Private support needs its own ADR-0021 amendment.
 
 ## 2. Context (SRC)
 
@@ -46,7 +46,7 @@ Not changed: ADR-0021 and the page line "does not work with private repositories
 7. **Demand-driven.** One shard per lookup need; no prefetch, polling or background sync (ADR-0008 invariant 5).
 8. **Offline and the free path unchanged.** With the optional host denied, the network blocked or the provider disabled, every existing feature works as today; nothing is gated behind the cloud provider.
 
-## 4. Contract with Cloud: versioned and SHA-pinned (DECISION F4: "pin the OSS contract by a reviewed Git SHA. No npm publication.")
+## 4. Contract with Cloud: versioned and SHA-pinned (DECISION F4, from the Cloud record and NOT_VERIFIED here: "pin the OSS contract by a reviewed Git SHA. No npm publication.")
 
 - Cloud depends one way on this repository: it records a reviewed OSS commit SHA, never an npm version (Cloud ADR 0002, PROPOSED in `Lightning-Dust-Mite/codebax-in-browser-cloud`; NOT_VERIFIED here). This repository never references Cloud code.
 - The wire contract is a versioned `/v1` owned by Cloud. The client declares the (analyzer, schemaVersion) pairs it supports; the server serves only those, otherwise `analyzer-incompatible`.
@@ -57,7 +57,7 @@ Not changed: ADR-0021 and the page line "does not work with private repositories
 
 - T-C1 credential custody: Cloud session credentials stay in the service worker, never in a content script or page-reachable message; per-request tokens are not persisted beyond their lifetime.
 - T-C2 cross-repository leakage: state and any cached shard are keyed by tenant and repository; opting out of one repository never reveals or deletes another's.
-- T-C3 revocation: opt-out and uninstall remove the optional host permission and local cloud state; server-side loss of access and removal of derived artifacts within 24 hours are Cloud's F3 obligations (DECISION F3: immediate loss of access on revocation or uninstall; derived artifacts removed within 24 hours subject to required retention; no destructive live purge), referenced and not duplicated here.
+- T-C3 revocation: opt-out and uninstall remove the optional host permission and local cloud state; server-side loss of access and removal of derived artifacts within 24 hours are Cloud's F3 obligations (DECISION F3, from the Cloud record and NOT_VERIFIED here: immediate loss of access on revocation or uninstall; derived artifacts removed within 24 hours subject to required retention; no destructive live purge), referenced and not duplicated here.
 - T-C4 hostile responses: bounds, digest, identity and analyzer checks before any decode; no code is ever executed from a response.
 - T-C5 consent record: the request log is complete and cannot be disabled while the provider is on.
 - T-C6 publication: the Chrome Web Store disclosure of an optional host and data handling is a publication step (founder level), not part of this ADR.
@@ -68,7 +68,7 @@ Not changed: ADR-0021 and the page line "does not work with private repositories
 1. `manifest-lint` accepts exactly one optional origin; rejects a second one and any `host_permissions` change.
 2. The extension-pages CSP gate accepts exactly the current policy plus that one origin in `connect-src` and nothing else.
 3. With no opt-in the provider module is not loaded (bundle-isolation test) and a fake transport sees zero calls.
-4. Fail-closed table test: every refusal class leaves provider A's answer unchanged and never triggers another remote provider. Visibility test: with the opt-in set and the repository private or of unknown visibility (including a failed or rate-limited anonymous read), the fake transport sees ZERO calls to the cloud host.
+4. Fail-closed table test: every refusal class leaves provider A's answer unchanged and never triggers another remote provider. Visibility test: with the opt-in set and the repository private or of unknown visibility (including a failed or rate-limited anonymous read, and a repository that becomes private after opt-in), the fake transport sees ZERO calls to the cloud host.
 5. Offline gate: with the host denied and the network blocked, the full existing lookup journey passes unchanged.
 6. Request-log test: every request to the cloud host is recorded (what, to whom); an unrecorded request fails the test. The consent text names the repository-path trail.
 7. Payload-shape test: no field outside section 3.4 can be sent; no source text, GitHub credential or tab URL is reachable from the send path.
