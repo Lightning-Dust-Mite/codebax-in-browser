@@ -56,6 +56,8 @@ def propose_record(receipt: object, binding: object) -> dict:
 def _propose(receipt: object, binding: object) -> dict:
     if type(receipt) is not dict or type(binding) is not dict:
         return _refused("receipt and binding must be plain dicts")
+    if not all(type(k) is str for k in receipt) or not all(type(k) is str for k in binding):
+        return _refused("receipt and binding keys must be plain strings")
     if set(receipt) != RECEIPT_KEYS or set(binding) != BINDING_KEYS:
         return _refused("receipt or binding has unexpected or missing keys")
     if not (_text(binding["repo"]) and REPO.fullmatch(binding["repo"]) and _pr(binding["pr"])):
@@ -71,9 +73,9 @@ def _propose(receipt: object, binding: object) -> dict:
         return _refused(str(e))
     if key != binding["key"]:
         return _refused("binding key does not match its own fields")
-    if receipt["state"] != "MERGED" or type(receipt["state"]) is not str:
+    if type(receipt["state"]) is not str or receipt["state"] != "MERGED":
         return _refused("the receipt is not an observed MERGED receipt")
-    if receipt["method"] != "merge" or type(receipt["method"]) is not str:
+    if type(receipt["method"]) is not str or receipt["method"] != "merge":
         return _refused("the receipt was not made by the merge-commit method")
     if not _commit(receipt["merge_commit"]) or not _commit(receipt["head"]) or not _commit(receipt["source_sha"]):
         return _refused("receipt commit ids must be exactly 40 lowercase hex characters")
@@ -83,11 +85,13 @@ def _propose(receipt: object, binding: object) -> dict:
     for name in ("repo", "pr", "target", "source_branch", "source_sha", "head"):
         if type(receipt[name]) is not type(binding[name]) or receipt[name] != binding[name]:
             return _refused(f"receipt {name} does not match the binding")
+    if parents[0] == parents[1]:
+        return _refused("the two parents of a merge commit must differ")
     if parents[0] != binding["base_tip"]:
         return _refused("stale base: the first parent is not the target tip the hand-off was bound to")
     if parents[1] != binding["head"]:
         return _refused("the second parent is not the bound PR head")
-    if receipt["merge_commit"] in (binding["head"], binding["base_tip"]):
+    if receipt["merge_commit"] in (binding["head"], binding["base_tip"], binding["source_sha"]):
         return _refused("the merge commit must be a new commit")
     record = {
         "key": key,
@@ -106,8 +110,34 @@ def _propose(receipt: object, binding: object) -> dict:
     return {"status": "PROPOSED", "reason": "", "executed": False, "writes": [], "record": record}
 
 
+def validate_record(record: object) -> str:
+    """Why `record` is not a proposed record, or "" when it is one: exact keys and values, as `propose_record` builds them."""
+    try:
+        if type(record) is not dict or not all(type(k) is str for k in record) or set(record) != set(RECORD_KEYS):
+            return "not a proposed record: unexpected or missing keys"
+        for name in ("kind", "method", "state", "repo", "target", "source_branch", "key"):
+            if type(record[name]) is not str:
+                return f"{name} must be plain text"
+        if record["kind"] != "sync-merge-observed" or record["method"] != "merge" or record["state"] != "RECORDED":
+            return "kind, method or state is not that of a proposed sync record"
+        if REPO.fullmatch(record["repo"]) is None or type(record["pr"]) is not int or record["pr"] < 1:
+            return "repo or pr is malformed"
+        for name in ("source_sha", "head", "base_tip", "merge_commit"):
+            if not _commit(record[name]):
+                return f"{name} must be exactly 40 lowercase hex characters"
+        if record["merge_commit"] in (record["head"], record["base_tip"], record["source_sha"]):
+            return "the merge commit must be a new commit"
+        if p.plan_key(record["source_branch"], record["source_sha"], record["target"], record["base_tip"]) != record["key"]:
+            return "key does not match the record's own fields"
+    except Exception:  # a hostile value must not raise out of validation
+        return "record could not be read safely"
+    return ""
+
+
 def serialize(record: object) -> str:
-    """Deterministic JSON text of a proposed record (sorted keys, ASCII, trailing newline). Raises ValueError for anything but a record."""
-    if type(record) is not dict or tuple(sorted(record)) != tuple(sorted(RECORD_KEYS)):
-        raise ValueError("not a proposed record")
+    """Deterministic JSON text of a proposed record (sorted keys, ASCII, trailing newline). Raises ValueError for anything that
+    `validate_record` does not accept."""
+    reason = validate_record(record)
+    if reason:
+        raise ValueError(reason)
     return json.dumps(record, sort_keys=True, ensure_ascii=True, indent=1) + "\n"
