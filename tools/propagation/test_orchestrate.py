@@ -696,14 +696,27 @@ class GitReadFailures(unittest.TestCase):
         self.assertIn("hold sync:hold", rec["reasons"])
         self.assertIn("git read failed", " ".join(rec["reasons"]))
 
+    def test_undecodable_git_output_while_planning_is_a_sanitized_block_with_a_blocked_release_entry(self):
+        bad = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        for fail in (("rev-parse", "mvp-1.1", 1, bad), ("rev-parse", "mvp-2.0", 1, bad), ("merge-base", "2" * 40, 1, bad)):
+            out, _ = self.go(fail)
+            self.assertEqual(
+                (out["status"], out["release_entry"], out["targets"], out["source_tip"]), (oc.BLOCKED, "BLOCKED", [], None), fail
+            )
+            text = " ".join(out["reasons"])
+            self.assertIn("git read failed (UnicodeDecodeError)", text, fail)
+            self.assertNotIn("invalid start byte", text, fail)  # the raw decoder message is never echoed
+        out2 = oc.aggregate(p.ReadOnlyGit("/nonexistent-repo", runner=FakeGitRunner()), "not a dag", "mvp-1.1", {}, policies=policies())
+        self.assertEqual(out2["status"], oc.BLOCKED)  # an ordinary validation error keeps its own handler and message
+        self.assertNotIn("git read failed", " ".join(out2["reasons"]))
+
     def test_undecodable_git_output_is_a_block_at_the_target_and_final_stages(self):
         bad = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
         for fail in (("rev-parse", "mvp-2.1", 3, bad), ("merge-base", "3" * 40, 2, bad)):
             out, _ = self.go(fail)
             rec = next(r for r in out["targets"] if r["target"] == "mvp-2.1")
-            self.assertEqual(
-                (out["status"], rec["status"], rec["head"] is None or fail[0] == "merge-base"), (oc.BLOCKED, oc.BLOCKED, True), fail
-            )
+            self.assertEqual((out["status"], rec["status"]), (oc.BLOCKED, oc.BLOCKED), fail)
+            self.assertIsNone(rec["head"], fail)
             self.assertIn("UnicodeDecodeError", " ".join(rec["reasons"]), fail)
         out, _ = self.go(("rev-parse", "mvp-1.1", 3, bad))
         self.assertEqual((out["status"], out["release_entry"]), (oc.BLOCKED, "BLOCKED"))
