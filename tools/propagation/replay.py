@@ -16,12 +16,15 @@ newest first-parent commit of the source with a committer time at or before t) a
   history (the target branched from the source, so the source's own merges appear in the target's first-parent history).
   `planner_errors` lists any judged sync where the planner itself disagrees with its own definition of the key (must be empty).
 
-Every merge on a target's first-parent line is counted in exactly one SHAPE, by outer-then-inner parent identity (`shapes`, with up to three
-exact examples per judged or doubtful shape in `shape_examples`): shared_history, already_held, not_source (skipped, not syncs of the source
-into the target); direct (outer parent 2 is a source commit); pr_head (outer parent 2 is a two-parent PR head whose second parent is the
-source commit and whose first parent is not: the GitHub pull-request shape); ambiguous (both inner parents are source commits); unknown (an
-octopus merge). Ambiguous and unknown merges are never judged, are counted apart, and make the replay incomplete (exit 3). `by_shape`
-splits the judged results of direct and pr_head.
+Every merge on a target's first-parent line is counted in exactly one SHAPE, by outer-then-inner parent identity (`shapes`, with up
+to three exact examples per judged or doubtful shape in `shape_examples`): shared_history, already_held, not_source (skipped, not
+syncs of the source into the target); direct (outer parent 2 is a source commit); pr_head (outer parent 2 is a two-parent PR head
+whose SECOND parent is the source commit and whose first parent is not, and whose first parent lies on the target's own lineage: the
+GitHub pull-request shape); unanchored_pr_head (the same, but the PR head's first parent is not on the target's lineage: not proved
+to be a sync into this target); ambiguous (both inner parents are source commits); unknown (an octopus merge). Ambiguous, unanchored
+and unknown merges are never judged, are counted apart, and make the replay incomplete (exit 3). `by_shape` splits the judged
+results of direct and pr_head; for each, shapes[shape] = at_tip + stale + indeterminate + planner_error, so the denominators
+reconcile even when the planner disagrees with itself.
 
 Times are committer timestamps, so the tip reconstruction is approximate: skewed or equal timestamps fail closed to `stale`, but a
 source commit dated in the future cannot be seen and would count a stale sync as `at_tip`. Only the PLANNING part of the shadow exit
@@ -47,7 +50,7 @@ from collections.abc import Callable
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import propagation as p  # noqa: E402
 
-SHAPES = ("shared_history", "already_held", "not_source", "direct", "pr_head", "ambiguous", "unknown")
+SHAPES = ("shared_history", "already_held", "not_source", "direct", "pr_head", "unanchored_pr_head", "ambiguous", "unknown")
 SYNC_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR")
 
 
@@ -107,6 +110,10 @@ def _classify(repo: str, merge: str, parents: list[str], source_tip: str) -> dic
         return {"shape": "not_source", "outer": parents, "inner": inner}
     if _ancestor(repo, inner[1], first):
         return {"shape": "already_held", "synced": inner[1]}
+    if not _ancestor(repo, inner[0], first):
+        # The PR head's first parent is not on this target's own lineage (equality is covered by ancestry): the PR head was built on an
+        # unrelated branch, so it is not proved to be a sync INTO this target. Counted apart, never judged.
+        return {"shape": "unanchored_pr_head", "outer": parents, "inner": inner}
     return {"shape": "pr_head", "synced": inner[1], "outer": parents, "inner": inner}
 
 
@@ -162,8 +169,8 @@ def replay(
         "indeterminate": 0,
         "skipped": 0,
         "shapes": {k: 0 for k in SHAPES},
-        "by_shape": {k: {"at_tip": 0, "stale": 0, "indeterminate": 0} for k in ("direct", "pr_head")},
-        "shape_examples": {k: [] for k in ("direct", "pr_head", "ambiguous", "unknown")},
+        "by_shape": {k: {"at_tip": 0, "stale": 0, "indeterminate": 0, "planner_error": 0} for k in ("direct", "pr_head")},
+        "shape_examples": {k: [] for k in ("direct", "pr_head", "unanchored_pr_head", "ambiguous", "unknown")},
         "planner_errors": [],
     }
     for b in (source, *targets):
@@ -198,6 +205,7 @@ def replay(
             plan = p.shadow_plan(planner(), dag_text, source)
             if [i["key"] for i in plan["items"]] != [p.plan_key(source, then_tip, target, first)] or plan["items"][0]["status"] != "PLAN":
                 res["planner_errors"].append({"merge": merge, "target": target})
+                res["by_shape"][shape]["planner_error"] += 1
                 continue
             if then_tip != second:
                 res["stale"] += 1
@@ -232,7 +240,14 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(out, indent=2, sort_keys=True))
     if out["stale"] or out["planner_errors"] or out["clean_after"] != out["at_tip"]:
         return 1  # a divergence
-    if out["syncs"] == 0 or out["at_tip"] == 0 or out["indeterminate"] or out["shapes"]["ambiguous"] or out["shapes"]["unknown"]:
+    if (
+        out["syncs"] == 0
+        or out["at_tip"] == 0
+        or out["indeterminate"]
+        or out["shapes"]["ambiguous"]
+        or out["shapes"]["unknown"]
+        or out["shapes"]["unanchored_pr_head"]
+    ):
         return 3  # nothing (or not everything) was judged: not a pass
     return 0  # every sync was judged and none diverged
 
