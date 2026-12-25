@@ -86,6 +86,8 @@ async function runIndex(
   });
   switch (analysis.status) {
     case "complete":
+      // Built but not kept (the store refused or could not be opened): a later lookup would answer unindexed, so never claim complete.
+      if (!analysis.cached) return failed("not-stored");
       return { phase: "complete", unit: "none", indexed: analysis.indexed, skipped: analysis.skipped };
     case "partial":
       return { phase: "partial", unit: "none", indexed: analysis.indexed, skipped: analysis.skipped };
