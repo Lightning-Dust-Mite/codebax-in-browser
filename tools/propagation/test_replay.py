@@ -34,7 +34,7 @@ def refs(repo: Repo) -> str:
     return repo.git("for-each-ref", "--format=%(refname) %(objectname)")
 
 
-def history(test) -> Dated:
+def history(test, omit: tuple[str, ...] = ()) -> Dated:
     """mvp-1.1: a-b-c (times T0, T0+10, T0+20). mvp-2.0 synced b at T0+15 and c at T0+25; each was the source tip at that moment."""
     r = Dated(test)
     a = r.dcommit("mvp-1.1", [], T0)
@@ -43,8 +43,9 @@ def history(test) -> Dated:
     base = r.dcommit("mvp-2.0", [], T0 + 1)
     m1 = r.dcommit("mvp-2.0", [base, b], T0 + 15)
     r.dcommit("mvp-2.0", [m1, c], T0 + 25)
-    r.dcommit("mvp-2.1", [c], T0 + 40)
-    r.dcommit("mvp-3.0", [c], T0 + 40)
+    for branch in ("mvp-2.1", "mvp-3.0"):
+        if branch not in omit:  # a branch that was never created (no ref is ever deleted in these fixtures)
+            r.dcommit(branch, [c], T0 + 40)
     return r
 
 
@@ -203,10 +204,49 @@ class Replay(unittest.TestCase):
             rp.replay(r.path, os.path.join(tempfile.mkdtemp(prefix="replay-test-"), "no", "scratch"), DAG_TEXT)
 
     def test_a_missing_ref_is_refused(self):
-        r = history(self)
-        r.git("update-ref", "-d", "refs/remotes/origin/mvp-3.0")
+        r = history(self, omit=("mvp-3.0",))  # mvp-3.0 was never created
         with self.assertRaises(ValueError):
             rp.replay(r.path, fresh(), DAG_TEXT)
+
+    def test_the_planners_own_git_reads_get_the_scrubbed_environment(self):
+        r = history(self)
+        seen = []
+
+        def recording(cmd, **kwargs):
+            seen.append((cmd, kwargs.get("env")))
+            return subprocess.run(cmd, **kwargs)
+
+        old = os.environ.get("GIT_DIR")
+        os.environ["GIT_DIR"] = os.path.join(r.path, ".git")
+        try:
+            scratch = fresh()
+            rp.replay(r.path, scratch, DAG_TEXT, runner=recording)
+        finally:
+            if old is None:
+                del os.environ["GIT_DIR"]
+            else:
+                os.environ["GIT_DIR"] = old
+        planner_calls = [(c, e) for c, e in seen if c[:3] == ["git", "-C", os.path.abspath(scratch)]]
+        self.assertGreater(len(planner_calls), 0)
+        for cmd, env in planner_calls:
+            self.assertIsNotNone(env, cmd)
+            self.assertEqual(
+                [k for k in env if k.startswith("GIT_") and k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_TERMINAL_PROMPT")],
+                [],
+                cmd,
+            )
+            self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+
+    def test_an_ancestry_command_that_fails_is_an_error_not_a_skip(self):
+        r = history(self)
+        self.assertTrue(
+            rp._ancestor(r.path, r.git("rev-parse", "refs/remotes/origin/mvp-1.1~1"), r.git("rev-parse", "refs/remotes/origin/mvp-1.1"))
+        )
+        self.assertFalse(
+            rp._ancestor(r.path, r.git("rev-parse", "refs/remotes/origin/mvp-1.1"), r.git("rev-parse", "refs/remotes/origin/mvp-1.1~1"))
+        )
+        with self.assertRaises(RuntimeError):
+            rp._ancestor(r.path, "0" * 40, "1" * 40)  # unknown objects: git exits 128, which is not "no"
 
 
 class CommandLine(unittest.TestCase):
@@ -237,6 +277,22 @@ class CommandLine(unittest.TestCase):
         r.dcommit("mvp-2.1", [r.tip("mvp-1.1")], T0 + 40)
         r.dcommit("mvp-3.0", [r.tip("mvp-1.1")], T0 + 40)
         self.assertEqual(self.run_cli(r, fresh()).returncode, 1)
+
+    def test_nothing_judged_is_not_a_pass(self):
+        r = Dated(self)  # no sync at all
+        a = r.dcommit("mvp-1.1", [], T0)
+        for b in ("mvp-2.0", "mvp-2.1", "mvp-3.0"):
+            r.dcommit(b, [a], T0 + 1)
+        self.assertEqual(self.run_cli(r, fresh()).returncode, 3)
+
+    def test_an_indeterminate_sync_is_not_a_pass(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0 + 100)
+        base = r.dcommit("mvp-2.0", [], T0)
+        r.dcommit("mvp-2.0", [base, a], T0 + 5)  # dated before every source commit
+        r.dcommit("mvp-2.1", [a], T0 + 200)
+        r.dcommit("mvp-3.0", [a], T0 + 200)
+        self.assertEqual(self.run_cli(r, fresh()).returncode, 3)
 
     def test_a_failed_replay_exits_two_not_one(self):
         r = history(self)
