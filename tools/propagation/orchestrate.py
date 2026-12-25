@@ -114,8 +114,8 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "plan_key": item["key"],
             "evidence": (),
         }
-    request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None
-    if not isinstance(request, Mapping):
+    request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None  # read ONCE
+    if request is None or not isinstance(request, Mapping):
         return {
             **rec,
             "status": NOOP,
@@ -123,8 +123,11 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "reasons": ["current; no release-entry evidence supplied"],
             "evidence": (),
         }
-    declared = request.get("holds")
-    if not isinstance(declared, list) or not all(type(x) is str for x in declared):
+    if type(request) is not dict:  # a Mapping subclass can answer get() and []/keys() differently: not evidence
+        return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": ["the evidence is not a plain dict"], "evidence": ()}
+    snap = dict(request)  # one snapshot; every field below is read from it, never from the caller's object again
+    declared = snap.get("holds")
+    if type(declared) is not list or not all(type(x) is str for x in declared):
         return {
             **rec,
             "status": BLOCKED,
@@ -132,17 +135,18 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "reasons": ["the evidence's holds are not a list of names"],
             "evidence": (),
         }
-    if declared:  # a request that says it is held is held, never discarded
+    names = tuple(declared)  # the hold test and the report use this validated copy
+    if names:  # a request that says it is held is held, never discarded
         return {
             **rec,
             "status": HOLD,
             "release_entry": "HOLD",
-            "reasons": [f"hold {h}" for h in sorted(set(declared))],
-            "holds": declared,
+            "reasons": [f"hold {h}" for h in sorted(set(names))],
+            "holds": list(names),
             "evidence": (),
         }
     # The branch tip is ALWAYS the one just read for this target; the caller's candidate must equal it or the evidence is stale.
-    fresh = {**request, "branch_tip": head, "holds": []}
+    fresh = {**snap, "branch_tip": head, "holds": []}
     res = rs.verify_stage(fresh, {"version": version, "branch": target})
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
