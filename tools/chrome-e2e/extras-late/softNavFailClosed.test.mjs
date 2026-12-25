@@ -63,3 +63,95 @@ test("finalDetail: never empty on a failure, and a pass without rows or refresh 
   for (const rows of [0, 5])
     for (const refreshOk of [true, false]) assert.notEqual(finalDetail(pass, { rows, refreshOk }), "");
 });
+
+// ---- run(env) with a fake environment: a control that is not met must FAIL the run, never pass or skip silently (CIB-220 CB03-T03) ----
+
+const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
+const PAGE_URL = "https://fixture.test/blob/main.ts";
+const TARGET_URL = "https://fixture.test/blob/util.ts";
+
+/**
+ * A fake harness environment. `isolated`: whether the extension's isolated-world context exists; `counter`: what the counter wrapper
+ * reports; `sent`: the messages the counter has seen when read.
+ */
+function fakeEnv({ isolated = true, counter = "wrapped", sent = ["usages"] } = {}) {
+  const assertions = [];
+  const steps = [];
+  const cdp = {
+    onEvent: null,
+    async send(method, params) {
+      if (method === "Runtime.enable" && isolated) {
+        cdp.onEvent?.({
+          method: "Runtime.executionContextCreated",
+          sessionId: "page-session",
+          params: {
+            context: {
+              id: 7,
+              name: "Codebax in Browser",
+              origin: `chrome-extension://${EXTENSION_ID}`,
+              auxData: { type: "isolated", isDefault: false },
+            },
+          },
+        });
+      }
+      if (method !== "Runtime.evaluate") return {};
+      const expression = params.expression;
+      if (expression.includes("rt.sendMessage")) return { result: { value: counter } };
+      if (expression === "globalThis.__cibSent") return { result: { value: sent } };
+      return { result: { value: [] } };
+    },
+  };
+  const evalPage = async (expression) => {
+    if (expression.includes("readyState")) return true;
+    if (expression.includes("getBoundingClientRect")) return { x: 10, y: 10 };
+    if (expression.includes("__entryEvents") && expression.includes("pushState")) return "m1";
+    if (expression.trim() === "window.__entryEvents") return [{ trusted: true }];
+    return null;
+  };
+  const env = {
+    cdp,
+    pageSession: "page-session",
+    sleep: async () => {},
+    waitFor: async (_name, check) => check(),
+    now: () => 0,
+    evalPage,
+    press: async () => {},
+    uiState: async () => ({ stale: false }),
+    domPanel: async () => ({ rowIds: [], regionId: null }),
+    assertion: (id, ok, detail) => assertions.push({ id, ok, detail }),
+    step: (id, status, detail) => steps.push({ id, status, detail }),
+    evidence: { informational: {} },
+    extensionId: EXTENSION_ID,
+    pageUrl: PAGE_URL,
+    targetUrl: TARGET_URL,
+    handled: [],
+    apiLog: [],
+    identity: { owner: "o", repo: "r", sha: "a".repeat(40) },
+    line: 4,
+    defMod: 2,
+  };
+  return { env, assertions, steps };
+}
+
+for (const [name, options, wanted] of [
+  ["no isolated world was found", { isolated: false }, /message counter not installed \(isolated world not found\)/],
+  [
+    "the message counter could not be installed",
+    { counter: "not-wrapped" },
+    /message counter not installed \(not-wrapped\)/,
+  ],
+  ["the extension's own send was never counted", { sent: [] }, /positive control: .* sent 0 message/],
+]) {
+  test(`run: when ${name} the run fails with an assertion naming the unmet control`, async () => {
+    const { run } = await import("./softNavFailClosed.mjs");
+    const { env, assertions, steps } = fakeEnv(options);
+    await run(env);
+    const failed = assertions.filter((a) => a.ok === false);
+    assert.ok(failed.length >= 1, "at least one failing assertion");
+    assert.match(JSON.stringify(failed[0].detail), wanted);
+    assert.equal(
+      steps.some((s) => s.id === "soft-nav-fail-closed" && s.status === "NOT_VERIFIED"),
+      true,
+    );
+  });
+}
