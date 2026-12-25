@@ -463,6 +463,41 @@ class ForgedMetaEvidence(unittest.TestCase):
         self.assertEqual(run(r, {}, implicit_holds=Fake(["x"]))["status"], oc.BLOCKED)
 
 
+class SizeBoundBeforeCopy(unittest.TestCase):
+    def test_a_huge_list_or_dict_is_refused_before_any_copy_is_allocated(self):
+        import tracemalloc
+
+        huge_list = [0] * 5_000_000  # a copy of this would allocate about 40 MB
+        huge_dict = dict.fromkeys(map(str, range(1_000_000)), 0)  # and this one tens of MB
+        for name, value in (("list", huge_list), ("dict", huge_dict), ("nested", {"a": huge_list})):
+            tracemalloc.start()
+            tracemalloc.reset_peak()
+            with self.assertRaises(ValueError):
+                oc._plain(value)
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            self.assertLess(peak, 1_000_000, f"{name}: refusing a huge container must not copy it (peak {peak} bytes)")
+
+    def test_a_container_exactly_at_the_budget_still_copies(self):
+        ok = ["x"] * (oc.MAX_NODES - 1)  # the list itself takes one node
+        self.assertEqual(oc._plain(ok), ok)
+        with self.assertRaises(ValueError):
+            oc._plain(["x"] * oc.MAX_NODES)
+
+    def test_the_foreign_type_name_is_never_formatted_into_the_error(self):
+        class Meta(type):
+            @property
+            def __name__(cls):  # type: ignore[override]
+                raise RuntimeError("hostile name")
+
+        class Foreign(metaclass=Meta):
+            pass
+
+        with self.assertRaises(ValueError) as cm:
+            oc._plain(Foreign())
+        self.assertIn("not plain data", str(cm.exception))
+
+
 class UnreadableStageRequest(unittest.TestCase):
     def test_a_stage_requests_mapping_that_raises_gives_a_deterministic_block(self):
         class Raising(dict):
