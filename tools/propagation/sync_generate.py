@@ -8,9 +8,11 @@ source tip and target tip the plan was made against.
 What this is NOT: it runs nothing. `executed` is always False and `writes` is always empty; the argv lists are data for a caller that
 re-reads the guards first. It never pushes, opens a pull request, labels, merges or calls a model. Standard library only.
 
-Fail-closed rules (every one tested): the item must be an exact `PLAN` item with no holds; its key must equal the key recomputed from its
-own fields; the source must be a plannable version branch distinct from the target; the ticket must look like `CIB-<n>`; any malformed or
-forged input returns a REFUSED result with a reason, never an exception and never a command.
+Fail-closed rules (every one tested): the item must be an exact `PLAN` item with no holds; both SHAs must be exactly 40 lowercase hex
+characters (a trailing newline is refused); its key must equal the key recomputed from its own fields; the route (source to target) must
+be a downstream route of the caller's pinned version DAG, so a self-consistent item for another version branch is refused; the source
+must be distinct from the target; the ticket must look like `CIB-<n>`; any malformed or forged input returns a REFUSED result with a
+reason, never an exception and never a command.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from collections.abc import Mapping
 import propagation as p
 
 TICKET = re.compile(r"CIB-\d+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
 ITEM_KEYS = frozenset(
     {"key", "target", "source_branch", "source_sha", "target_tip", "behind", "status", "holds", "journal_state", "voided_keys"}
 )
@@ -34,8 +37,9 @@ def _text(value: object) -> bool:
     return type(value) is str and value != ""
 
 
-def generate(item: object, ticket: object) -> dict:
-    """The sync that `item` (one element of `shadow_plan(...)["items"]`) would make, for `ticket`. Never runs anything."""
+def generate(item: object, ticket: object, dag: object) -> dict:
+    """The sync that `item` (one element of `shadow_plan(...)["items"]`) would make, for `ticket`, on the route allowed by `dag` (the
+    result of `parse_dag` on the pinned VERSION-DAG). Never runs anything."""
     if type(item) is not dict or type(ticket) is not str or TICKET.fullmatch(ticket) is None:
         return _refused("item must be a plain dict and ticket CIB-<n>")
     if set(item) != ITEM_KEYS:
@@ -50,6 +54,16 @@ def generate(item: object, ticket: object) -> dict:
     source, source_sha, target, tip = item["source_branch"], item["source_sha"], item["target"], item["target_tip"]
     if p.VERSION_BRANCH.fullmatch(source) is None or source == target:
         return _refused("source must be a version branch distinct from the target")
+    if COMMIT.fullmatch(source_sha) is None or COMMIT.fullmatch(tip) is None:
+        return _refused("source_sha and target_tip must be exactly 40 lowercase hex characters")
+    if type(dag) is not dict:
+        return _refused("dag must be the plain dict returned by parse_dag")
+    try:
+        routed = target in p.downstream_targets(dag, source)
+    except (AttributeError, TypeError):
+        return _refused("dag is malformed")
+    if not routed:
+        return _refused("target is not a downstream route of source in the pinned DAG")
     try:
         key = p.plan_key(source, source_sha, target, tip)
     except ValueError as e:
@@ -80,9 +94,9 @@ def generate(item: object, ticket: object) -> dict:
     }
 
 
-def generate_wave(plan: Mapping[str, object], ticket: object) -> list[dict]:
+def generate_wave(plan: Mapping[str, object], ticket: object, dag: object) -> list[dict]:
     """One result per item of a `shadow_plan` result, in plan order; HELD and ALREADY_PLANNED items come back REFUSED."""
     items = plan.get("items") if isinstance(plan, Mapping) else None
     if type(items) is not list:
         return [_refused("plan has no item list")]
-    return [generate(i, ticket) for i in items]
+    return [generate(i, ticket, dag) for i in items]
