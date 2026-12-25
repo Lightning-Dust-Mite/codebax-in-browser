@@ -596,6 +596,49 @@ class PreambleAndCharges(unittest.TestCase):
         self.assertIsInstance(out, a.Refusal)
         self.assertGreaterEqual(b.spent, a.MAX_OUTPUT_TOKENS["conflict"])
 
+    def reserved_for(self, t):
+        return a.estimate_tokens(t.requests[0]) + t.requests[0]["max_output_tokens"]
+
+    def test_unreadable_usage_counters_are_charged_the_reservation_exactly_once(self):
+        class Usage(dict):
+            def __init__(self, bad):
+                super().__init__(input_tokens=1, output_tokens=1)
+                self.bad = bad
+
+            def get(self, key, default=None):
+                if key in self.bad:
+                    raise RuntimeError("hostile counter")
+                return super().get(key, default)
+
+        for bad in (("input_tokens", "output_tokens"), ("input_tokens",), ("output_tokens",)):
+            b = a.Budget(10**6)
+            t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": Usage(bad)}] * 3)
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            assert isinstance(out, a.Refusal)
+            self.assertEqual((out.hold, len(t.requests)), (a.HOLD_NEEDS_HUMAN, 1), bad)
+            self.assertEqual(b.spent, self.reserved_for(t), bad)
+
+    def test_a_reply_without_usage_cannot_hide_text_above_the_output_allowance(self):
+        limit = a.MAX_OUTPUT_TOKENS["conflict"]
+        big = "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * limit + 400) + "\n"
+        text = json.dumps(conflict(big))
+        for usage in (None, {}, {"input_tokens": "a", "output_tokens": 1}):
+            reply_ = {"text": text} if usage is None else {"text": text, "usage": usage}
+            b = a.Budget(10**6)
+            t = a.FakeTransport([reply_])
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            assert isinstance(out, a.Refusal)
+            self.assertEqual(out.hold, a.HOLD_NEEDS_HUMAN, str(usage))
+            self.assertIn("allowance", out.reason)
+            self.assertGreaterEqual(b.spent, a.estimate_tokens(t.requests[0]) + -(-len(text) // 4), str(usage))
+
+    def test_a_reply_without_usage_within_the_allowance_is_still_charged_the_full_reservation(self):
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": json.dumps(conflict())}])
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Proposal)
+        self.assertEqual(b.spent, self.reserved_for(t))
+
     def test_a_multi_file_patch_without_git_headers_cannot_hide_names_after_the_first_hunk(self):
         p = (
             "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-x\n+y\n"
