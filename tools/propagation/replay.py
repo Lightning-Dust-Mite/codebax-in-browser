@@ -16,6 +16,13 @@ newest first-parent commit of the source with a committer time at or before t) a
   history (the target branched from the source, so the source's own merges appear in the target's first-parent history).
   `planner_errors` lists any judged sync where the planner itself disagrees with its own definition of the key (must be empty).
 
+Every merge on a target's first-parent line is counted in exactly one SHAPE, by outer-then-inner parent identity (`shapes`, with up to three
+exact examples per judged or doubtful shape in `shape_examples`): shared_history, already_held, not_source (skipped, not syncs of the source
+into the target); direct (outer parent 2 is a source commit); pr_head (outer parent 2 is a two-parent PR head whose second parent is the
+source commit and whose first parent is not: the GitHub pull-request shape); ambiguous (both inner parents are source commits); unknown (an
+octopus merge). Ambiguous and unknown merges are never judged, are counted apart, and make the replay incomplete (exit 3). `by_shape`
+splits the judged results of direct and pr_head.
+
 Times are committer timestamps, so the tip reconstruction is approximate: skewed or equal timestamps fail closed to `stale`, but a
 source commit dated in the future cannot be seen and would count a stale sync as `at_tip`. Only the PLANNING part of the shadow exit
 criterion is measured (not conflicts, review, CI or the merge).
@@ -40,6 +47,7 @@ from collections.abc import Callable
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import propagation as p  # noqa: E402
 
+SHAPES = ("shared_history", "already_held", "not_source", "direct", "pr_head", "ambiguous", "unknown")
 SYNC_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR")
 
 
@@ -71,15 +79,35 @@ def _path(value: str, what: str) -> str:
     return os.path.abspath(value)
 
 
-def _synced_commit(repo: str, second: str, source_tip: str) -> str | None:
-    """The source commit a merge brought in. A direct merge of a source commit: that commit. A pull request merge: the PR head is itself a
-    two-parent merge of the source into the branch, so the source commit is ITS second parent. Anything else: None (not a sync)."""
+def _classify(repo: str, merge: str, parents: list[str], source_tip: str) -> dict:
+    """The exact shape of one merge on a target's first-parent line, by outer-then-inner parent identity.
+    shape: shared_history (the merge is in the source's own history) | already_held (the target held the commit) | direct (outer parent 2
+    is a source commit) | pr_head (outer parent 2 is a two-parent PR head whose SECOND parent is the source commit and whose first parent
+    is not) | ambiguous (both inner parents are source commits: which one was synced cannot be told) | unknown (an octopus merge or an
+    inner octopus: not understood, never judged) | not_source (a merge of something that is not the source). `synced` is set only for
+    direct and pr_head."""
+    if len(parents) != 2:
+        return {"shape": "unknown", "outer": parents}
+    first, second = parents
+    if _ancestor(repo, merge, source_tip):
+        return {"shape": "shared_history"}
     if _ancestor(repo, second, source_tip):
-        return second
-    parents = _git(repo, "log", "-1", "--format=%P", second)[0].split()
-    if len(parents) == 2 and _ancestor(repo, parents[1], source_tip):
-        return parents[1]
-    return None
+        if _ancestor(repo, second, first):
+            return {"shape": "already_held", "synced": second}
+        return {"shape": "direct", "synced": second, "outer": parents}
+    inner = _git(repo, "log", "-1", "--format=%P", second)[0].split()
+    if len(inner) > 2:
+        return {"shape": "unknown", "outer": parents, "inner": inner}
+    if len(inner) != 2:
+        return {"shape": "not_source", "outer": parents, "inner": inner}
+    on0, on1 = _ancestor(repo, inner[0], source_tip), _ancestor(repo, inner[1], source_tip)
+    if on0 and on1:
+        return {"shape": "ambiguous", "outer": parents, "inner": inner}
+    if not on1:
+        return {"shape": "not_source", "outer": parents, "inner": inner}
+    if _ancestor(repo, inner[1], first):
+        return {"shape": "already_held", "synced": inner[1]}
+    return {"shape": "pr_head", "synced": inner[1], "outer": parents, "inner": inner}
 
 
 def replay(
@@ -133,6 +161,9 @@ def replay(
         "stale_examples": [],
         "indeterminate": 0,
         "skipped": 0,
+        "shapes": {k: 0 for k in SHAPES},
+        "by_shape": {k: {"at_tip": 0, "stale": 0, "indeterminate": 0} for k in ("direct", "pr_head")},
+        "shape_examples": {k: [] for k in ("direct", "pr_head", "ambiguous", "unknown")},
         "planner_errors": [],
     }
     for b in (source, *targets):
@@ -140,24 +171,26 @@ def replay(
     for target in targets:
         for line in _git(repo, "log", "--first-parent", "--merges", "--format=%H %P %ct", tips[target])[0].splitlines():
             parts = line.split()
-            if len(parts) != 4:  # not a two-parent merge
-                res["skipped"] += 1
-                continue
-            merge, first, second, when = parts
-            if _ancestor(repo, merge, tips[source]):
-                res["skipped"] += 1  # the merge is part of the source's own history (the target branched from it)
-                continue
-            synced = _synced_commit(repo, second, tips[source])
-            if synced is None or _ancestor(repo, synced, first):
-                res["skipped"] += 1  # not a sync of the source, or the target already held that commit
-                continue
-            second = synced
+            merge, parents, when = parts[0], parts[1:-1], parts[-1]
+            info = _classify(repo, merge, parents, tips[source])
+            shape = info["shape"]
+            res["shapes"][shape] += 1
+            if shape in res["shape_examples"] and len(res["shape_examples"][shape]) < 3:
+                res["shape_examples"][shape].append(
+                    {"target": target, "merge": merge, "outer": info.get("outer"), "inner": info.get("inner"), "synced": info.get("synced")}
+                )
+            if shape not in ("direct", "pr_head"):
+                if shape in ("shared_history", "already_held", "not_source"):
+                    res["skipped"] += 1  # not a sync of the source into this target
+                continue  # ambiguous and unknown are counted in `shapes`, never judged, and make the replay incomplete
+            first, second = parents[0], info["synced"]
             res["syncs"] += 1
             then_tip = _git(repo, "rev-list", "-1", "--first-parent", f"--before={when}", tips[source])[
                 0
             ]  # empty: no source commit that early
             if not then_tip or not _ancestor(repo, second, then_tip):
                 res["indeterminate"] += 1
+                res["by_shape"][shape]["indeterminate"] += 1
                 continue
             for b in (source, *targets):
                 point(b, then_tip)  # every branch holds the then-tip, so only `target` can be behind
@@ -168,10 +201,12 @@ def replay(
                 continue
             if then_tip != second:
                 res["stale"] += 1
+                res["by_shape"][shape]["stale"] += 1
                 if len(res["stale_examples"]) < 5:
                     res["stale_examples"].append({"merge": merge[:12], "target": target, "synced": second[:12], "tip_then": then_tip[:12]})
                 continue
             res["at_tip"] += 1
+            res["by_shape"][shape]["at_tip"] += 1
             res["same_key"] += 1
             point(target, merge)
             if not any(i["target"] == target for i in p.shadow_plan(planner(), dag_text, source)["items"]):
@@ -197,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps(out, indent=2, sort_keys=True))
     if out["stale"] or out["planner_errors"] or out["clean_after"] != out["at_tip"]:
         return 1  # a divergence
-    if out["syncs"] == 0 or out["at_tip"] == 0 or out["indeterminate"]:
+    if out["syncs"] == 0 or out["at_tip"] == 0 or out["indeterminate"] or out["shapes"]["ambiguous"] or out["shapes"]["unknown"]:
         return 3  # nothing (or not everything) was judged: not a pass
     return 0  # every sync was judged and none diverged
 
