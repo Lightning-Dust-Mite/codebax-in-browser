@@ -28,6 +28,7 @@ import propagation as p
 import release_stage as rs
 
 HOLD, BLOCKED, WAITING, NOOP = "HOLD", "BLOCKED", "WAITING", "NOOP"
+_GIT_ERRORS = (OSError, RuntimeError, p.subprocess.SubprocessError)  # an unreadable repository, a failed or timed-out git command
 PRIORITY = (HOLD, BLOCKED, WAITING, NOOP)  # the first that applies to any target wins
 
 
@@ -50,16 +51,46 @@ def aggregate(
         plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
+    except _GIT_ERRORS as e:  # an operational git failure is a deterministic block, never an escaping exception
+        return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"])
     source_tip = plan["wave_tip"]
     if not targets:
         return _result(BLOCKED, source_branch, source_tip, [], [], ["the DAG yields no downstream target"])
     behind = {it["target"]: it for it in plan["items"]}
     records: list[dict] = []
     for target in targets:
-        records.append(
-            _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+        try:
+            records.append(
+                _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+            )
+        except _GIT_ERRORS as e:  # the target could not be read: blocked, its holds kept, never an escaping exception
+            held = p.holds_for((labels or {}).get(target, ()), implicit_holds)
+            version = target[len("mvp-") :] if target.startswith("mvp-") else target
+            records.append(
+                {
+                    "target": target,
+                    "version": version,
+                    "head": None,
+                    "base": source_tip,
+                    "holds": held,
+                    "status": HOLD if held else BLOCKED,  # a hold stays a hold even when the target cannot be read
+                    "release_entry": HOLD if held else BLOCKED,
+                    "reasons": [f"hold {h}" for h in held] + [f"a git read failed ({type(e).__name__}): the target could not be verified"],
+                    "evidence": (),
+                }
+            )
+    try:
+        source_now = git.tip(f"origin/{source_branch}")
+    except _GIT_ERRORS as e:
+        return _result(
+            BLOCKED,
+            source_branch,
+            source_tip,
+            records,
+            plan["notes"],
+            [f"snapshot could not be re-read: a git read failed ({type(e).__name__})"],
         )
-    if git.tip(f"origin/{source_branch}") != source_tip:  # the source moved while the targets were read: no consistent snapshot
+    if source_now != source_tip:  # the source moved while the targets were read: no consistent snapshot
         return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
     status = next(s for s in PRIORITY if any(r["status"] == s for r in records) or s == NOOP)
     stages = [r["release_entry"] for r in records]
