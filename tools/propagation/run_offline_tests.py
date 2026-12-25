@@ -19,10 +19,13 @@ Guarantees:
   not even with --allow-skips; a module name already loaded from a different file than the selected one is REFUSED before any of
   its tests run, so a stale same-name module from another checkout cannot stand in for the selected file.
 
-Exit status: 0 everything selected ran and passed with no skips; 1 a test failed or errored (including an import error), a selected
-module is EMPTY, or a module origin is REFUSED; 2 usage error or a required module is missing; 3 tests were skipped (without
---allow-skips) or a module was ALL_SKIPPED; 4 an optional module is absent and --require-all was given. When several apply, the
-lowest-numbered failure kind above wins (1, then 2, then 4, then 3).
+Exit status: 0 everything selected ran and passed (RESULT PASS with no skips; RESULT PASS_WITH_SKIPS when --allow-skips accepted some
+skipped tests); 1 a test failed or errored (including an import error), a selected module is EMPTY, or a module origin is REFUSED;
+2 usage error or a required module is missing; 3 tests were skipped (without --allow-skips) or a module was ALL_SKIPPED; 4 an optional
+module is absent and --require-all was given. When several apply, the lowest-numbered failure kind above wins (1, then 2, then 4, then 3).
+
+The RESULT line separates `modules_selected` (files found for this run) from `modules_run` (modules actually handed to the test runner);
+a REFUSED module is selected but not run.
 """
 
 from __future__ import annotations
@@ -108,7 +111,7 @@ def run(
     for name in absent:
         print(f"NOT_RUN {name} (absent in this checkout; not counted as passed)", file=stream)
 
-    tests = skipped = bad = empty = refused = all_skipped = 0
+    tests = skipped = bad = empty = refused = all_skipped = invoked = 0
     if not sys.path or sys.path[0] != directory:
         sys.path.insert(0, directory)
     with no_network():
@@ -122,6 +125,7 @@ def run(
                     print(f"REFUSED {name}: already loaded from {origin}, not from {wanted}; its tests did not run", file=stream)
                     continue
             suite = unittest.TestLoader().loadTestsFromName(name)
+            invoked += 1
             result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
             tests += result.testsRun
             skipped += len(result.skipped)
@@ -150,8 +154,10 @@ def run(
     else:
         status = OK
     word = {OK: "PASS", FAILED: "FAIL", USAGE: "FAIL", SKIPPED: "SKIPPED", ABSENT: "FAIL"}[status]
+    if status == OK and skipped:
+        word = "PASS_WITH_SKIPS"  # only reachable with --allow-skips: success, but some tests did not run
     print(
-        f"RESULT {word} exit={status} modules_run={len(selected)} tests={tests} failed={bad} skipped={skipped} "
+        f"RESULT {word} exit={status} modules_selected={len(selected)} modules_run={invoked} tests={tests} failed={bad} skipped={skipped} "
         f"not_run={len(absent)} missing_required={len(missing_required)} empty={empty} all_skipped={all_skipped} refused={refused}",
         file=stream,
     )
