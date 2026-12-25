@@ -11,7 +11,9 @@ newest first-parent commit of the source with a committer time at or before t) a
 - stale: S was an OLDER commit than the tip at that time. The planner would have planned the tip, not S: a real divergence from the human
   (the human synced a point the planner would not have chosen). Counted, never hidden.
 - indeterminate: the tip could not be reconstructed or does not contain S (clock skew, odd history). Counted, never judged.
-- skipped: a merge that is not a sync of the source (second parent not on the source, or already contained in the first parent).
+- skipped: a merge that is not a sync of the source into the target: it brings in no source commit (directly, or through a
+  pull-request head that is itself a merge of the source), the target already held it, or the merge commit is part of the source's own
+  history (the target branched from the source, so the source's own merges appear in the target's first-parent history).
 `planner_errors` lists any judged sync where the planner itself disagrees with its own definition of the key (must be empty).
 
 Times are committer timestamps, so the tip reconstruction is approximate near a sync. Only the PLANNING part of the shadow exit criterion
@@ -56,6 +58,17 @@ def _path(value: str, what: str) -> str:
     if not isinstance(value, str) or not value or value.startswith("-") or "\x00" in value:
         raise ValueError(f"{what} must be a plain path that does not start with '-'")
     return os.path.abspath(value)
+
+
+def _synced_commit(repo: str, second: str, source_tip: str) -> str | None:
+    """The source commit a merge brought in. A direct merge of a source commit: that commit. A pull request merge: the PR head is itself a
+    two-parent merge of the source into the branch, so the source commit is ITS second parent. Anything else: None (not a sync)."""
+    if _git(repo, "merge-base", "--is-ancestor", second, source_tip, ok=True)[1] == 0:
+        return second
+    parents = _git(repo, "log", "-1", "--format=%P", second, ok=True)[0].split()
+    if len(parents) == 2 and _git(repo, "merge-base", "--is-ancestor", parents[1], source_tip, ok=True)[1] == 0:
+        return parents[1]
+    return None
 
 
 def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> dict:
@@ -108,11 +121,14 @@ def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> d
                 res["skipped"] += 1
                 continue
             merge, first, second, when = parts
-            on_source = _git(repo, "merge-base", "--is-ancestor", second, tips[source], ok=True)[1] == 0
-            already_in_first = _git(repo, "merge-base", "--is-ancestor", second, first, ok=True)[1] == 0
-            if not on_source or already_in_first:
-                res["skipped"] += 1
+            if _git(repo, "merge-base", "--is-ancestor", merge, tips[source], ok=True)[1] == 0:
+                res["skipped"] += 1  # the merge is part of the source's own history (the target branched from it)
                 continue
+            synced = _synced_commit(repo, second, tips[source])
+            if synced is None or _git(repo, "merge-base", "--is-ancestor", synced, first, ok=True)[1] == 0:
+                res["skipped"] += 1  # not a sync of the source, or the target already held that commit
+                continue
+            second = synced
             res["syncs"] += 1
             then_tip = _git(repo, "rev-list", "-1", "--first-parent", f"--before={when}", tips[source], ok=True)[0]
             if not then_tip or _git(repo, "merge-base", "--is-ancestor", second, then_tip, ok=True)[1] != 0:
