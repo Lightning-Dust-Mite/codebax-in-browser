@@ -1,0 +1,173 @@
+"""End-to-end offline fixtures for orchestrate.aggregate on throwaway git repositories (several targets, held and stale cases)."""
+
+from __future__ import annotations
+
+import ast
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import orchestrate as oc  # noqa: E402
+import propagation as p  # noqa: E402
+import test_propagation as tp  # noqa: E402
+
+TARGETS = ("mvp-2.0", "mvp-2.1", "mvp-3.0")
+UP = "b" * 40
+
+
+def current_repo(test: unittest.TestCase) -> tp.Repo:
+    """mvp-1.1 with two commits and all three targets already containing its tip."""
+    r = tp.Repo(test)
+    a = r.commit("mvp-1.1")
+    b = r.commit("mvp-1.1", [a])
+    for t in TARGETS:
+        r.commit(t, [b])
+    return r
+
+
+def stage(r: tp.Repo, target: str, **kw) -> dict:
+    tip = r.tip(target)
+    req = {
+        "version": target[4:],
+        "branch": target,
+        "candidate": tip,
+        "branch_tip": tip,
+        "holds": [],
+        "upstream": {"released": True, "final_commit": UP},
+        "contains": {"upstream": UP, "candidate": tip, "ancestor": True},
+        "ledger_sync": {"upstream": UP, "candidate": tip},
+        "required_items": ["tests"],
+        "official_rows": [],
+        "revalidation": {"tests": {"candidate": tip, "status": "PASS"}},
+    }
+    req.update(kw)
+    return req
+
+
+def run(r: tp.Repo, requests: dict, **kw) -> dict:
+    return oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", requests, **kw)
+
+
+class AllCurrent(unittest.TestCase):
+    def test_every_target_current_and_unheld_is_a_noop_with_per_target_identity(self):
+        r = current_repo(self)
+        out = run(r, {t: stage(r, t) for t in TARGETS})
+        self.assertEqual((out["status"], out["release_entry"], out["writes"]), (oc.NOOP, "DONE", []))
+        self.assertEqual([x["target"] for x in out["targets"]], sorted(TARGETS))
+        for rec in out["targets"]:
+            self.assertEqual((rec["version"], rec["head"], rec["base"]), (rec["target"][4:], r.tip(rec["target"]), r.tip("mvp-1.1")))
+            self.assertEqual((rec["status"], rec["release_entry"], rec["evidence"]), (oc.NOOP, "DONE", ("tests",)))
+
+    def test_a_noop_propagation_does_not_claim_release_readiness(self):
+        r = current_repo(self)
+        out = run(r, {})  # no release-entry evidence at all
+        self.assertEqual((out["status"], out["release_entry"]), (oc.NOOP, "WAITING"))
+        out = run(r, {t: stage(r, t, upstream={"released": False, "final_commit": UP}) for t in TARGETS})
+        self.assertEqual((out["status"], out["release_entry"]), (oc.NOOP, "WAITING"))
+
+    def test_the_same_inputs_give_the_same_aggregate_and_nothing_is_written(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        before = r.git("for-each-ref")
+        self.assertEqual(run(r, reqs), run(r, reqs))
+        self.assertEqual(before, r.git("for-each-ref"))
+
+
+class OneTargetStopsTheAggregate(unittest.TestCase):
+    def test_a_behind_target_makes_the_aggregate_wait_and_names_its_plan_key(self):
+        r = tp.build(self)  # mvp-2.0 is one commit behind, 2.1 and 3.0 are current
+        out = run(r, {t: stage(r, t) for t in ("mvp-2.1", "mvp-3.0")})
+        self.assertEqual(out["status"], oc.WAITING)
+        by = {x["target"]: x for x in out["targets"]}
+        self.assertEqual(by["mvp-2.0"]["status"], oc.WAITING)
+        self.assertEqual(by["mvp-2.0"]["plan_key"], f"mvp-1.1@{r.tip('mvp-1.1')}->mvp-2.0@{r.tip('mvp-2.0')}")
+        self.assertEqual((by["mvp-2.1"]["status"], by["mvp-3.0"]["status"]), (oc.NOOP, oc.NOOP))
+
+    def test_a_held_current_target_holds_the_whole_aggregate(self):
+        r = current_repo(self)
+        out = run(r, {t: stage(r, t) for t in TARGETS}, labels={"mvp-2.1": ["sync:hold"]})
+        self.assertEqual(out["status"], oc.HOLD)
+        by = {x["target"]: x for x in out["targets"]}
+        self.assertEqual((by["mvp-2.1"]["status"], by["mvp-2.1"]["holds"]), (oc.HOLD, ["sync:hold"]))
+        self.assertEqual((by["mvp-2.0"]["status"], by["mvp-3.0"]["status"]), (oc.NOOP, oc.NOOP))
+        self.assertEqual(out["release_entry"], "BLOCKED")
+
+    def test_an_implicit_hold_and_needs_human_hold_every_target(self):
+        r = current_repo(self)
+        self.assertEqual(run(r, {}, implicit_holds=["resource guard refusal"])["status"], oc.HOLD)
+        self.assertEqual(run(r, {}, labels={"mvp-3.0": ["sync:needs-human"]})["status"], oc.HOLD)
+
+    def test_a_hold_outranks_a_behind_target(self):
+        r = tp.build(self)
+        self.assertEqual(run(r, {}, labels={"mvp-2.1": ["sync:hold"]})["status"], oc.HOLD)
+
+    def test_stale_evidence_for_one_target_blocks_the_aggregate(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        old = r.tip("mvp-2.1")
+        newer = r.commit("mvp-2.1", [old])  # the target moved after the evidence was prepared
+        out = run(r, reqs)
+        self.assertEqual(out["status"], oc.BLOCKED)
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.1")
+        self.assertEqual((rec["head"], rec["status"]), (newer, oc.BLOCKED))
+        self.assertIn("current branch tip", " ".join(rec["reasons"]))
+        self.assertEqual(out["release_entry"], "BLOCKED")
+
+    def test_refreshing_only_the_stale_targets_evidence_unblocks_the_aggregate(self):
+        r = current_repo(self)
+        r.commit("mvp-2.1", [r.tip("mvp-2.1")])
+        out = run(r, {t: stage(r, t) for t in TARGETS})  # every target's evidence is rebuilt from its live tip
+        self.assertEqual(out["status"], oc.NOOP)
+
+    def test_a_failed_revalidation_for_one_target_blocks_the_aggregate(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-3.0"] = stage(r, "mvp-3.0", revalidation={"tests": {"candidate": r.tip("mvp-3.0"), "status": "FAIL"}})
+        out = run(r, reqs)
+        self.assertEqual(out["status"], oc.BLOCKED)
+
+    def test_evidence_naming_another_version_or_branch_is_blocked(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = {**reqs["mvp-2.0"], "version": "2.1", "branch": "mvp-2.1"}  # replayed from another target
+        self.assertEqual(run(r, reqs)["status"], oc.BLOCKED)
+
+    def test_the_callers_branch_tip_is_never_trusted(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = {**reqs["mvp-2.0"], "branch_tip": "f" * 40, "candidate": "f" * 40}  # a forged tip and candidate pair
+        out = run(r, reqs)
+        self.assertEqual(out["status"], oc.BLOCKED)
+
+    def test_a_missing_target_ref_blocks(self):
+        r = tp.Repo(self)
+        a = r.commit("mvp-1.1")
+        r.commit("mvp-2.0", [a])
+        out = run(r, {})
+        self.assertEqual(out["status"], oc.BLOCKED)
+        self.assertTrue(any("absent" in " ".join(x["reasons"]) for x in out["targets"]))
+
+
+class Refusals(unittest.TestCase):
+    def test_an_unplannable_source_is_a_blocked_result_not_an_exception(self):
+        r = current_repo(self)
+        for src in ("main", "mvp-9.9", "mvp-3.0"):
+            out = oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, src, {})
+            self.assertEqual(out["status"], oc.BLOCKED, src)
+            self.assertEqual(out["writes"], [])
+
+    def test_the_module_imports_only_the_planner_and_the_stage_adapter(self):
+        with open(oc.__file__, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                imported.add(node.module or "")
+        self.assertEqual(imported, {"__future__", "collections.abc", "typing", "propagation", "release_stage"})
+
+
+if __name__ == "__main__":
+    unittest.main()
