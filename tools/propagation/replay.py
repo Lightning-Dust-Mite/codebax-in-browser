@@ -7,24 +7,26 @@ shadow planner have planned at that moment, and does it equal what was actually 
 For each recorded sync merge M (first parent F, second parent S, committer time t) the replay reconstructs the source tip as of t (the
 newest first-parent commit of the source with a committer time at or before t) and judges S against it:
 
-- at_tip: S was that tip. The planner, given the target at F, plans exactly `source@S->target@F`, and after M the target is not behind.
-- stale: S was an OLDER commit than the tip at that time. The planner would have planned the tip, not S: a real divergence from the human
-  (the human synced a point the planner would not have chosen). Counted, never hidden.
-- indeterminate: the tip could not be reconstructed or does not contain S (clock skew, odd history). Counted, never judged.
-- skipped: a merge that is not a sync of the source into the target: it brings in no source commit (directly, or through a
-  pull-request head that is itself a merge of the source), the target already held it, or the merge commit is part of the source's own
+- at_tip: S was that tip, as far as committer times show. The planner, given the target at F, plans exactly `source@S->target@F`,
+  and after M the target is not behind. - stale: S was an OLDER commit than the tip at that time. The planner would have planned the
+  tip, not S: a real divergence from the human (the human synced a point the planner would not have chosen). Counted, never hidden.
+  - indeterminate: the tip could not be reconstructed or does not contain S (clock skew, odd history). Counted, never judged. -
+  skipped: a merge that is not a sync of the source into the target: it brings in no source commit (directly, or through a pull-
+  request head that is itself a merge of the source), the target already held it, or the merge commit is part of the source's own
   history (the target branched from the source, so the source's own merges appear in the target's first-parent history).
-`planner_errors` lists any judged sync where the planner itself disagrees with its own definition of the key (must be empty).
+  `planner_errors` lists any judged sync where the planner itself disagrees with its own definition of the key (must be empty).
 
-Times are committer timestamps, so the tip reconstruction is approximate near a sync. Only the PLANNING part of the shadow exit criterion
-is measured (not conflicts, review, CI or the merge).
+Times are committer timestamps, so the tip reconstruction is approximate: skewed or equal timestamps fail closed to `stale`, but a
+source commit dated in the future cannot be seen and would count a stale sync as `at_tip`. Only the PLANNING part of the shadow exit
+criterion is measured (not conflicts, review, CI or the merge).
 
-Safety: `replay` makes its OWN throwaway clone (`git clone --shared --no-checkout`: objects are shared by reference, nothing is copied or
-checked out) in a directory that must not exist yet. Every git command runs with a scrubbed environment (no inherited `GIT_*` variable such
-as `GIT_DIR`, no user or system git config, no prompts), path arguments are absolute and may not start with `-`, and every write is
-checked to land inside the scratch clone. The source repository is only read: `rev-parse`, `merge-base`, `log` and `rev-list`.
-Standard library only; no network.
-"""
+Trust: the source repository must be one you trust (git may run commands named in its configuration while it clones).
+
+Safety: `replay` makes its OWN throwaway clone (`git clone --shared --no-checkout`: objects are shared by reference, nothing is
+copied or checked out) in a directory that must not exist yet. Every git command runs with a scrubbed environment (no inherited
+`GIT_*` variable such as `GIT_DIR`, no user or system git config, no prompts), path arguments are absolute and may not start with
+`-`, and every write is checked to land inside the scratch clone. The source repository is only read: `rev-parse`, `merge-base`,
+`log` and `rev-list`. Standard library only; no network."""
 
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import propagation as p  # noqa: E402
@@ -54,6 +57,14 @@ def _git(repo: str, *args: str, ok: bool = False) -> tuple[str, int]:
     return r.stdout.strip(), r.returncode
 
 
+def _ancestor(repo: str, ancestor: str, descendant: str) -> bool:
+    """`merge-base --is-ancestor` with errors kept apart from "not an ancestor": exit 1 is no, anything but 0 and 1 is a failure."""
+    rc = _git(repo, "merge-base", "--is-ancestor", ancestor, descendant, ok=True)[1]
+    if rc not in (0, 1):
+        raise RuntimeError(f"merge-base --is-ancestor failed with exit {rc}")
+    return rc == 0
+
+
 def _path(value: str, what: str) -> str:
     if not isinstance(value, str) or not value or value.startswith("-") or "\x00" in value:
         raise ValueError(f"{what} must be a plain path that does not start with '-'")
@@ -63,15 +74,17 @@ def _path(value: str, what: str) -> str:
 def _synced_commit(repo: str, second: str, source_tip: str) -> str | None:
     """The source commit a merge brought in. A direct merge of a source commit: that commit. A pull request merge: the PR head is itself a
     two-parent merge of the source into the branch, so the source commit is ITS second parent. Anything else: None (not a sync)."""
-    if _git(repo, "merge-base", "--is-ancestor", second, source_tip, ok=True)[1] == 0:
+    if _ancestor(repo, second, source_tip):
         return second
-    parents = _git(repo, "log", "-1", "--format=%P", second, ok=True)[0].split()
-    if len(parents) == 2 and _git(repo, "merge-base", "--is-ancestor", parents[1], source_tip, ok=True)[1] == 0:
+    parents = _git(repo, "log", "-1", "--format=%P", second)[0].split()
+    if len(parents) == 2 and _ancestor(repo, parents[1], source_tip):
         return parents[1]
     return None
 
 
-def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> dict:
+def replay(
+    repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1", runner: Callable[..., subprocess.CompletedProcess] | None = None
+) -> dict:
     """Replay every recorded sync of `source` into each downstream target of the DAG. `scratch` must not exist yet and its parent must."""
     repo, scratch = _path(repo, "repo"), _path(scratch, "scratch")
     if os.path.exists(scratch):
@@ -97,6 +110,16 @@ def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> d
             raise ValueError(f"origin/{b} does not resolve in {repo}")
         tips[b] = sha
 
+    inner = runner or subprocess.run
+
+    def scrubbed(*args, **kwargs):
+        """The planner's own reads run with the same scrubbed environment as every other git call here (never an inherited GIT_*)."""
+        kwargs["env"] = _env()
+        return inner(*args, **kwargs)
+
+    def planner() -> p.ReadOnlyGit:
+        return p.ReadOnlyGit(scratch, runner=scrubbed)
+
     def point(branch: str, sha: str) -> None:
         _git(scratch, "update-ref", f"refs/remotes/origin/{branch}", sha)
 
@@ -121,23 +144,25 @@ def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> d
                 res["skipped"] += 1
                 continue
             merge, first, second, when = parts
-            if _git(repo, "merge-base", "--is-ancestor", merge, tips[source], ok=True)[1] == 0:
+            if _ancestor(repo, merge, tips[source]):
                 res["skipped"] += 1  # the merge is part of the source's own history (the target branched from it)
                 continue
             synced = _synced_commit(repo, second, tips[source])
-            if synced is None or _git(repo, "merge-base", "--is-ancestor", synced, first, ok=True)[1] == 0:
+            if synced is None or _ancestor(repo, synced, first):
                 res["skipped"] += 1  # not a sync of the source, or the target already held that commit
                 continue
             second = synced
             res["syncs"] += 1
-            then_tip = _git(repo, "rev-list", "-1", "--first-parent", f"--before={when}", tips[source], ok=True)[0]
-            if not then_tip or _git(repo, "merge-base", "--is-ancestor", second, then_tip, ok=True)[1] != 0:
+            then_tip = _git(repo, "rev-list", "-1", "--first-parent", f"--before={when}", tips[source])[
+                0
+            ]  # empty: no source commit that early
+            if not then_tip or not _ancestor(repo, second, then_tip):
                 res["indeterminate"] += 1
                 continue
             for b in (source, *targets):
                 point(b, then_tip)  # every branch holds the then-tip, so only `target` can be behind
             point(target, first)
-            plan = p.shadow_plan(p.ReadOnlyGit(scratch), dag_text, source)
+            plan = p.shadow_plan(planner(), dag_text, source)
             if [i["key"] for i in plan["items"]] != [p.plan_key(source, then_tip, target, first)] or plan["items"][0]["status"] != "PLAN":
                 res["planner_errors"].append({"merge": merge, "target": target})
                 continue
@@ -149,7 +174,7 @@ def replay(repo: str, scratch: str, dag_text: str, source: str = "mvp-1.1") -> d
             res["at_tip"] += 1
             res["same_key"] += 1
             point(target, merge)
-            if not any(i["target"] == target for i in p.shadow_plan(p.ReadOnlyGit(scratch), dag_text, source)["items"]):
+            if not any(i["target"] == target for i in p.shadow_plan(planner(), dag_text, source)["items"]):
                 res["clean_after"] += 1
     return res
 
@@ -170,7 +195,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"error": f"{type(e).__name__}: {e}"[:300]}))
         return 2  # a failed replay is not a result
     print(json.dumps(out, indent=2, sort_keys=True))
-    return 1 if out["stale"] or out["planner_errors"] or out["clean_after"] != out["at_tip"] else 0  # 0 only when nothing diverged
+    if out["stale"] or out["planner_errors"] or out["clean_after"] != out["at_tip"]:
+        return 1  # a divergence
+    if out["syncs"] == 0 or out["at_tip"] == 0 or out["indeterminate"]:
+        return 3  # nothing (or not everything) was judged: not a pass
+    return 0  # every sync was judged and none diverged
 
 
 if __name__ == "__main__":
