@@ -43,6 +43,11 @@ def _strs(x: object) -> tuple[str, ...] | None:
     return x
 
 
+def _all_entry_paths(section: list[str]) -> set[str]:
+    """Every entry-looking path anywhere in a section (header entries and body lines alike), for the forbidden-path refusal only."""
+    return {m.group(4) for ln in section[1:] if (m := cr._ENTRY.match(ln))}
+
+
 def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
     """The sections of legacy merge-tree output that name a conflicted file, or None when the text must not be sent: a line outside any
     section, a section naming a forbidden path (clean or not), or no section for any conflicted file. Everything else is dropped."""
@@ -59,8 +64,14 @@ def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
             return None
     kept: list[str] = []
     for sec in sections:
-        paths = {m.group(4) for ln in sec[1:] if (m := cr._ENTRY.match(ln))}
-        if any(ca.forbidden(x) for x in paths):
+        entries = []  # only the entry lines directly after the header count (as conflict_report.parse reads them); a body line never does
+        for ln in sec[1:]:
+            m = cr._ENTRY.match(ln)
+            if m is None:
+                break
+            entries.append(m.group(4))
+        paths = set(entries)
+        if any(ca.forbidden(x) for x in paths) or any(ca.forbidden(x) for x in _all_entry_paths(sec)):
             return None
         if paths & files:
             kept.extend(sec)
@@ -95,7 +106,7 @@ def plan(
             return _human(*base.reasons)  # PROVISIONAL or unrecognised: held, no model
         if banned or any(ca.forbidden(f) for f in files):
             return _human(*base.reasons, "a forbidden path is never sent to a model")  # recomputed: the report's own list is not trusted
-        if mode != "propose":
+        if type(mode) is not str or mode != "propose":
             return _human(*base.reasons, "the model boundary is not enabled: no call was made")
         if type(merge_text) is not str or type(target) is not str or not target:
             return _human(*base.reasons, "the merge text or target is unreadable: no call was made")
