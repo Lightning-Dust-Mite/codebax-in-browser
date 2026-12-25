@@ -238,8 +238,6 @@ class ConvertedLabelsEndToEnd(unittest.TestCase):
         self.assertEqual(sorted(rep["by_kind"]), ["unspecified"])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 SCORE = Path(__file__).with_name("score.py")
@@ -273,17 +271,22 @@ class ScoreCliReportCase(unittest.TestCase):
     """The real score.py command line, JSON and Markdown report, with no symbol repository or role mapping available."""
 
     def run_cli(self, wrong: int, total: int, evidence_id: str | None):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "fx"
-            root.mkdir()
-            results = sparse_fixture(root, wrong, total)
-            out_json, out_md = Path(tmp) / "r.json", Path(tmp) / "r.md"
-            cmd = [sys.executable, "-B", str(SCORE), str(root), str(results), "--report-json", str(out_json), "--report-md", str(out_md)]
-            cmd += ["--engine-id", "eng-1", "--generated-at", "2026-12-25T00:00:00Z", "--labels-artifact-id", "corpus-labels/1:abc"]
-            if evidence_id is not None:
-                cmd += ["--run-evidence-id", evidence_id]
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
-            return json.loads(out_json.read_text(encoding="utf-8")), out_md.read_text(encoding="utf-8")
+        # A fresh retained root per run (never removed): the fixtures, the command output and the JSON and Markdown receipts stay for inspection.
+        tmp = Path(tempfile.mkdtemp(prefix="cib-score-cli-"))
+        root = tmp / "fx"
+        root.mkdir()
+        results = sparse_fixture(root, wrong, total)
+        out_json, out_md = tmp / "r.json", tmp / "r.md"
+        cmd = [sys.executable, "-B", str(SCORE), str(root), str(results), "--report-json", str(out_json), "--report-md", str(out_md)]
+        cmd += ["--engine-id", "eng-1", "--generated-at", "2026-12-25T00:00:00Z", "--labels-artifact-id", "corpus-labels/1:abc"]
+        if evidence_id is not None:
+            cmd += ["--run-evidence-id", evidence_id]
+        done = subprocess.run(cmd, capture_output=True, text=True)
+        (tmp / "stdout.txt").write_text(done.stdout, encoding="utf-8")
+        (tmp / "stderr.txt").write_text(done.stderr, encoding="utf-8")
+        (tmp / "exit.txt").write_text(f"{done.returncode}\n", encoding="utf-8")
+        self.assertEqual(done.returncode, 0, f"score.py failed; outputs retained in {tmp}")
+        return json.loads(out_json.read_text(encoding="utf-8")), out_md.read_text(encoding="utf-8")
 
     def test_99_of_100_with_a_run_evidence_id_is_not_a_pass_in_json_or_markdown(self):
         doc, md = self.run_cli(wrong=1, total=100, evidence_id="run-7")
@@ -315,3 +318,7 @@ class ScoreCliReportCase(unittest.TestCase):
         self.assertEqual(doc["overall"]["def_precision"], 0.95)
         self.assertEqual(doc["overall"]["gates"]["def_precision"], "FAIL")
         self.assertIn("| def_precision | >= 99% | FAIL |", md)
+
+
+if __name__ == "__main__":
+    unittest.main()
