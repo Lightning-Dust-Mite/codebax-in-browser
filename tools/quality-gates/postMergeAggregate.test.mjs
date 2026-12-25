@@ -91,11 +91,11 @@ for (const conclusion of ["failure", "cancelled", "timed_out", "action_required"
   });
 }
 
-test("an unexpected skip names itself, and only a job the expectation allows may be skipped", () => {
+test("a skipped required job is an unexpected skip and names itself; no expectation can excuse it", () => {
   const skipped = withChange((x) => (x.jobs[1] = job("report-receipt", { conclusion: "skipped" })));
   assert.match(decide(skipped).reasons.join(" "), /unexpected skip/);
   skipped.expected.allowedSkippedJobs = ["report-receipt"];
-  assert.equal(decide(skipped).status, STATUS.PASS);
+  assert.equal(passes(decide(skipped)), false);
 });
 
 test("a missing required job fails and is named", () => {
@@ -404,7 +404,6 @@ test("a malformed expectation is never a pass", () => {
     (e) => (e.requiredJobs = ["real-chrome", "real-chrome"]),
     (e) => (e.branch = ""),
     (e) => (e.repository = undefined),
-    (e) => (e.allowedSkippedJobs = "report-receipt"),
   ];
   for (const change of changes) {
     const r = decide(withChange((x) => change(x.expected)));
@@ -429,6 +428,33 @@ test("garbage input returns NOT_VERIFIED instead of throwing", () => {
     assert.equal(passes(r), false);
     assert.ok([STATUS.NOT_VERIFIED, STATUS.FAIL].includes(r.status));
   }
+});
+
+test("the echoed candidate is the one validated read, even when a hostile record changes its answer on a later read", () => {
+  let reads = 0;
+  const hostile = new Proxy(good(), {
+    getOwnPropertyDescriptor(target, key) {
+      const d = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === "candidateSha") {
+        reads += 1;
+        return { ...d, value: reads === 1 ? CAND : OTHER };
+      }
+      return d;
+    },
+    getPrototypeOf: () => Object.prototype,
+  });
+  const r = decide(hostile);
+  assert.equal(r.candidateSha === CAND || r.candidateSha === undefined, true);
+  assert.equal(r.candidateSha === OTHER, false);
+});
+
+test("an id beyond the safe-integer range is not accepted as a number", () => {
+  for (const big of ["9007199254740993", "9999999999999999"]) {
+    const r = decide(withChange((x) => (x.report.provenance.runId = big)));
+    assert.deepEqual([r.status, passes(r)], [STATUS.NOT_VERIFIED, false]);
+  }
+  const obs = decide(withChange((x) => (x.observerRunId = "9007199254740993")));
+  assert.deepEqual([obs.status, passes(obs)], [STATUS.NOT_VERIFIED, false]);
 });
 
 test("a getter on any record is never invoked and the input is not a pass", () => {

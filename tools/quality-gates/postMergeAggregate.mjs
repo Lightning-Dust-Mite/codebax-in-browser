@@ -86,7 +86,10 @@ export function passes(r) {
 /** A run id or attempt as the workflow writes it (a decimal string) or as the API returns it (an integer): a positive safe integer or null. */
 function decimalId(x) {
   if (typeof x === "number") return Number.isSafeInteger(x) && x > 0 ? x : null;
-  if (typeof x === "string" && /^[1-9][0-9]{0,15}$/.test(x)) return Number(x);
+  if (typeof x === "string" && /^[1-9][0-9]{0,15}$/.test(x)) {
+    const n = Number(x);
+    return Number.isSafeInteger(n) ? n : null;
+  }
   return null;
 }
 
@@ -97,8 +100,6 @@ function checkExpected(expected, problems) {
   const required = elements(own(expected, "requiredJobs"));
   const branch = own(expected, "branch");
   const repository = own(expected, "repository");
-  const allowedSkipped =
-    own(expected, "allowedSkippedJobs") === undefined ? [] : elements(own(expected, "allowedSkippedJobs"));
   const bad = [];
   if (!isText(workflow)) bad.push("expected.workflow");
   if (!isText(path)) bad.push("expected.workflowPath");
@@ -108,12 +109,11 @@ function checkExpected(expected, problems) {
   }
   if (!isText(branch)) bad.push("expected.branch");
   if (!isText(repository)) bad.push("expected.repository");
-  if (!allowedSkipped?.every(isText)) bad.push("expected.allowedSkippedJobs");
   if (bad.length) {
     problems.push(`the expectation is malformed: ${bad.join(", ")}`);
     return null;
   }
-  return { workflow, path, events, required, allowedSkipped, branch, repository };
+  return { workflow, path, events, required, branch, repository };
 }
 
 /** Returns { id, attempt, event } of the producer run (each possibly null) after recording every problem it finds. */
@@ -188,7 +188,6 @@ function checkJobs(jobsRaw, run, candidate, exp, fails, unknowns) {
     const conclusion = own(j, "conclusion");
     if (status !== "completed") return unknowns.push(`job ${shown(name)} is not completed (${shown(status)})`);
     if (conclusion === "success") return;
-    if (conclusion === "skipped" && exp.allowedSkipped.includes(name)) return;
     if (!KNOWN_CONCLUSIONS.has(conclusion)) return unknowns.push(`job ${shown(name)} has an unknown conclusion`);
     if (required || conclusion !== "skipped") {
       fails.push(`job ${shown(name)} ended ${conclusion}${conclusion === "skipped" ? " (an unexpected skip)" : ""}`);
@@ -258,12 +257,14 @@ function checkReport(report, run, candidate, exp, fails, unknowns) {
 export function aggregatePostMerge(input) {
   const fails = [];
   const unknowns = [];
+  let candidateSha;
   try {
     if (!isPlain(input)) return result(STATUS.NOT_VERIFIED, ["the input is not a record"]);
     const candidate = own(input, "candidateSha");
     if (!(typeof candidate === "string" && SHA40.test(candidate))) {
       return result(STATUS.NOT_VERIFIED, ["the candidate is not a full lowercase 40-hex commit SHA"]);
     }
+    candidateSha = candidate; // the one validated read: the echoed commit is never read again
     const exp = checkExpected(own(input, "expected"), unknowns);
     if (!exp) return result(STATUS.NOT_VERIFIED, unknowns, { candidateSha: candidate });
     const run = checkRun(own(input, "run"), own(input, "observerRunId"), candidate, exp, fails, unknowns);
@@ -272,7 +273,6 @@ export function aggregatePostMerge(input) {
   } catch {
     return result(STATUS.NOT_VERIFIED, ["the input could not be read safely"]);
   }
-  const candidateSha = own(input, "candidateSha");
   if (fails.length) return result(STATUS.FAIL, [...fails, ...unknowns], { candidateSha });
   if (unknowns.length) return result(STATUS.NOT_VERIFIED, unknowns, { candidateSha });
   return result(STATUS.PASS, ["every required job and the report receipt passed for the candidate commit"], {
