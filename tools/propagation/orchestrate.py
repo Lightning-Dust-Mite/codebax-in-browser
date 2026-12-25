@@ -67,6 +67,11 @@ def aggregate(
 _COLLECTIONS = (list, tuple, set, frozenset)  # exact types only: a subclass can change what each iteration yields
 
 
+def _exact(value: object, types: tuple[type, ...]) -> bool:
+    """Exact-type membership by IDENTITY: `type(x) in (...)` compares with ==, which a metaclass can forge."""
+    return any(type(value) is t for t in types)
+
+
 def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[dict[str, tuple[str, ...]], tuple[str, ...], str | None]:
     """Materialise the hold inputs ONCE and validate the copies, so a hold that cannot be read is never dropped: labels must be a mapping of
     exact-str real target names to an exact list, tuple, set or frozenset of exact-str names, implicit holds an exact collection of
@@ -78,13 +83,13 @@ def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[
         for k, v in list(labels.items()):  # one pass over the caller's mapping
             if type(k) is not str or k not in targets:
                 return {}, (), f"labels name {k!r}, which is not a downstream target of this source (a typo would drop a hold)"
-            if type(v) not in _COLLECTIONS:
+            if not _exact(v, _COLLECTIONS):
                 return {}, (), f"the labels of {k} must be a list, tuple or set of names (a bare string or iterator would drop a hold)"
             vals = tuple(v)  # one pass over the caller's collection; everything below uses this copy
             if not all(type(x) is str for x in vals):
                 return {}, (), f"the labels of {k} must all be strings"
             out[k] = vals
-    if type(implicit) not in _COLLECTIONS:
+    if not _exact(implicit, _COLLECTIONS):
         return {}, (), "implicit_holds must be a list, tuple or set of non-empty strings"
     imp = tuple(implicit)
     if not all(type(x) is str and x for x in imp):
@@ -177,7 +182,7 @@ def _plain(value: object, depth: int = 0, budget: list[int] | None = None) -> An
     if budget[0] < 0 or depth > MAX_DEPTH:
         raise ValueError("too deep or too large")
     t = type(value)
-    if t in (str, int, bool) or value is None:
+    if t is str or t is int or t is bool or value is None:
         return value
     if t is list:
         return [_plain(x, depth + 1, budget) for x in list(value)]
