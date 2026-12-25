@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay as rp  # noqa: E402
@@ -247,6 +248,120 @@ class Replay(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             rp._ancestor(r.path, "0" * 40, "1" * 40)  # unknown objects: git exits 128, which is not "no"
+
+
+class Shapes(unittest.TestCase):
+    """Outer-then-inner parent identities: every merge on a target's first-parent line is counted in exactly one shape."""
+
+    def base(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        b = r.dcommit("mvp-1.1", [a], T0 + 10)
+        return r, a, b
+
+    def finish(self, r, source_tip):
+        for br in ("mvp-2.0", "mvp-2.1", "mvp-3.0"):
+            if br not in r.git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/"):
+                r.dcommit(br, [source_tip], T0 + 100)
+
+    def test_direct_and_pr_head_are_counted_apart_with_exact_identities(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        m_direct = r.dcommit("mvp-2.0", [t0, a], T0 + 5)  # direct: outer parent 2 is a source commit
+        head = r.dcommit("pr", [m_direct, b], T0 + 12)  # PR head: first parent downstream, second parent a source commit
+        m_pr = r.dcommit("mvp-2.0", [m_direct, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["direct"], out["shapes"]["pr_head"], out["syncs"]), (1, 1, 2))
+        self.assertEqual(out["by_shape"]["direct"]["at_tip"] + out["by_shape"]["direct"]["stale"], 1)
+        self.assertEqual(out["by_shape"]["pr_head"]["at_tip"], 1)
+        ex = out["shape_examples"]["pr_head"][0]
+        self.assertEqual((ex["merge"], ex["outer"], ex["inner"], ex["synced"]), (m_pr, [m_direct, head], [m_direct, b], b))
+        self.assertEqual(out["shape_examples"]["direct"][0]["outer"], [t0, a])
+
+    def test_an_inner_merge_of_two_source_commits_is_ambiguous_and_not_judged(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        head = r.dcommit("pr", [a, b], T0 + 12)  # both inner parents are source commits: which one was synced?
+        r.dcommit("mvp-2.0", [t0, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["ambiguous"], out["syncs"], out["at_tip"]), (1, 0, 0))
+        self.assertEqual(out["shape_examples"]["ambiguous"][0]["inner"], [a, b])
+
+    def test_an_octopus_merge_is_unknown_and_not_judged(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        r.dcommit("mvp-2.0", [t0, a, b], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["unknown"], out["syncs"]), (1, 0))
+
+    def test_a_pr_head_built_on_an_older_target_commit_is_anchored(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        t1 = r.dcommit("mvp-2.0", [t0, a], T0 + 3)  # the target moves on after the PR branch was cut
+        head = r.dcommit("pr", [t0, b], T0 + 12)  # first parent t0 is an ANCESTOR of the outer first parent t1: anchored
+        r.dcommit("mvp-2.0", [t1, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["pr_head"], out["shapes"]["unanchored_pr_head"]), (1, 0))
+        self.assertEqual(out["by_shape"]["pr_head"]["at_tip"], 1)
+
+    def test_a_pr_head_built_on_an_unrelated_branch_is_unanchored_and_not_judged(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        stray = r.dcommit("stray", [], T0 + 2)  # a root that is not in the target's history
+        head = r.dcommit("pr", [stray, b], T0 + 12)  # second parent is a source commit, first parent is not on the target lineage
+        r.dcommit("mvp-2.0", [t0, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["unanchored_pr_head"], out["shapes"]["pr_head"], out["syncs"], out["at_tip"]), (1, 0, 0, 0))
+        self.assertEqual(out["shape_examples"]["unanchored_pr_head"][0]["inner"], [stray, b])
+
+    def test_an_unanchored_pr_head_alone_makes_an_otherwise_clean_replay_incomplete(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        good = r.dcommit("mvp-2.0", [t0, a], T0 + 5)  # one judged sync of `a`, so only the unanchored shape can change the exit code
+        stray = r.dcommit("stray", [], T0 + 2)
+        head = r.dcommit("pr", [stray, b], T0 + 16)
+        r.dcommit("mvp-2.0", [good, head], T0 + 17)
+        self.finish(r, b)
+        self.assertEqual(CommandLine().run_cli(r, fresh()).returncode, 3)
+
+    def test_by_shape_denominators_reconcile_even_when_the_planner_errors(self):
+        r = history(self)
+        with unittest.mock.patch.object(rp.p, "shadow_plan", return_value={"items": []}):
+            out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual(len(out["planner_errors"]), out["syncs"])
+        for shape in ("direct", "pr_head"):
+            d = out["by_shape"][shape]
+            self.assertEqual(d["at_tip"] + d["stale"] + d["indeterminate"] + d["planner_error"], out["shapes"][shape])
+        self.assertEqual(sum(out["by_shape"][k]["planner_error"] for k in ("direct", "pr_head")), out["syncs"])
+
+    def test_a_pull_request_that_does_not_merge_the_source_is_not_a_source_merge(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        f = r.dcommit("feature", [], T0 + 2)
+        head = r.dcommit("pr", [t0, f], T0 + 3)
+        r.dcommit("mvp-2.0", [t0, head], T0 + 5)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["not_source"], out["syncs"], out["skipped"]), (1, 0, 1))
+
+    def test_ambiguous_or_unknown_shapes_make_the_command_exit_three(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        good = r.dcommit("mvp-2.0", [t0, b], T0 + 15)  # one judged at-tip sync so that only the odd shape can change the exit code
+        r.dcommit("mvp-2.0", [good, a, b], T0 + 16)  # an octopus
+        self.finish(r, b)
+        res = CommandLine().run_cli(r, fresh())
+        self.assertEqual(res.returncode, 3, res.stdout)
+
+    def test_every_merge_is_counted_in_exactly_one_shape(self):
+        r = history(self)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual(sum(out["shapes"].values()), out["syncs"] + out["skipped"] + out["shapes"]["ambiguous"] + out["shapes"]["unknown"])
 
 
 class CommandLine(unittest.TestCase):
