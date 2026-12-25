@@ -276,6 +276,48 @@ class HoldsAreNeverDropped(unittest.TestCase):
         self.assertEqual(run(r, {}, labels=labels)["status"], oc.HOLD)
         self.assertEqual(Counting.reads, 1)
 
+    def test_a_list_subclass_that_hides_its_length_cannot_drop_an_evidence_hold(self):
+        class Hiding(list):
+            def __len__(self) -> int:
+                return 0
+
+            def __bool__(self) -> bool:
+                return False
+
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = {**reqs["mvp-2.0"], "holds": Hiding(["sync:hold"])}
+        self.assertEqual(run(r, reqs)["status"], oc.BLOCKED)  # exact list only: a subclass is refused, not trusted
+
+    def test_a_mapping_whose_get_and_getitem_disagree_is_not_evidence(self):
+        class Split(dict):
+            def get(self, key, default=None):
+                return [] if key == "holds" else super().get(key, default)
+
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = Split({**reqs["mvp-2.0"], "holds": ["sync:hold"]})
+        out = run(r, reqs)
+        self.assertEqual(out["status"], oc.BLOCKED)
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.0")
+        self.assertIn("plain dict", " ".join(rec["reasons"]))
+
+    def test_the_evidence_is_read_from_one_snapshot(self):
+        class Once(dict):
+            pass
+
+        r = current_repo(self)
+        calls = {"n": 0}
+
+        class Requests(dict):
+            def get(self, key, default=None):
+                calls["n"] += 1
+                return super().get(key, default)
+
+        reqs = Requests({t: stage(r, t) for t in TARGETS})
+        run(r, reqs)
+        self.assertEqual(calls["n"], len(TARGETS))  # one read per target
+
     def test_a_hold_declared_by_the_evidence_is_a_hold_not_discarded(self):
         r = current_repo(self)
         reqs = {t: stage(r, t) for t in TARGETS}
