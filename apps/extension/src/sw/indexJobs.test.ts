@@ -524,3 +524,41 @@ describe("index: no analyzer host", () => {
     expect(parsePageStatusReply(raw)).toMatchObject({ ok: true, status: "job", phase: "failed" });
   });
 });
+
+describe("index: the index is built but the store does not keep it (CB02-T03)", () => {
+  const verdict = {
+    status: "complete",
+    shards: [{ path: "src/x.ts", bytes: Uint8Array.of(9) }],
+    coverage: { indexed: 2, skipped: 1 },
+  };
+  const analysisWith = (openStore: () => Promise<never>) =>
+    createAnalysis({
+      client: () => ({ analyze: async () => verdict, cancel: async () => "acked", dispose: () => undefined }) as never,
+      openStore,
+    });
+  const storeFailing = (reason: string) => async () =>
+    ({ putSnapshot: async () => ({ ok: false, reason }), close: () => undefined }) as never;
+
+  it.each([
+    ["the store cannot be opened", async () => Promise.reject(new Error("blocked"))],
+    ["the store is over quota", storeFailing("quota")],
+    ["the snapshot is over the store budget", storeFailing("over-budget")],
+  ] as const)("is not reported complete when %s", async (_name, openStore) => {
+    const { d, ld } = setup({ analyze: analysisWith(openStore as never) });
+    const job = await start(d);
+    ld.finish(LOADED);
+    await vi.waitFor(async () => expect(await status(d, job)).toMatchObject({ phase: "failed" }));
+    const raw = await send(d, { kind: "indexStatus", jobId: job }, sender(1));
+    expect(raw).toMatchObject({ ok: true, status: "job", phase: "failed", reason: "not-stored" });
+    expect(raw).not.toHaveProperty("indexed");
+    expect(parsePageStatusReply(raw)).toMatchObject({ ok: true, status: "job", phase: "failed" });
+  });
+
+  it("still reports complete when the store keeps the snapshot", async () => {
+    const stored = async () => ({ putSnapshot: async () => ({ ok: true }), close: () => undefined }) as never;
+    const { d, ld } = setup({ analyze: analysisWith(stored) });
+    const job = await start(d);
+    ld.finish(LOADED);
+    await vi.waitFor(async () => expect(await status(d, job)).toMatchObject({ phase: "complete" }));
+  });
+});
