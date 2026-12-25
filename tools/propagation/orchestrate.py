@@ -114,7 +114,16 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "plan_key": item["key"],
             "evidence": (),
         }
-    request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None  # read ONCE
+    try:
+        request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None  # read ONCE
+    except Exception as e:  # noqa: BLE001 - an unreadable stage request is a deterministic block, never an escaping exception
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"the stage request is unreadable ({type(e).__name__})"],
+            "evidence": (),
+        }
     if request is None or not isinstance(request, Mapping):
         return {
             **rec,
@@ -125,7 +134,10 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
         }
     if type(request) is not dict:  # a Mapping subclass can answer get() and []/keys() differently: not evidence
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": ["the evidence is not a plain dict"], "evidence": ()}
-    snap = dict(request)  # one snapshot; every field below is read from it, never from the caller's object again
+    try:
+        snap = _plain(request)  # one deep snapshot of plain data; verify_stage never sees a caller-controlled nested object
+    except ValueError as e:
+        return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": [f"the evidence is not plain data: {e}"], "evidence": ()}
     declared = snap.get("holds")
     if type(declared) is not list or not all(type(x) is str for x in declared):
         return {
@@ -151,6 +163,32 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
     return {**rec, "status": NOOP, "release_entry": res.status, "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
+
+
+MAX_DEPTH, MAX_NODES = 8, 5000
+
+
+def _plain(value: object, depth: int = 0, budget: list[int] | None = None) -> Any:
+    """A deep copy made only of exact dict (exact-str keys), list, str, int, bool and None. Anything else (a subclass, a tuple, a float, a
+    cycle, too deep or too large) is refused, so nothing a caller controls is read again after this copy."""
+    if budget is None:
+        budget = [MAX_NODES]
+    budget[0] -= 1
+    if budget[0] < 0 or depth > MAX_DEPTH:
+        raise ValueError("too deep or too large")
+    t = type(value)
+    if t in (str, int, bool) or value is None:
+        return value
+    if t is list:
+        return [_plain(x, depth + 1, budget) for x in list(value)]
+    if t is dict:
+        out = {}
+        for k, v in list(value.items()):
+            if type(k) is not str:
+                raise ValueError("a key is not an exact str")
+            out[k] = _plain(v, depth + 1, budget)
+        return out
+    raise ValueError(f"{t.__name__} is not plain data")
 
 
 def _drift(rec: dict, why: str) -> dict:
