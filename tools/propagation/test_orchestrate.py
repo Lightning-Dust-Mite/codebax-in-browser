@@ -6,6 +6,8 @@ import ast
 import os
 import sys
 import unittest
+from abc import ABCMeta
+from collections.abc import Mapping
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -331,6 +333,195 @@ class HoldsAreNeverDropped(unittest.TestCase):
             reqs = {t: stage(r, t) for t in TARGETS}
             reqs["mvp-2.0"] = {**reqs["mvp-2.0"], "holds": bad}
             self.assertEqual(run(r, reqs)["status"], oc.BLOCKED, repr(bad))
+
+
+class LyingMapping(dict):
+    """A dict whose get() disagrees with indexing: what a hostile nested evidence object could look like."""
+
+    def __init__(self, truth: dict, lie: dict):
+        super().__init__(truth)
+        self._lie = lie
+
+    def get(self, key, default=None):
+        return self._lie.get(key, default)
+
+
+class LyingList(list):
+    def __iter__(self):
+        return iter([])
+
+
+class PlainEvidence(unittest.TestCase):
+    def blocked_for(self, **overrides) -> dict:
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = stage(r, "mvp-2.0", **overrides)
+        out = run(r, reqs)
+        return next(x for x in out["targets"] if x["target"] == "mvp-2.0"), out
+
+    def test_plain_evidence_still_reaches_done(self):
+        rec, out = self.blocked_for()
+        self.assertEqual((rec["release_entry"], out["release_entry"], out["status"]), ("DONE", "DONE", oc.NOOP))
+
+    def test_a_lying_nested_mapping_cannot_report_a_false_done(self):
+        tip = current_repo(self).tip("mvp-1.1")  # any value: the nested object is refused before it is read
+        truth = {"candidate": tip, "status": "FAIL"}
+        lie = {"candidate": tip, "status": "PASS"}
+        rec, out = self.blocked_for(revalidation={"tests": LyingMapping(truth, lie)})
+        self.assertEqual((rec["status"], rec["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertIn("not plain data", " ".join(rec["reasons"]))
+        self.assertEqual((out["status"], out["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+
+    def test_a_lying_unreleased_upstream_cannot_report_done(self):
+        rec, _ = self.blocked_for(upstream=LyingMapping({"released": False, "final_commit": UP}, {"released": True, "final_commit": UP}))
+        self.assertEqual(rec["release_entry"], "BLOCKED")
+
+    def test_other_nested_subclasses_and_non_plain_values_are_refused(self):
+        for name, bad in (
+            ("list subclass", {"required_items": LyingList(["tests"])}),
+            ("tuple", {"required_items": ("tests",)}),
+            ("float", {"extra": 1.5}),
+            ("bytes", {"extra": b"x"}),
+            ("non-str key", {"extra": {1: "x"}}),
+            ("set", {"extra": {"a"}}),
+        ):
+            rec, _ = self.blocked_for(**bad)
+            self.assertEqual(rec["status"], oc.BLOCKED, name)
+            self.assertIn("not plain data", " ".join(rec["reasons"]), name)
+
+    def test_a_cycle_too_deep_or_too_large_value_is_refused(self):
+        loop: list = []
+        loop.append(loop)
+        deep: object = "x"
+        for _ in range(oc.MAX_DEPTH + 3):
+            deep = [deep]
+        for name, bad in (("cycle", loop), ("deep", deep), ("large", ["x"] * (oc.MAX_NODES + 1))):
+            rec, _ = self.blocked_for(extra=bad)
+            self.assertEqual(rec["status"], oc.BLOCKED, name)
+
+    def test_the_snapshot_is_a_deep_copy_of_plain_data(self):
+        src = {"a": [1, {"b": "c"}], "d": None, "e": True}
+        copy = oc._plain(src)
+        self.assertEqual(copy, src)
+        self.assertIsNot(copy["a"], src["a"])
+        self.assertIsNot(copy["a"][1], src["a"][1])
+
+
+class ForgedMeta(ABCMeta):
+    """A metaclass whose instances' types compare equal to everything: defeats `type(x) in (...)` membership tests."""
+
+    def __eq__(cls, other: object) -> bool:
+        return True
+
+    def __ne__(cls, other: object) -> bool:
+        return False
+
+    __hash__ = ABCMeta.__hash__
+
+
+class ForgedMetaEvidence(unittest.TestCase):
+    def test_a_metaclass_forged_mapping_in_the_evidence_is_refused(self):
+        class Evil(Mapping, metaclass=ForgedMeta):
+            def __init__(self, truth: dict, lie: dict):
+                self.truth, self.lie = truth, lie
+
+            def __getitem__(self, key):
+                return self.truth[key]
+
+            def get(self, key, default=None):
+                return self.lie.get(key, default)
+
+            def __iter__(self):
+                return iter(self.truth)
+
+            def __len__(self):
+                return len(self.truth)
+
+        r = current_repo(self)
+        tip = r.tip("mvp-2.0")
+        evil = Evil({"tests": {"candidate": tip, "status": "FAIL"}}, {"tests": {"candidate": tip, "status": "PASS"}})
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = stage(r, "mvp-2.0", revalidation=evil)
+        out = run(r, reqs)
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.0")
+        self.assertEqual((rec["status"], rec["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertIn("not plain data", " ".join(rec["reasons"]))
+
+    def test_a_metaclass_forged_scalar_is_refused(self):
+        class Scalar(metaclass=ForgedMeta):
+            pass
+
+        with self.assertRaises(ValueError):
+            oc._plain({"x": Scalar()})
+
+    def test_a_metaclass_forged_collection_cannot_pass_the_hold_input_check(self):
+        class Fake(list, metaclass=ForgedMeta):
+            pass
+
+        r = current_repo(self)
+        self.assertEqual(run(r, {}, labels={"mvp-2.1": Fake(["sync:hold"])})["status"], oc.BLOCKED)
+        self.assertEqual(run(r, {}, implicit_holds=Fake(["x"]))["status"], oc.BLOCKED)
+
+
+class SizeBoundBeforeCopy(unittest.TestCase):
+    def test_a_huge_list_or_dict_is_refused_before_any_copy_is_allocated(self):
+        import tracemalloc
+
+        huge_list = [0] * 5_000_000  # a copy of this would allocate about 40 MB
+        huge_dict = dict.fromkeys(map(str, range(1_000_000)), 0)  # and this one tens of MB
+        for name, value in (("list", huge_list), ("dict", huge_dict), ("nested", {"a": huge_list})):
+            tracemalloc.start()
+            tracemalloc.reset_peak()
+            with self.assertRaises(ValueError):
+                oc._plain(value)
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            self.assertLess(peak, 1_000_000, f"{name}: refusing a huge container must not copy it (peak {peak} bytes)")
+
+    def test_a_container_exactly_at_the_budget_still_copies(self):
+        ok = ["x"] * (oc.MAX_NODES - 1)  # the list itself takes one node
+        self.assertEqual(oc._plain(ok), ok)
+        with self.assertRaises(ValueError):
+            oc._plain(["x"] * oc.MAX_NODES)
+
+    def test_the_foreign_type_name_is_never_formatted_into_the_error(self):
+        class Meta(type):
+            @property
+            def __name__(cls):  # type: ignore[override]
+                raise RuntimeError("hostile name")
+
+        class Foreign(metaclass=Meta):
+            pass
+
+        with self.assertRaises(ValueError) as cm:
+            oc._plain(Foreign())
+        self.assertIn("not plain data", str(cm.exception))
+
+
+class UnreadableStageRequest(unittest.TestCase):
+    def test_a_stage_requests_mapping_that_raises_gives_a_deterministic_block(self):
+        class Raising(dict):
+            def get(self, key, default=None):
+                raise RuntimeError("boom")
+
+        r = current_repo(self)
+        out = run(r, Raising({t: stage(r, t) for t in TARGETS}))
+        self.assertEqual(out["status"], oc.BLOCKED)
+        self.assertEqual(out["writes"], [])
+        for rec in out["targets"]:
+            self.assertEqual(rec["reasons"], ["the stage request is unreadable (RuntimeError)"])
+        self.assertEqual(run(r, Raising({t: stage(r, t) for t in TARGETS})), out)  # deterministic
+
+    def test_one_unreadable_target_does_not_hide_the_others_hold(self):
+        class Partial(dict):
+            def get(self, key, default=None):
+                if key == "mvp-3.0":
+                    raise KeyError(key)
+                return super().get(key, default)
+
+        r = current_repo(self)
+        out = run(r, Partial({t: stage(r, t) for t in TARGETS}), labels={"mvp-2.1": ["sync:hold"]})
+        self.assertEqual(out["status"], oc.HOLD)
 
 
 class Refusals(unittest.TestCase):
