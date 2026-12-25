@@ -43,12 +43,9 @@ def aggregate(
     BLOCKED with the reason."""
     try:
         targets = p.downstream_targets(p.parse_dag(dag_text), source_branch)
-        bad = _check_holds(labels, implicit_holds, targets)
+        labels, implicit_holds, bad = _holds_input(labels, implicit_holds, targets)  # the ONLY copies used from here on
         if bad:
             return _result(BLOCKED, source_branch, None, [], [], [bad])
-        # materialise once: a one-shot iterator must not be consumed by the planner and then read back empty
-        labels = {k: tuple(v) for k, v in (labels or {}).items()}
-        implicit_holds = tuple(implicit_holds)
         plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
@@ -67,21 +64,32 @@ def aggregate(
     return _result(status, source_branch, source_tip, records, plan["notes"], [], release)
 
 
-def _check_holds(labels: object, implicit: object, targets: list[str]) -> str | None:
-    """A hold that cannot be read is never dropped: labels must be {target: list|tuple|set of str} naming only real targets, and implicit
-    holds a list|tuple|set of non-empty str. Anything else makes the aggregate BLOCKED with the reason."""
-    ok_collection = (list, tuple, set, frozenset)
+_COLLECTIONS = (list, tuple, set, frozenset)  # exact types only: a subclass can change what each iteration yields
+
+
+def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[dict[str, tuple[str, ...]], tuple[str, ...], str | None]:
+    """Materialise the hold inputs ONCE and validate the copies, so a hold that cannot be read is never dropped: labels must be a mapping of
+    exact-str real target names to an exact list, tuple, set or frozenset of exact-str names, implicit holds an exact collection of
+    non-empty exact-str names. Returns (labels, implicit, None) or ({}, (), the reason)."""
+    out: dict[str, tuple[str, ...]] = {}
     if labels is not None:
         if not isinstance(labels, Mapping):
-            return "labels must be a mapping of target to a collection of label names"
-        for k, v in labels.items():
-            if k not in targets:
-                return f"labels name {k!r}, which is not a downstream target of this source (a typo would drop a hold)"
-            if not isinstance(v, ok_collection) or not all(type(x) is str for x in v):
-                return f"the labels of {k} must be a list, tuple or set of names (a bare string or iterator would drop a hold)"
-    if not isinstance(implicit, ok_collection) or not all(type(x) is str and x for x in implicit):
-        return "implicit_holds must be a list, tuple or set of non-empty strings"
-    return None
+            return {}, (), "labels must be a mapping of target to a collection of label names"
+        for k, v in list(labels.items()):  # one pass over the caller's mapping
+            if type(k) is not str or k not in targets:
+                return {}, (), f"labels name {k!r}, which is not a downstream target of this source (a typo would drop a hold)"
+            if type(v) not in _COLLECTIONS:
+                return {}, (), f"the labels of {k} must be a list, tuple or set of names (a bare string or iterator would drop a hold)"
+            vals = tuple(v)  # one pass over the caller's collection; everything below uses this copy
+            if not all(type(x) is str for x in vals):
+                return {}, (), f"the labels of {k} must all be strings"
+            out[k] = vals
+    if type(implicit) not in _COLLECTIONS:
+        return {}, (), "implicit_holds must be a list, tuple or set of non-empty strings"
+    imp = tuple(implicit)
+    if not all(type(x) is str and x for x in imp):
+        return {}, (), "implicit_holds must be a list, tuple or set of non-empty strings"
+    return out, imp, None
 
 
 def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds) -> dict:
