@@ -335,6 +335,11 @@ class VersionPolicy(unittest.TestCase):
         for pol in (D(required_items=list(ITEMS), official_rows=[]), {"required_items": L(ITEMS), "official_rows": []}):
             self.assertEqual(verify(good(), {**EXPECTED, "policy": pol}).status, rs.BLOCKED)
 
+    def test_a_held_request_stays_held_even_without_a_valid_policy(self):
+        for expected in ({"version": "2.0", "branch": "mvp-2.0"}, {**EXPECTED, "policy": None}, EXPECTED):
+            r = verify(good(holds=["owner-hold"]), expected)
+            self.assertEqual(r.status, rs.HOLD, repr(expected))
+
     def test_the_policy_is_not_modified(self):
         pol = {"required_items": list(ITEMS), "official_rows": []}
         before = {"required_items": list(pol["required_items"]), "official_rows": []}
