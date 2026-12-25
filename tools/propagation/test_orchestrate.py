@@ -6,6 +6,7 @@ import ast
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import orchestrate as oc  # noqa: E402
@@ -147,6 +148,105 @@ class OneTargetStopsTheAggregate(unittest.TestCase):
         out = run(r, {})
         self.assertEqual(out["status"], oc.BLOCKED)
         self.assertTrue(any("absent" in " ".join(x["reasons"]) for x in out["targets"]))
+
+
+def moving(r: tp.Repo, move):
+    """Run `move()` right after the planner has read the refs, simulating a ref that changes between the plan and the per-target re-read."""
+    original = p.shadow_plan
+
+    def wrapped(*args, **kw):
+        out = original(*args, **kw)
+        move()
+        return out
+
+    return mock.patch.object(p, "shadow_plan", wrapped)
+
+
+class SnapshotDrift(unittest.TestCase):
+    def test_a_current_ref_moved_to_a_commit_without_the_source_tip_is_blocked_not_noop(self):
+        r = current_repo(self)
+        first = r.git("rev-list", "--max-parents=0", "refs/remotes/origin/mvp-1.1")  # an existing commit that lacks the source tip
+        with moving(r, lambda: r.git("update-ref", "refs/remotes/origin/mvp-2.1", first)):
+            out = run(r, {})  # no stage request: the false NOOP the finding describes
+        self.assertEqual(out["status"], oc.BLOCKED)
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.1")
+        self.assertEqual((rec["status"], rec["head"]), (oc.BLOCKED, first))
+        self.assertIn("snapshot drift", " ".join(rec["reasons"]))
+        self.assertIn("no longer contains the source tip", " ".join(rec["reasons"]))
+
+    def test_the_same_drift_with_matching_looking_evidence_is_still_blocked(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        first = r.git("rev-list", "--max-parents=0", "refs/remotes/origin/mvp-1.1")
+        with moving(r, lambda: r.git("update-ref", "refs/remotes/origin/mvp-3.0", first)):
+            out = run(r, reqs)
+        self.assertEqual(out["status"], oc.BLOCKED)
+
+    def test_a_behind_target_whose_ref_moved_after_planning_is_blocked(self):
+        r = tp.build(self)  # mvp-2.0 is behind at plan time
+        with moving(r, lambda: r.commit("mvp-2.0", [r.tip("mvp-2.0")])):
+            out = run(r, {})
+        rec = next(x for x in out["targets"] if x["target"] == "mvp-2.0")
+        self.assertEqual((out["status"], rec["status"]), (oc.BLOCKED, oc.BLOCKED))
+        self.assertIn("moved after planning", " ".join(rec["reasons"]))
+
+    def test_a_source_tip_that_moves_during_the_read_is_blocked(self):
+        r = current_repo(self)
+        with moving(r, lambda: r.commit("mvp-1.1", [r.tip("mvp-1.1")])):
+            out = run(r, {})
+        self.assertEqual(out["status"], oc.BLOCKED)
+        self.assertIn("source tip moved", " ".join(out["reasons"]))
+
+    def test_no_drift_still_gives_noop(self):
+        r = current_repo(self)
+        with moving(r, lambda: None):
+            self.assertEqual(run(r, {})["status"], oc.NOOP)
+
+
+class HoldsAreNeverDropped(unittest.TestCase):
+    def test_malformed_label_shapes_block_instead_of_losing_the_hold(self):
+        r = current_repo(self)
+        for labels in (
+            {"mvp-2.1": "sync:hold"},
+            {"mvp-9.9": ["sync:hold"]},
+            {"mvp-2.1 ": ["sync:hold"]},
+            {"mvp-2.1": 5},
+            {"mvp-2.1": None},
+            "x",
+            [("a", "b")],
+        ):
+            out = run(r, {}, labels=labels)
+            self.assertEqual(out["status"], oc.BLOCKED, repr(labels))
+            self.assertEqual(out["writes"], [])
+
+    def test_malformed_implicit_holds_block(self):
+        r = current_repo(self)
+        for bad in (None, "resource guard", 5, [""], [None]):
+            self.assertEqual(run(r, {}, implicit_holds=bad)["status"], oc.BLOCKED, repr(bad))
+
+    def test_a_one_shot_iterator_of_labels_is_rejected_not_consumed_into_a_lost_hold(self):
+        r = tp.build(self)  # mvp-2.0 is behind
+        out = run(r, {}, labels={"mvp-2.0": iter(["sync:hold"])})
+        self.assertEqual(out["status"], oc.BLOCKED)
+
+    def test_valid_label_collections_still_hold(self):
+        r = current_repo(self)
+        for value in (["sync:hold"], ("sync:hold",), {"sync:hold"}, frozenset({"sync:hold"})):
+            self.assertEqual(run(r, {}, labels={"mvp-2.1": value})["status"], oc.HOLD, repr(value))
+
+    def test_a_hold_declared_by_the_evidence_is_a_hold_not_discarded(self):
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = stage(r, "mvp-2.0", holds=["sync:hold"])
+        out = run(r, reqs)
+        self.assertEqual(out["status"], oc.HOLD)
+
+    def test_malformed_declared_holds_block(self):
+        r = current_repo(self)
+        for bad in ("sync:hold", None, [5], 5):
+            reqs = {t: stage(r, t) for t in TARGETS}
+            reqs["mvp-2.0"] = {**reqs["mvp-2.0"], "holds": bad}
+            self.assertEqual(run(r, reqs)["status"], oc.BLOCKED, repr(bad))
 
 
 class Refusals(unittest.TestCase):
