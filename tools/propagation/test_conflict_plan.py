@@ -187,6 +187,20 @@ class ReportIsNotTrusted(unittest.TestCase):
         self.assertIn("src/y.ts", sent)
         self.assertNotIn("docs/other.md", sent)
 
+    def test_a_section_naming_two_different_paths_is_refused(self):
+        sha = "a" * 40
+        two = (
+            f"changed in both\n  base 100644 {sha} src/x.ts\n  our  100644 {sha} src/y.ts\n  their 100644 {sha} src/x.ts\n"
+            "@@ -1 +1 @@\n-old\n+new\n"
+        )
+        self.none(conflict(("src/x.ts", "src/y.ts")), two)  # one rename-style section must not count as covering both files
+        self.none(conflict(), two)
+        self.none(conflict(), section("src/x.ts") + two)  # nor may it ride along after a good section
+
+    def test_a_section_with_one_path_on_every_entry_is_still_accepted(self):
+        out, t, _ = run(conflict())
+        self.assertEqual((out.status, len(t.requests)), (cp.PROPOSED, 1))
+
     def test_a_str_subclass_merge_text_is_refused(self):
         class T(str):
             pass
