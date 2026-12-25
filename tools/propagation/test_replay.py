@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay as rp  # noqa: E402
@@ -295,6 +296,48 @@ class Shapes(unittest.TestCase):
         self.finish(r, b)
         out = rp.replay(r.path, fresh(), DAG_TEXT)
         self.assertEqual((out["shapes"]["unknown"], out["syncs"]), (1, 0))
+
+    def test_a_pr_head_built_on_an_older_target_commit_is_anchored(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        t1 = r.dcommit("mvp-2.0", [t0, a], T0 + 3)  # the target moves on after the PR branch was cut
+        head = r.dcommit("pr", [t0, b], T0 + 12)  # first parent t0 is an ANCESTOR of the outer first parent t1: anchored
+        r.dcommit("mvp-2.0", [t1, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["pr_head"], out["shapes"]["unanchored_pr_head"]), (1, 0))
+        self.assertEqual(out["by_shape"]["pr_head"]["at_tip"], 1)
+
+    def test_a_pr_head_built_on_an_unrelated_branch_is_unanchored_and_not_judged(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        stray = r.dcommit("stray", [], T0 + 2)  # a root that is not in the target's history
+        head = r.dcommit("pr", [stray, b], T0 + 12)  # second parent is a source commit, first parent is not on the target lineage
+        r.dcommit("mvp-2.0", [t0, head], T0 + 15)
+        self.finish(r, b)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["shapes"]["unanchored_pr_head"], out["shapes"]["pr_head"], out["syncs"], out["at_tip"]), (1, 0, 0, 0))
+        self.assertEqual(out["shape_examples"]["unanchored_pr_head"][0]["inner"], [stray, b])
+
+    def test_an_unanchored_pr_head_alone_makes_an_otherwise_clean_replay_incomplete(self):
+        r, a, b = self.base()
+        t0 = r.dcommit("mvp-2.0", [], T0 + 1)
+        good = r.dcommit("mvp-2.0", [t0, a], T0 + 5)  # one judged sync of `a`, so only the unanchored shape can change the exit code
+        stray = r.dcommit("stray", [], T0 + 2)
+        head = r.dcommit("pr", [stray, b], T0 + 16)
+        r.dcommit("mvp-2.0", [good, head], T0 + 17)
+        self.finish(r, b)
+        self.assertEqual(CommandLine().run_cli(r, fresh()).returncode, 3)
+
+    def test_by_shape_denominators_reconcile_even_when_the_planner_errors(self):
+        r = history(self)
+        with unittest.mock.patch.object(rp.p, "shadow_plan", return_value={"items": []}):
+            out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual(len(out["planner_errors"]), out["syncs"])
+        for shape in ("direct", "pr_head"):
+            d = out["by_shape"][shape]
+            self.assertEqual(d["at_tip"] + d["stale"] + d["indeterminate"] + d["planner_error"], out["shapes"][shape])
+        self.assertEqual(sum(out["by_shape"][k]["planner_error"] for k in ("direct", "pr_head")), out["syncs"])
 
     def test_a_pull_request_that_does_not_merge_the_source_is_not_a_source_merge(self):
         r, a, b = self.base()
