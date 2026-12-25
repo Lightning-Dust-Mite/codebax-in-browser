@@ -96,6 +96,8 @@ class Runner(unittest.TestCase):
         self.assertEqual(status, r.OK)
         self.assertIn("skipped=1", text)
         self.assertIn("all_skipped=0", text)
+        self.assertIn("RESULT PASS_WITH_SKIPS exit=0", text)  # success, but not "no skips"
+        self.assertNotIn("RESULT PASS exit=0", text)
 
     def test_a_same_name_module_loaded_from_another_checkout_is_refused_and_its_body_does_not_run(self):
         global _counter
@@ -109,8 +111,17 @@ class Runner(unittest.TestCase):
         self.assertEqual(status, r.FAILED)
         self.assertIn("REFUSED", text)
         self.assertIn("refused=1", text)
+        self.assertIn("modules_selected=1 modules_run=0 tests=0", text)  # selected is not run: the refused module never reached the runner
         self.assertEqual(read_marker(first), ["ran"])  # the cached body did not run again
         self.assertEqual(read_marker(second), [])  # and the requested file was not executed either
+
+    def test_a_clean_pass_is_not_labelled_with_skips_and_the_usage_text_matches(self):
+        d = fixture(a=PASSING)
+        status, text = go(d, names("a"), allow_skips=True)
+        self.assertEqual(status, r.OK)
+        self.assertIn("RESULT PASS exit=0", text)
+        self.assertNotIn("PASS_WITH_SKIPS", text)
+        self.assertIn("PASS_WITH_SKIPS", r.__doc__ or "")
 
     def test_the_same_module_loaded_again_from_the_same_checkout_is_accepted(self):
         d = fixture(m=MARKER)
@@ -123,7 +134,7 @@ class Runner(unittest.TestCase):
         d = fixture(a=PASSING, b=PASSING)
         status, text = go(d, names("a", "b"))
         self.assertEqual(status, r.OK)
-        self.assertIn("RESULT PASS exit=0 modules_run=2 tests=2 failed=0 skipped=0 not_run=0 missing_required=0", text)
+        self.assertIn("RESULT PASS exit=0 modules_selected=2 modules_run=2 tests=2 failed=0 skipped=0 not_run=0 missing_required=0", text)
 
     def test_a_failing_test_exits_one(self):
         d = fixture(a=PASSING, b=FAILING)
@@ -151,7 +162,7 @@ class Runner(unittest.TestCase):
         status, text = go(d, names("a"), ("test_absent_optional_zzz",))
         self.assertEqual(status, r.OK)
         self.assertIn("NOT_RUN test_absent_optional_zzz", text)
-        self.assertIn("modules_run=1 tests=1", text)
+        self.assertIn("modules_selected=1 modules_run=1 tests=1", text)
         self.assertIn("not_run=1", text)
 
     def test_require_all_fails_when_an_optional_module_is_absent(self):
