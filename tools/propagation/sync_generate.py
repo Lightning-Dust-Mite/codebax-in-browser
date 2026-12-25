@@ -18,11 +18,10 @@ reason, never an exception and never a command.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 
 import propagation as p
 
-TICKET = re.compile(r"CIB-\d+")
+TICKET = re.compile(r"CIB-[0-9]{1,9}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 ITEM_KEYS = frozenset(
     {"key", "target", "source_branch", "source_sha", "target_tip", "behind", "status", "holds", "journal_state", "voided_keys"}
@@ -46,6 +45,9 @@ def generate(item: object, ticket: object, dag: object) -> dict:
         return _refused("item has unexpected or missing keys")
     if item["status"] != "PLAN" or type(item["status"]) is not str:
         return _refused("only a PLAN item can be generated")
+    behind = item["behind"]
+    if type(behind) is not int or behind < 1 or item["journal_state"] is not None or type(item["voided_keys"]) is not list:
+        return _refused("a PLAN item is behind by at least one commit, has no journal state and a list of voided keys")
     if type(item["holds"]) is not list or item["holds"]:
         return _refused("the item is held")
     fields = ("key", "target", "source_branch", "source_sha", "target_tip")
@@ -94,9 +96,9 @@ def generate(item: object, ticket: object, dag: object) -> dict:
     }
 
 
-def generate_wave(plan: Mapping[str, object], ticket: object, dag: object) -> list[dict]:
+def generate_wave(plan: object, ticket: object, dag: object) -> list[dict]:
     """One result per item of a `shadow_plan` result, in plan order; HELD and ALREADY_PLANNED items come back REFUSED."""
-    items = plan.get("items") if isinstance(plan, Mapping) else None
-    if type(items) is not list:
+    if type(plan) is not dict or type(plan.get("items")) is not list:
         return [_refused("plan has no item list")]
+    items = plan["items"]
     return [generate(i, ticket, dag) for i in items]
