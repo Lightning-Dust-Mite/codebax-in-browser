@@ -173,6 +173,13 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
 MAX_DEPTH, MAX_NODES = 8, 5000
 
 
+def _room(container: Any, budget: list[int]) -> None:
+    """Refuse a container that cannot fit in the remaining node budget, from its exact length, before anything is copied. Only called on an
+    exact list or dict, whose len() runs no caller code."""
+    if len(container) > budget[0]:
+        raise ValueError("too deep or too large")
+
+
 def _plain(value: object, depth: int = 0, budget: list[int] | None = None) -> Any:
     """A deep copy made only of exact dict (exact-str keys), list, str, int, bool and None. Anything else (a subclass, a tuple, a float, a
     cycle, too deep or too large) is refused, so nothing a caller controls is read again after this copy."""
@@ -185,15 +192,17 @@ def _plain(value: object, depth: int = 0, budget: list[int] | None = None) -> An
     if t is str or t is int or t is bool or value is None:
         return value
     if t is list:
-        return [_plain(x, depth + 1, budget) for x in list(value)]
+        _room(value, budget)  # the size is checked BEFORE any element is visited or copied
+        return [_plain(x, depth + 1, budget) for x in value]  # an exact list runs no caller code while it is iterated
     if t is dict:
+        _room(value, budget)
         out = {}
-        for k, v in list(value.items()):
+        for k, v in value.items():
             if type(k) is not str:
                 raise ValueError("a key is not an exact str")
             out[k] = _plain(v, depth + 1, budget)
         return out
-    raise ValueError(f"{t.__name__} is not plain data")
+    raise ValueError("a value of another type is not plain data")  # never format the foreign type: its name could be hostile
 
 
 def _drift(rec: dict, why: str) -> dict:
