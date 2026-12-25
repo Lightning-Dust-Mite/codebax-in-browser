@@ -99,7 +99,7 @@ class GenerateTests(unittest.TestCase):
         ]
         for bad in cases:
             self.assertEqual(g.generate(bad, "CIB-158", DAG)["status"], "REFUSED", repr(bad)[:80])
-        for t in ("158", "CIB-", "cib-158", "CIB-158\n", "CIB-1; rm", None, 158):
+        for t in ("158", "CIB-", "cib-158", "CIB-158\n", "CIB-1; rm", "CIB-" + "9" * 5000, "CIB-1234567890", None, 158):
             self.assertEqual(g.generate(item(), t, DAG)["status"], "REFUSED", repr(t))
 
     def test_trailing_byte_shas_are_refused_even_when_the_key_is_self_consistent(self) -> None:
@@ -133,6 +133,18 @@ class GenerateTests(unittest.TestCase):
             self.assertEqual(r["status"], "REFUSED", repr(bad))
             self.assertEqual(r["commands"], [])
 
+    def test_a_plan_item_must_be_a_real_pending_plan(self) -> None:
+        for bad in (item(behind=0), item(behind=True), item(behind="3"), item(journal_state="PLANNED"), item(voided_keys=())):
+            self.assertEqual(g.generate(bad, "CIB-158", DAG)["status"], "REFUSED", repr(bad)[:90])
+
+    def test_a_hostile_plan_object_is_refused_not_raised(self) -> None:
+        class Boom(dict):  # type: ignore[type-arg]
+            def get(self, *_a: object) -> object:
+                raise RuntimeError("boom")
+
+        for bad in (Boom(items=[item()]), {"items": (item(),)}, [item()]):
+            self.assertEqual(g.generate_wave(bad, "CIB-158", DAG)[0]["status"], "REFUSED")
+
     def test_input_is_not_mutated(self) -> None:
         it = item()
         before = copy.deepcopy(it)
@@ -143,7 +155,7 @@ class GenerateTests(unittest.TestCase):
         plan = {"items": [item(), item(status="HELD", holds=["sync:hold"])]}
         self.assertEqual([r["status"] for r in g.generate_wave(plan, "CIB-158", DAG)], ["GENERATED", "REFUSED"])
         for bad in ({}, {"items": "x"}, None):
-            self.assertEqual(g.generate_wave(bad, "CIB-158", DAG)[0]["status"], "REFUSED")  # type: ignore[arg-type]
+            self.assertEqual(g.generate_wave(bad, "CIB-158", DAG)[0]["status"], "REFUSED")
 
 
 if __name__ == "__main__":
