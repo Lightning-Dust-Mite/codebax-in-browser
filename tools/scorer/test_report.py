@@ -238,8 +238,6 @@ class ConvertedLabelsEndToEnd(unittest.TestCase):
         self.assertEqual(sorted(rep["by_kind"]), ["unspecified"])
 
 
-
-
 SCORE = Path(__file__).with_name("score.py")
 
 
@@ -271,7 +269,7 @@ class ScoreCliReportCase(unittest.TestCase):
     """The real score.py command line, JSON and Markdown report, with no symbol repository or role mapping available."""
 
     def run_cli(self, wrong: int, total: int, evidence_id: str | None):
-        # A fresh retained root per run (never removed): the fixtures, the command output and the JSON and Markdown receipts stay for inspection.
+        # A fresh retained root per run (never removed): the fixtures, the command output and both receipts stay for inspection.
         tmp = Path(tempfile.mkdtemp(prefix="cib-score-cli-"))
         root = tmp / "fx"
         root.mkdir()
