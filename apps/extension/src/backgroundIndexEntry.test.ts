@@ -6,7 +6,8 @@ import { repoTarball } from "../tests/support/tarWriter";
 // CIB-219 CB01-T02, first assertions: the REAL background entry answers an `index` request from a github.com tab with `started` and a job id,
 // answers `indexStatus` for that job from the same tab, and answers `unknown` for another tab. The global fetch answers only the repository,
 // branch and codeload requests the entry makes (anything else fails the test). NOT exercised here: the analyzer (the offscreen document
-// is absent, so the job ends failed with no host), a finished job, the shard and usages answers.
+// is absent, so the job ends failed with no host; the test waits for exactly that terminal state before it restores globals), a finished
+// job, the shard and usages answers.
 
 type Listener = (m: unknown, s: unknown, send: (r?: unknown) => void) => boolean | undefined;
 
@@ -72,8 +73,15 @@ async function ask(listener: Listener, message: unknown, sender: unknown): Promi
   return reply.mock.calls[0]?.[0];
 }
 
+const EXPECTED_URLS = [
+  "https://api.github.com/repos/o/r",
+  "https://api.github.com/repositories/42/git/matching-refs/heads/main?per_page=100",
+  "https://api.github.com/repositories/42/git/matching-refs/tags/main?per_page=100",
+  `https://codeload.github.com/o/r/tar.gz/${SHA}`,
+];
+
 describe("background entry: index request from a github.com tab (CB01-T02, first assertions)", () => {
-  it("replies started with a job id, answers its status to the same tab and unknown to another tab", async () => {
+  it("replies started with a job id, ends the producer in its expected terminal state and answers other tabs unknown", async () => {
     const listener = await installed();
     const started = await ask(listener, { kind: "index", href: PAGE, observed: SHA }, from(1));
     expect(started).toMatchObject({ ok: true, status: "started", sha: SHA, path: "src/x.ts" });
@@ -84,20 +92,40 @@ describe("background entry: index request from a github.com tab (CB01-T02, first
       status: "job",
       jobId,
     });
+    // The producer runs after the reply: wait (bounded) for its specific simulated terminal state, no offscreen analyzer host.
+    await vi.waitFor(
+      async () => {
+        expect(await ask(listener, { kind: "indexStatus", jobId }, from(1))).toMatchObject({
+          ok: true,
+          status: "job",
+          phase: "failed",
+          reason: "no-host",
+        });
+      },
+      { timeout: 8000 },
+    );
     expect(await ask(listener, { kind: "indexStatus", jobId }, from(2))).toEqual({
       ok: true,
       status: "unknown",
       jobId,
     });
-    for (const url of urls)
-      expect(url).toMatch(
-        /^https:\/\/(api\.github\.com\/(repos\/o\/r|repositories\/42\/git\/matching-refs\/(heads|tags)\/.*)|codeload\.github\.com\/o\/r\/tar\.gz\/a{40})$/,
-      );
+    // Every request the entry made, now that the producer has settled: exactly the fixture set, none unexpected, none late.
+    expect([...urls].sort()).toEqual([...EXPECTED_URLS].sort());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(urls).toHaveLength(EXPECTED_URLS.length);
   });
 
-  it("answers forbidden to a request from a page that is not github.com's tab with an id of another extension", async () => {
+  it("answers forbidden to a message that carries another extension id, and sends no request", async () => {
     const listener = await installed();
     const out = await ask(listener, { kind: "index", href: PAGE, observed: SHA }, { ...from(1), id: "someone-else" });
+    expect(out).toEqual({ ok: false, reason: "forbidden" });
+    expect(urls).toEqual([]);
+  });
+
+  it("answers forbidden to a message whose sender page is not the page the request names (and is not on github.com), and sends no request", async () => {
+    const listener = await installed();
+    const sender = { ...from(1), url: "https://evil.example/o/r/blob/main/src/x.ts" };
+    const out = await ask(listener, { kind: "index", href: PAGE, observed: SHA }, sender);
     expect(out).toEqual({ ok: false, reason: "forbidden" });
     expect(urls).toEqual([]);
   });
