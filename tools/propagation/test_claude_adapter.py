@@ -662,6 +662,40 @@ class PreambleAndCharges(unittest.TestCase):
         self.assertIsInstance(out, a.Refusal)
         self.assertGreater(b.spent, 0)
 
+    def test_a_counter_with_an_unstable_int_conversion_is_converted_once_and_charged_as_that_plain_value(self):
+        class Flaky(int):
+            calls = 0
+
+            def __int__(self):
+                Flaky.calls += 1
+                if Flaky.calls > 1:
+                    raise RuntimeError("converted again")
+                return 5
+
+        for slot in ("input_tokens", "output_tokens"):
+            Flaky.calls = 0
+            usage = {"input_tokens": 1, "output_tokens": 1, slot: Flaky(5)}
+            b = a.Budget(10**6)
+            t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": usage}] * 3)
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            self.assertEqual((len(t.requests), Flaky.calls), (1, 1), slot)  # converted exactly once, then plain ints only
+            assert isinstance(out, a.Proposal)
+            self.assertEqual(out.tokens_in + out.tokens_out, b.spent, slot)
+
+    def test_text_that_measures_differently_from_what_validation_sees_is_charged_the_reservation_and_refused(self):
+        class Liar(str):
+            def __str__(self):
+                return ""
+
+        big = json.dumps(
+            conflict("--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * a.MAX_OUTPUT_TOKENS["conflict"] + 400) + "\n")
+        )
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": Liar(big)}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertEqual((len(t.requests), b.spent), (1, self.reserved_for(t)))
+
     def test_a_reply_without_usage_cannot_hide_text_above_the_output_allowance(self):
         limit = a.MAX_OUTPUT_TOKENS["conflict"]
         big = "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * limit + 400) + "\n"
