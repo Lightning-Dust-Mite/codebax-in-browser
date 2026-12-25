@@ -13,82 +13,187 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay as rp  # noqa: E402
 from test_propagation import DAG_TEXT, ENV, Repo  # noqa: E402
 
+T0 = 1_700_000_000
+
+
+class Dated(Repo):
+    """A scratch repository whose commits carry explicit committer times (the replay reconstructs the source tip as of each sync)."""
+
+    def dcommit(self, branch, parents, when):
+        self.n += 1
+        env = {**ENV, "GIT_COMMITTER_DATE": f"{when} +0000", "GIT_AUTHOR_DATE": f"{when} +0000"}
+        args = ["git", "-C", self.path, "commit-tree", self._empty_tree(), "-m", f"c{self.n}"]
+        for par in parents:
+            args += ["-p", par]
+        sha = subprocess.run(args, env=env, capture_output=True, text=True, check=True).stdout.strip()
+        self.git("update-ref", f"refs/remotes/origin/{branch}", sha)
+        return sha
+
 
 def refs(repo: Repo) -> str:
     return repo.git("for-each-ref", "--format=%(refname) %(objectname)")
 
 
-def history(test) -> Repo:
-    """mvp-1.1: a-b-c. mvp-2.0 synced b then c by merge commits; mvp-2.1 and mvp-3.0 hold the source tip (nothing to replay there)."""
-    r = Repo(test)
-    a = r.commit("mvp-1.1")
-    b = r.commit("mvp-1.1", [a])
-    c = r.commit("mvp-1.1", [b])
-    base = r.commit("mvp-2.0", [])  # an independent root: both syncs are real two-parent merges
-    r.commit("mvp-2.0", [base, b])
-    r.commit("mvp-2.0", [r.tip("mvp-2.0"), c])
-    r.commit("mvp-2.1", [c])
-    r.commit("mvp-3.0", [c])
+def history(test) -> Dated:
+    """mvp-1.1: a-b-c (times T0, T0+10, T0+20). mvp-2.0 synced b at T0+15 and c at T0+25; each was the source tip at that moment."""
+    r = Dated(test)
+    a = r.dcommit("mvp-1.1", [], T0)
+    b = r.dcommit("mvp-1.1", [a], T0 + 10)
+    c = r.dcommit("mvp-1.1", [b], T0 + 20)
+    base = r.dcommit("mvp-2.0", [], T0 + 1)
+    m1 = r.dcommit("mvp-2.0", [base, b], T0 + 15)
+    r.dcommit("mvp-2.0", [m1, c], T0 + 25)
+    r.dcommit("mvp-2.1", [c], T0 + 40)
+    r.dcommit("mvp-3.0", [c], T0 + 40)
     return r
 
 
-def fresh(r: Repo) -> str:
+def fresh() -> str:
     return os.path.join(tempfile.mkdtemp(prefix="replay-test-"), "scratch")  # the directory itself does not exist yet
 
 
 class Replay(unittest.TestCase):
-    def test_every_recorded_sync_is_planned_with_the_same_key_and_leaves_the_target_clean(self):
+    def test_syncs_of_the_then_tip_are_planned_with_the_same_key_and_leave_the_target_clean(self):
         r = history(self)
-        out = rp.replay(r.path, fresh(r), DAG_TEXT)
-        self.assertEqual((out["syncs"], out["same_key"], out["clean_after"], out["diverged"]), (2, 2, 2, []))
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["at_tip"], out["same_key"], out["clean_after"]), (2, 2, 2, 2))
+        self.assertEqual((out["stale"], out["indeterminate"], out["planner_errors"]), (0, 0, []))
+
+    def test_a_sync_of_an_older_commit_than_the_tip_then_is_a_counted_divergence(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        b = r.dcommit("mvp-1.1", [a], T0 + 10)
+        r.dcommit("mvp-1.1", [b], T0 + 20)  # c exists before the sync of b below
+        base = r.dcommit("mvp-2.0", [], T0 + 1)
+        r.dcommit("mvp-2.0", [base, b], T0 + 25)  # a human synced b although c was already the tip
+        r.dcommit("mvp-2.1", [r.tip("mvp-1.1")], T0 + 40)
+        r.dcommit("mvp-3.0", [r.tip("mvp-1.1")], T0 + 40)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["stale"], out["at_tip"], out["planner_errors"]), (1, 1, 0, []))
+        self.assertEqual(out["stale_examples"][0]["synced"], b[:12])
+        self.assertNotEqual(out["stale_examples"][0]["tip_then"], b[:12])
+
+    def test_a_sync_with_no_source_commit_before_it_is_indeterminate_not_judged(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0 + 100)
+        base = r.dcommit("mvp-2.0", [], T0)
+        r.dcommit("mvp-2.0", [base, a], T0 + 5)  # dated before every source commit (clock skew)
+        r.dcommit("mvp-2.1", [a], T0 + 200)
+        r.dcommit("mvp-3.0", [a], T0 + 200)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["indeterminate"], out["at_tip"], out["stale"]), (1, 1, 0, 0))
 
     def test_the_source_repository_is_not_written(self):
         r = history(self)
         before = refs(r)
-        rp.replay(r.path, fresh(r), DAG_TEXT)
+        rp.replay(r.path, fresh(), DAG_TEXT)
         self.assertEqual(refs(r), before)
+
+    def test_an_inherited_git_dir_cannot_redirect_the_writes_to_the_source(self):
+        r = history(self)
+        before = refs(r)
+        old = os.environ.get("GIT_DIR")
+        os.environ["GIT_DIR"] = os.path.join(r.path, ".git")
+        try:
+            rp.replay(r.path, fresh(), DAG_TEXT)
+        finally:
+            if old is None:
+                del os.environ["GIT_DIR"]
+            else:
+                os.environ["GIT_DIR"] = old
+        self.assertEqual(refs(r), before)
+
+    def test_the_git_environment_is_scrubbed(self):
+        old = {k: os.environ.get(k) for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY")}
+        os.environ.update({"GIT_DIR": "/x", "GIT_WORK_TREE": "/y", "GIT_OBJECT_DIRECTORY": "/z"})
+        try:
+            env = rp._env()
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        self.assertFalse(
+            [k for k in env if k.startswith("GIT_") and k not in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_TERMINAL_PROMPT")]
+        )
+
+    def test_a_path_that_looks_like_an_option_is_refused_and_nothing_is_created(self):
+        r = history(self)
+        cwd = os.getcwd()
+        d = tempfile.mkdtemp(prefix="replay-cwd-")
+        os.chdir(d)
+        try:
+            for bad in ("--origin=zz", "-x"):
+                with self.assertRaises(ValueError):
+                    rp.replay(r.path, bad, DAG_TEXT)
+                with self.assertRaises(ValueError):
+                    rp.replay(bad, fresh(), DAG_TEXT)
+            self.assertEqual(os.listdir(d), [])
+        finally:
+            os.chdir(cwd)
 
     def test_a_merge_of_something_that_is_not_the_source_is_skipped_not_judged(self):
         r = history(self)
-        feature = r.commit("feature", [])  # a commit that is not on mvp-1.1
-        r.commit("mvp-2.1", [r.tip("mvp-2.1"), feature])
-        out = rp.replay(r.path, fresh(r), DAG_TEXT)
+        feature = r.dcommit("feature", [], T0 + 5)
+        r.dcommit("mvp-2.1", [r.tip("mvp-2.1"), feature], T0 + 50)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
         self.assertEqual((out["syncs"], out["skipped"]), (2, 1))
 
     def test_a_merge_of_a_commit_the_target_already_holds_is_skipped(self):
         r = history(self)
         a = r.git("rev-parse", "refs/remotes/origin/mvp-1.1~2")
-        r.commit("mvp-3.0", [r.tip("mvp-3.0"), a])  # `a` is already an ancestor of the target's first parent
-        out = rp.replay(r.path, fresh(r), DAG_TEXT)
+        r.dcommit("mvp-3.0", [r.tip("mvp-3.0"), a], T0 + 50)  # `a` is already an ancestor of the target's first parent
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
         self.assertEqual((out["syncs"], out["skipped"]), (2, 1))
 
-    def test_an_existing_scratch_directory_is_refused(self):
+    def test_an_existing_scratch_directory_or_a_missing_parent_is_refused(self):
         r = history(self)
-        d = tempfile.mkdtemp(prefix="replay-test-")
         with self.assertRaises(ValueError):
-            rp.replay(r.path, d, DAG_TEXT)
+            rp.replay(r.path, tempfile.mkdtemp(prefix="replay-test-"), DAG_TEXT)
+        with self.assertRaises(ValueError):
+            rp.replay(r.path, os.path.join(tempfile.mkdtemp(prefix="replay-test-"), "no", "scratch"), DAG_TEXT)
 
     def test_a_missing_ref_is_refused(self):
         r = history(self)
         r.git("update-ref", "-d", "refs/remotes/origin/mvp-3.0")
         with self.assertRaises(ValueError):
-            rp.replay(r.path, fresh(r), DAG_TEXT)
+            rp.replay(r.path, fresh(), DAG_TEXT)
 
-    def test_the_command_line_prints_json_and_exits_zero_when_nothing_diverges(self):
-        r = history(self)
+
+class CommandLine(unittest.TestCase):
+    def run_cli(self, r, scratch):
         dag = os.path.join(tempfile.mkdtemp(prefix="replay-dag-"), "VERSION-DAG.md")
         with open(dag, "w", encoding="utf-8") as f:
             f.write(DAG_TEXT)
-        scratch = fresh(r)
-        res = subprocess.run(
+        return subprocess.run(
             [sys.executable, os.path.join(os.path.dirname(__file__), "replay.py"), "--repo", r.path, "--scratch", scratch, "--dag", dag],
             capture_output=True,
             text=True,
             env=ENV,
             stdin=subprocess.DEVNULL,
         )
+
+    def test_exit_zero_only_when_nothing_diverged(self):
+        res = self.run_cli(history(self), fresh())
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertEqual(json.loads(res.stdout)["syncs"], 2)
+        self.assertEqual(json.loads(res.stdout)["at_tip"], 2)
+
+    def test_a_stale_sync_exits_one(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        b = r.dcommit("mvp-1.1", [a], T0 + 10)
+        r.dcommit("mvp-1.1", [b], T0 + 20)
+        base = r.dcommit("mvp-2.0", [], T0 + 1)
+        r.dcommit("mvp-2.0", [base, b], T0 + 25)
+        r.dcommit("mvp-2.1", [r.tip("mvp-1.1")], T0 + 40)
+        r.dcommit("mvp-3.0", [r.tip("mvp-1.1")], T0 + 40)
+        self.assertEqual(self.run_cli(r, fresh()).returncode, 1)
+
+    def test_a_failed_replay_exits_two_not_one(self):
+        r = history(self)
+        d = tempfile.mkdtemp(prefix="replay-test-")  # exists: refused
+        self.assertEqual(self.run_cli(r, d).returncode, 2)
 
 
 if __name__ == "__main__":
