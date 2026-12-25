@@ -125,6 +125,10 @@ def validate_record(record: object) -> str:
         for name in ("source_sha", "head", "base_tip", "merge_commit"):
             if not _commit(record[name]):
                 return f"{name} must be exactly 40 lowercase hex characters"
+        if record["source_branch"] == "":
+            return "source_branch must be non-empty"
+        if record["head"] == record["base_tip"]:
+            return "the PR head must differ from the target tip"
         if record["merge_commit"] in (record["head"], record["base_tip"], record["source_sha"]):
             return "the merge commit must be a new commit"
         if p.plan_key(record["source_branch"], record["source_sha"], record["target"], record["base_tip"]) != record["key"]:
