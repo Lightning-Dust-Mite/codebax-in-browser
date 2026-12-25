@@ -42,8 +42,14 @@ def aggregate(
     """The shadow aggregate for `source_branch` and all its downstream targets. Never raises for a planning or evidence problem: it returns
     BLOCKED with the reason."""
     try:
-        plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
         targets = p.downstream_targets(p.parse_dag(dag_text), source_branch)
+        bad = _check_holds(labels, implicit_holds, targets)
+        if bad:
+            return _result(BLOCKED, source_branch, None, [], [], [bad])
+        # materialise once: a one-shot iterator must not be consumed by the planner and then read back empty
+        labels = {k: tuple(v) for k, v in (labels or {}).items()}
+        implicit_holds = tuple(implicit_holds)
+        plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
     source_tip = plan["wave_tip"]
@@ -53,10 +59,29 @@ def aggregate(
     records: list[dict] = []
     for target in targets:
         records.append(_target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds))
+    if git.tip(f"origin/{source_branch}") != source_tip:  # the source moved while the targets were read: no consistent snapshot
+        return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
     status = next(s for s in PRIORITY if any(r["status"] == s for r in records) or s == NOOP)
     stages = [r["release_entry"] for r in records]
     release = "BLOCKED" if "BLOCKED" in stages or "HOLD" in stages else ("DONE" if all(s == "DONE" for s in stages) else "WAITING")
     return _result(status, source_branch, source_tip, records, plan["notes"], [], release)
+
+
+def _check_holds(labels: object, implicit: object, targets: list[str]) -> str | None:
+    """A hold that cannot be read is never dropped: labels must be {target: list|tuple|set of str} naming only real targets, and implicit
+    holds a list|tuple|set of non-empty str. Anything else makes the aggregate BLOCKED with the reason."""
+    ok_collection = (list, tuple, set, frozenset)
+    if labels is not None:
+        if not isinstance(labels, Mapping):
+            return "labels must be a mapping of target to a collection of label names"
+        for k, v in labels.items():
+            if k not in targets:
+                return f"labels name {k!r}, which is not a downstream target of this source (a typo would drop a hold)"
+            if not isinstance(v, ok_collection) or not all(type(x) is str for x in v):
+                return f"the labels of {k} must be a list, tuple or set of names (a bare string or iterator would drop a hold)"
+    if not isinstance(implicit, ok_collection) or not all(type(x) is str and x for x in implicit):
+        return "implicit_holds must be a list, tuple or set of non-empty strings"
+    return None
 
 
 def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds) -> dict:
@@ -66,6 +91,10 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
     rec: dict[str, Any] = {"target": target, "version": version, "head": head, "base": source_tip, "holds": held}
     if head is None:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": [f"origin/{target} is absent"], "evidence": ()}
+    if item is not None and item["target_tip"] != head:  # the ref moved after the plan was made: the plan no longer describes this head
+        return _drift(rec, f"origin/{target} moved after planning")
+    if item is None and not git.is_ancestor(source_tip, head):  # "current" is verified against THIS head, never inherited from the plan
+        return _drift(rec, f"origin/{target} no longer contains the source tip: it moved after planning")
     if held:
         return {**rec, "status": HOLD, "release_entry": "HOLD", "reasons": [f"hold {h}" for h in held], "evidence": ()}
     if item is not None:
@@ -86,12 +115,34 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "reasons": ["current; no release-entry evidence supplied"],
             "evidence": (),
         }
+    declared = request.get("holds")
+    if not isinstance(declared, list) or not all(type(x) is str for x in declared):
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": ["the evidence's holds are not a list of names"],
+            "evidence": (),
+        }
+    if declared:  # a request that says it is held is held, never discarded
+        return {
+            **rec,
+            "status": HOLD,
+            "release_entry": "HOLD",
+            "reasons": [f"hold {h}" for h in sorted(set(declared))],
+            "holds": declared,
+            "evidence": (),
+        }
     # The branch tip is ALWAYS the one just read for this target; the caller's candidate must equal it or the evidence is stale.
     fresh = {**request, "branch_tip": head, "holds": []}
     res = rs.verify_stage(fresh, {"version": version, "branch": target})
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
     return {**rec, "status": NOOP, "release_entry": res.status, "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
+
+
+def _drift(rec: dict, why: str) -> dict:
+    return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": [f"snapshot drift: {why}"], "evidence": ()}
 
 
 def _result(status, source_branch, source_tip, records, notes, reasons, release="WAITING") -> dict:
