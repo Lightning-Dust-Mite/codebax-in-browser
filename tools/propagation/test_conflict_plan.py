@@ -172,6 +172,21 @@ class ReportIsNotTrusted(unittest.TestCase):
         out = cp.plan(conflict(), TEXT, "mvp-2.0", mode=M("disabled"), transport=t, budget=ca.Budget(1000))
         self.assertEqual((out.status, t.requests), (cp.NEEDS_HUMAN, []))
 
+    def test_a_multi_file_report_with_partial_text_coverage_is_held(self):
+        rep = conflict(("src/x.ts", "src/y.ts"))
+        self.none(rep, section("src/x.ts"))  # y.ts has no section: partial context is never sent
+        self.none(rep, section("src/y.ts") + section("docs/other.md", "merged"))
+
+    def test_a_multi_file_report_with_complete_coverage_sends_every_section(self):
+        t = ca.FakeTransport([good_reply()])
+        text = section("src/x.ts") + section("src/y.ts") + section("docs/other.md", "merged")
+        out = cp.plan(conflict(("src/x.ts", "src/y.ts")), text, "mvp-2.0", mode="propose", transport=t, budget=ca.Budget(100_000))
+        self.assertEqual(out.status, cp.PROPOSED)
+        sent = t.requests[0]["user"]
+        self.assertIn("src/x.ts", sent)
+        self.assertIn("src/y.ts", sent)
+        self.assertNotIn("docs/other.md", sent)
+
     def test_a_str_subclass_merge_text_is_refused(self):
         class T(str):
             pass
