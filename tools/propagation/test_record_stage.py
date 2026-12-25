@@ -229,6 +229,12 @@ class SerializeValidation(unittest.TestCase):
             with self.assertRaises(ValueError, msg=f"{name}={bad!r}"):
                 r.serialize(rec)
 
+    def test_an_empty_source_branch_with_a_matching_key_is_rejected_on_its_own(self) -> None:
+        rec = self.good()
+        rec["source_branch"] = ""
+        rec["key"] = p.plan_key("", SRC, "mvp-2.0", BASE)
+        self.assertEqual(r.validate_record(rec), "source_branch must be non-empty")
+
     def test_missing_extra_and_non_plain_keys_or_values_are_rejected(self) -> None:
         class S(str):
             pass
