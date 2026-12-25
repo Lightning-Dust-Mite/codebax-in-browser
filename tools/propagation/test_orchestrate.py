@@ -675,6 +675,7 @@ class GitReadFailures(unittest.TestCase):
         ):
             out, _ = self.go(fail)
             self.assertEqual((out["status"], out["targets"], out["source_tip"]), (oc.BLOCKED, [], None), fail)
+            self.assertEqual(out["release_entry"], "BLOCKED", fail)
             self.assertIn("could not be made", " ".join(out["reasons"]), fail)
             self.assertIn("git read failed", " ".join(out["reasons"]), fail)
 
@@ -684,7 +685,7 @@ class GitReadFailures(unittest.TestCase):
             by = {r["target"]: r for r in out["targets"]}
             self.assertEqual((out["status"], len(by)), (oc.BLOCKED, 3), fail)
             self.assertEqual({t: r["status"] for t, r in by.items()}, {"mvp-2.0": oc.NOOP, "mvp-2.1": oc.BLOCKED, "mvp-3.0": oc.NOOP}, fail)
-            self.assertIsNone(by["mvp-2.1"]["head"] if fail[0] == "rev-parse" else None)
+            self.assertIsNone(by["mvp-2.1"]["head"], fail)
             self.assertEqual(by["mvp-2.1"]["release_entry"], "BLOCKED", fail)
             self.assertIn("git read failed", " ".join(by["mvp-2.1"]["reasons"]), fail)
 
@@ -695,10 +696,60 @@ class GitReadFailures(unittest.TestCase):
         self.assertIn("hold sync:hold", rec["reasons"])
         self.assertIn("git read failed", " ".join(rec["reasons"]))
 
-    def test_a_git_failure_on_the_final_source_re_read_is_a_block_with_the_records_kept(self):
-        out, _ = self.go(("rev-parse", "mvp-1.1", 3, subprocess.TimeoutExpired("git", 60)))
-        self.assertEqual((out["status"], out["source_tip"], len(out["targets"])), (oc.BLOCKED, FakeGitRunner.SRC, 3))
+    def test_undecodable_git_output_is_a_block_at_the_target_and_final_stages(self):
+        bad = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+        for fail in (("rev-parse", "mvp-2.1", 3, bad), ("merge-base", "3" * 40, 2, bad)):
+            out, _ = self.go(fail)
+            rec = next(r for r in out["targets"] if r["target"] == "mvp-2.1")
+            self.assertEqual(
+                (out["status"], rec["status"], rec["head"] is None or fail[0] == "merge-base"), (oc.BLOCKED, oc.BLOCKED, True), fail
+            )
+            self.assertIn("UnicodeDecodeError", " ".join(rec["reasons"]), fail)
+        out, _ = self.go(("rev-parse", "mvp-1.1", 3, bad))
+        self.assertEqual((out["status"], out["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertIn("UnicodeDecodeError", " ".join(out["reasons"]))
+
+    def valid_requests(self):
+        tips = FakeGitRunner().tips
+        return {t: stage_for(t, tips[t]) for t in TARGETS}
+
+    def test_valid_target_evidence_without_a_failure_is_release_ready(self):
+        runner = FakeGitRunner()
+        out = oc.aggregate(
+            p.ReadOnlyGit("/nonexistent-repo", runner=runner), tp.DAG_TEXT, "mvp-1.1", self.valid_requests(), policies=policies()
+        )
+        self.assertEqual(
+            (out["status"], out["release_entry"], [r["release_entry"] for r in out["targets"]]), (oc.NOOP, "DONE", ["DONE"] * 3)
+        )
+
+    def test_a_git_failure_on_the_final_source_re_read_blocks_the_release_entry_even_with_valid_evidence(self):
+        runner = FakeGitRunner(("rev-parse", "mvp-1.1", 3, subprocess.TimeoutExpired("git", 60)))
+        out = oc.aggregate(
+            p.ReadOnlyGit("/nonexistent-repo", runner=runner), tp.DAG_TEXT, "mvp-1.1", self.valid_requests(), policies=policies()
+        )
+        self.assertEqual(
+            (out["status"], out["release_entry"], out["source_tip"], out["writes"]), (oc.BLOCKED, "BLOCKED", FakeGitRunner.SRC, [])
+        )
+        self.assertEqual([r["release_entry"] for r in out["targets"]], ["DONE"] * 3)  # kept as diagnostics, not as readiness
         self.assertIn("could not be re-read", " ".join(out["reasons"]))
+        self.assertIn("TimeoutExpired", " ".join(out["reasons"]))
+
+
+def stage_for(target: str, tip: str) -> dict:
+    """Valid stage evidence for a target at `tip`, without a repository (the same shape as `stage`)."""
+    return {
+        "version": target[4:],
+        "branch": target,
+        "candidate": tip,
+        "branch_tip": tip,
+        "holds": [],
+        "upstream": {"released": True, "final_commit": UP},
+        "contains": {"upstream": UP, "candidate": tip, "ancestor": True},
+        "ledger_sync": {"upstream": UP, "candidate": tip},
+        "required_items": ["tests"],
+        "official_rows": [],
+        "revalidation": {"tests": {"candidate": tip, "status": "PASS"}},
+    }
 
 
 class Refusals(unittest.TestCase):
