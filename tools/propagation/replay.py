@@ -187,11 +187,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source", default="mvp-1.1")
     a = ap.parse_args(argv)
     dag_path = a.dag or os.path.join(a.repo, "docs", "engineering", "VERSION-DAG.md")
-    with open(dag_path, encoding="utf-8") as f:
-        dag_text = f.read()
     try:
+        with open(dag_path, encoding="utf-8") as f:
+            dag_text = f.read()
         out = replay(a.repo, a.scratch, dag_text, a.source)
-    except (ValueError, RuntimeError, subprocess.SubprocessError) as e:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         print(json.dumps({"error": f"{type(e).__name__}: {e}"[:300]}))
         return 2  # a failed replay is not a result
     print(json.dumps(out, indent=2, sort_keys=True))
