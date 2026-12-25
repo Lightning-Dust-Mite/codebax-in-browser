@@ -28,6 +28,12 @@ import propagation as p
 import release_stage as rs
 
 HOLD, BLOCKED, WAITING, NOOP = "HOLD", "BLOCKED", "WAITING", "NOOP"
+_PLAN_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    UnicodeError,
+    p.subprocess.SubprocessError,
+)  # the plan read: a DagError or other ValueError stays a validation block
 _GIT_ERRORS = (
     OSError,
     RuntimeError,
@@ -54,12 +60,14 @@ def aggregate(
         if bad:
             return _result(BLOCKED, source_branch, None, [], [], [bad])
         plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
-    except (p.DagError, ValueError) as e:
-        return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
-    except _GIT_ERRORS as e:  # an operational git failure is a deterministic block, never an escaping exception
+    except (
+        _PLAN_GIT_ERRORS
+    ) as e:  # first: undecodable git output is a UnicodeError, which is also a ValueError (the validation handler below)
         return _result(
             BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"], release="BLOCKED"
         )
+    except (p.DagError, ValueError) as e:
+        return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
     source_tip = plan["wave_tip"]
     if not targets:
         return _result(BLOCKED, source_branch, source_tip, [], [], ["the DAG yields no downstream target"])
