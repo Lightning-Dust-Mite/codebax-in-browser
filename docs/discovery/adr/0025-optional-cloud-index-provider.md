@@ -2,69 +2,85 @@
 
 Status: PROPOSED. An independent security and privacy review precedes ACCEPTED. Nothing here is implemented, built, published or run in a browser; no live permission is granted and nothing is deployed.
 
-Base: `origin/mvp-1.1` at `37e3aa6a`. Paths are repository-relative. Evidence classes: SRC (read from this repository), DOC (a repository document), DECISION (a recorded founder decision), NOT_VERIFIED (not exercised).
+Base: `origin/mvp-1.1` at `37e3aa6a`. Paths are repository-relative. Evidence classes: SRC (read from this repository), DOC (a repository document), DECISION (a recorded founder decision), NOT_VERIFIED (not exercised or not readable from this repository).
 
-Numbering: `0022` (native companion), `0023` (PR diff mapping) and `0024` (GitLab adapter) already exist on `mvp-2.0`, `mvp-2.1` and `mvp-3.0`, and `0021` is the highest on `mvp-1.1`; this ADR takes `0025`. If another ADR merges `0025` first, this one is renumbered in its own PR.
+Numbering: `0021` is the highest on `mvp-1.1`. `0022` (native companion) exists only on `mvp-2.0`, `0023` (PR diff mapping) only on `mvp-2.1` and `0024` (GitLab adapter) only on `mvp-3.0`; no branch or open PR carries `0025`. This ADR takes `0025`; if another ADR merges `0025` first, this one is renumbered in its own PR.
 
-## 1. Authority and what this supersedes
+## 1. Authority, and exactly what this supersedes
 
-- DECISION F1 (founder, 2026-12-25; recorded in `.claude/dispatch/continuation-directive.md`, section "Founder standing rule and decisions (2026-12-25...)"): approve OSS client design and implementation of an optional SaaS provider that is off by default, opt-in per repository, uses a minimum optional host, and leaves the OSS product fully working offline. Cloud owns the server side; the extension side is owned here. No live grants, no publication.
-- This ADR supersedes ONLY these parked constraints, and only as far as the decision below needs:
-  1. `docs/discovery/adr/0008-browser-adapters-and-index-providers.md` section 6 row D ("PARKED and UNAUTHORIZED ... not a `ProviderId`"): provider D becomes a designed, off-by-default provider here. The other four constraints in that row (explicit opt-in, no silent upload, no silent switch to cloud when local fails, free local path unchanged) are kept and tightened below.
-  2. The non-goals of the same ADR (section 7): "No `optional_host_permissions`" and "D is not even designed". They are lifted for exactly one optional host, not for anything else.
-  3. `docs/discovery/FOUNDER-DECISIONS-2026-12-04.md` P2-8 "Managed cloud SaaS remains parked": superseded by DECISION F1 for the client side.
-- NOT changed: ADR-0021 (private repositories: no GitHub credential in the extension). The cloud provider does not add a GitHub credential to the client; GitHub App access is linked on the server side (Cloud ADR 0004, PROPOSED in its own repository). The published promises "never asks for a GitHub token" (`apps/website/site-content/docs/security-and-privacy.md`) stay true.
+DECISION F1 (founder, 2026-12-25), quoted from the instruction as given: "F1 approved for OSS client design and implementation in a new ADR superseding the parked scope only as needed: optional SaaS provider off by default, repo-specific opt-in, minimum optional host, OSS works fully offline. Coordinate versioned SHA-pinned interface with Cloud, no live permission grants or publication." The Cloud repository records the same decision in `docs/campaign/FOUNDER-DECISIONS.md` (NOT_VERIFIED here: another repository). Local coordination files are not authority and are not cited as such.
+
+Every clause this ADR supersedes, and no other:
+
+| Parked clause | Where | Treatment here |
+|---|---|---|
+| "D. managed cloud ... PARKED and UNAUTHORIZED ... not a `ProviderId`; no interface, no type, no design" | ADR-0008 section 6 row D | Superseded: `managed-cloud` becomes a designed, off-by-default `ProviderId`. |
+| "explicit **per-use** opt-in" | row D | RELAXED by F1 to per-repository opt-in (F1: "repo-specific opt-in"). Named here so it is not read as unchanged. |
+| "no silent upload of repository code or metadata" | row D | Kept. The snapshot key and the shard name are repository metadata that DO leave the device after opt-in; the opt-in consent states this (section 3.4). |
+| "no silent switch to cloud when local fails"; "free local path unchanged" | row D, invariants 1 and 2 | Kept unchanged. |
+| "privacy/retention/IAM/payment review" | row D | Kept as pre-ACCEPT review items (section 5). This ADR spends nothing and grants no IAM; payment and IAM live on the Cloud side. |
+| "Selection ... default A then abstain; B only if the user supplied a source; C only if configured" | invariant 4 | Extended: for an opted-in repository the cloud provider is consulted first, then A. |
+| "No new permissions, hosts, dependencies or telemetry"; "No `optional_host_permissions`"; "D is not even designed"; "No providers C or D implementation" | ADR-0008 section 7 | Lifted for exactly ONE optional host and the cloud provider's own code. Telemetry stays forbidden; provider C is unchanged. |
+| "Managed cloud SaaS remains parked" | `docs/discovery/FOUNDER-DECISIONS-2026-12-04.md` P2-8 | Superseded by F1 for the client side. |
+| `optional_host_permissions` rejected; manifest `connect-src` is exactly the two GitHub hosts | `apps/extension/src/gates/manifest-lint.ts:362`, `apps/extension/src/gates/extensionPagesCsp.ts:13` | Changed by the implementing task (section 3.3, criteria 1 and 2). |
+| "only ... two GitHub hosts"; "the extension's own pages are blocked ... from contacting any other host" | `apps/website/site-content/docs/security-and-privacy.md:15`, `:42-43` | True only while the provider is off; the implementing PR updates the page (criterion 9). |
+
+Not changed: ADR-0021 and the page line "does not work with private repositories and never asks for a GitHub token" (`security-and-privacy.md:71`). The cloud provider adds no GitHub credential to the client. **It serves PUBLIC repositories only**: for a private or unknown-visibility repository it answers `refused: policy`. Private support needs its own ADR-0021 amendment, because the snapshot key already discloses a repository's id and commit.
 
 ## 2. Context (SRC)
 
-- The manifest permits one network host: `host_permissions` is exactly `["https://codeload.github.com/*"]` and `permissions` is exactly `["offscreen"]` (`apps/extension/src/gates/manifest-lint.ts:95-96`); the lint rejects any `optional_host_permissions` ("not allowed yet", `manifest-lint.ts:362`).
-- The provider seam exists as a design (`ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote"`, ADR-0008 section 6). Every result is bound to an immutable snapshot key and checked with `checkShard`; the content script cannot tell which provider produced a shard.
-- The extension has no telemetry and persists only index data, never raw source (`docs/engineering/DATA-RETENTION.md`).
+- The manifest permits one network host: `host_permissions` is exactly `["https://codeload.github.com/*"]`, `permissions` exactly `["offscreen"]` (`manifest-lint.ts:95-96`); the extension-pages CSP is `default-src 'none'; script-src 'self'; object-src 'self'; connect-src https://codeload.github.com https://api.github.com` and a gate pins it exactly (`extensionPagesCsp.ts:13`). An optional host permission alone would not let the service worker reach another origin: the CSP must allow it too.
+- The provider seam is a design (`ProviderId = "local-ondemand" | "prebuilt-import" | "personal-remote"`, ADR-0008 section 6). Every result is bound to an immutable snapshot key and checked with `checkShard`; the content script cannot tell which provider produced a shard.
+- The extension has no telemetry and does not persist raw source-line text for convenience (`docs/engineering/DATA-RETENTION.md`); hover headers (CBXH, at most 512 bytes) are source-derived and their persistence is a separate founder question there. This ADR does not change it.
 
 ## 3. Decision
 
-1. **A new provider id `managed-cloud`** joins `ProviderId`. Its default status is `disabled-by-policy`. Without an explicit opt-in the provider is never constructed, never loaded and never reachable (its code lives in its own lazy chunk behind the ADR-0020 bundle-isolation boundary, not in the bootstrap or content script).
-2. **Per-repository opt-in.** The user enables it for one repository at a time, on the options page, with a user gesture. The setting is `chrome.storage.local` state keyed by host and repository id. There is no global "enable cloud" switch and no org-wide default.
-3. **One optional host.** The manifest gains `optional_host_permissions` with exactly one origin, the Cloud API origin (its value is a Cloud-side decision; this ADR does not name or publish it). It is requested at runtime with `chrome.permissions.request` from the opt-in gesture and removed with `chrome.permissions.remove` on the last opt-out. It is never added to `host_permissions`. `manifest-lint.ts` is changed in the implementing task to pin exactly that one optional origin and to keep rejecting any other optional host.
-4. **What leaves the device.** Only: the snapshot key (host, repository id, commit SHA, config fingerprint, analyzer id and version, schema version), the shard name wanted, and Cloud session credentials issued by Cloud. Never source text, file contents, file paths beyond the shard name, GitHub credentials, tab URLs or any identifier of other repositories. Every request is shown in a user-readable record on the options page (what, to which host, when).
-5. **Fail closed, never fail up.** On any error, refusal, timeout, identity mismatch or missing opt-in the provider returns a typed `refused` or `unresolved` result and the local provider A answers exactly as it does today. A cloud failure never selects a MORE remote provider, and a local failure never selects the cloud unless the user opted that repository in. Order for an opted-in repository: cloud first, then local; for every other repository: local only.
-6. **Responses are data and are verified like provider B (ADR-0008 section 6).** Identity (`builtFrom` equals the wanted key exactly), integrity (digest checked before decode), provenance (producer id and version, signature or pinned-digest source), analyzer compatibility (else `refused: analyzer-incompatible`), and resource bounds (size and shard-count caps before allocation). A mismatch is `stale` or `refused`, never served.
-7. **Demand-driven.** One shard per lookup need; no prefetch, no polling, no background sync (ADR-0008 invariant 5).
-8. **Offline and free path unchanged.** With the optional host denied, the network blocked or the provider disabled, every existing feature works as today. No feature is gated behind the cloud provider. An offline gate in the implementing task proves it.
+1. **A new provider id `managed-cloud`** joins `ProviderId`. Default status `disabled-by-policy`. Without an explicit opt-in the provider is never constructed, loaded or reachable (its code is its own lazy chunk behind the ADR-0020 bundle-isolation boundary, not in the bootstrap or content script).
+2. **Per-repository opt-in.** The user enables it for one repository at a time on the options page, with a user gesture and a consent text (3.4). The setting is `chrome.storage.local` state keyed by host and repository id. No global switch, no organisation-wide default.
+3. **One optional host.** `optional_host_permissions` carries exactly one origin, the Cloud API origin (a Cloud-side decision; not named or published here), requested with `chrome.permissions.request` from the opt-in gesture and removed with `chrome.permissions.remove` on the last opt-out. It is never added to `host_permissions`. The implementing task changes BOTH gates: `manifest-lint.ts` pins exactly that one optional origin, and the extension-pages CSP `connect-src` and its exact-match gate gain exactly that one origin. Residual risk (T-C7): once the CSP lists the origin, the CSP no longer blocks connections to it while the provider is off; the barrier is then the absent optional permission, the never-constructed provider and the pinned gates.
+4. **What leaves the device, and consent.** Only: the snapshot key (host, repository id, commit SHA, config fingerprint, analyzer id and version, schema version) and the shard name wanted. **A shard name can be a repository-relative file path** (`refShardName(declaringPath)`, `apps/extension/src/store/refBundle.ts:24`), so the sequence of requests is a trail of the files the user navigates; the consent text says so. Also visible to Cloud and the network by nature: the Cloud session identity, the IP address and timing, and the extension's origin header. Never sent: source text, file contents, GitHub credentials, tab URLs, anything about other repositories. Every request is shown in a user-readable record on the options page (what, to which host, when).
+5. **Fail closed, never fail up.** On any error, refusal, timeout, identity mismatch, missing opt-in, private or unknown visibility, the provider returns a typed `refused` or `unresolved` result and provider A answers as today. A cloud failure never selects a MORE remote provider; a local failure never selects the cloud unless the user opted that repository in. Order for an opted-in repository: cloud, then local; for every other repository: local only.
+6. **Responses are data, verified like provider B (ADR-0008 section 6).** Identity (`builtFrom` equals the wanted key exactly), integrity (digest checked before decode), provenance (producer id and version, signature or pinned-digest source), analyzer compatibility (else `refused: analyzer-incompatible`), resource bounds before allocation. A mismatch is `stale` or `refused`, never served. A response may contain source-derived strings (for example hover headers); persistence rules stay those of DATA-RETENTION.
+7. **Demand-driven.** One shard per lookup need; no prefetch, polling or background sync (ADR-0008 invariant 5).
+8. **Offline and the free path unchanged.** With the optional host denied, the network blocked or the provider disabled, every existing feature works as today; nothing is gated behind the cloud provider.
 
 ## 4. Contract with Cloud: versioned and SHA-pinned (DECISION F4)
 
-- Cloud depends one way on this repository (DOC: Cloud ADR 0002 "OSS dependency and contract pinning", PROPOSED in `Lightning-Dust-Mite/codebax-in-browser-cloud`): it records a reviewed OSS commit SHA, never an npm version. This repository never references Cloud code.
+- Cloud depends one way on this repository: it records a reviewed OSS commit SHA, never an npm version (Cloud ADR 0002, PROPOSED in `Lightning-Dust-Mite/codebax-in-browser-cloud`; NOT_VERIFIED here). This repository never references Cloud code.
 - The wire contract is a versioned `/v1` owned by Cloud. The client declares the (analyzer, schemaVersion) pairs it supports; the server serves only those, otherwise `analyzer-incompatible`.
 - OSS-side deliverables the pin needs (each its own reviewed PR, none started by this ADR): an importable contract module (snapshot key schema, `keyString`, `checkShard`, shard codecs) and a tagged headless Node entry that runs the existing `indexSnapshot` for TypeScript and Python. Until they exist the Cloud side is blocked on exactly those two items.
-- Contract tests: the existing golden vectors and shard-codec tests run against the pinned SHA; a byte-identity test (Cloud output equals local output for the same key) lives on the Cloud side.
+- Contract tests: the existing golden vectors and shard-codec tests run against the pinned SHA; the byte-identity test (Cloud output equals local output for the same key) lives on the Cloud side.
 
-## 5. Security and privacy review items (to be closed before ACCEPTED)
+## 5. Security and privacy review items (closed before ACCEPTED)
 
 - T-C1 credential custody: Cloud session credentials stay in the service worker, never in a content script or page-reachable message; per-request tokens are not persisted beyond their lifetime.
-- T-C2 confused deputy and cross-repository leakage: a cached or fetched shard is keyed by tenant and repository; opting out of one repository never reveals or deletes another's state.
-- T-C3 revocation: opt-out and uninstall remove the optional host permission and local cloud state; server-side loss of access and removal of derived artifacts within 24 h are Cloud's F3 obligations, referenced and not duplicated here.
+- T-C2 cross-repository leakage: state and any cached shard are keyed by tenant and repository; opting out of one repository never reveals or deletes another's.
+- T-C3 revocation: opt-out and uninstall remove the optional host permission and local cloud state; server-side loss of access and removal of derived artifacts within 24 hours are Cloud's F3 obligations, referenced and not duplicated here.
 - T-C4 hostile responses: bounds, digest, identity and analyzer checks before any decode; no code is ever executed from a response.
-- T-C5 consent record: the user-readable request log is complete and cannot be disabled while the provider is on.
-- T-C6 store policy: the Chrome Web Store disclosure of an optional host and any data handling is a publication step (founder level, NOT part of this ADR).
+- T-C5 consent record: the request log is complete and cannot be disabled while the provider is on.
+- T-C6 publication: the Chrome Web Store disclosure of an optional host and data handling is a publication step (founder level), not part of this ADR.
+- T-C7 CSP residual risk (section 3.3), and the privacy/retention/IAM/payment review inherited from ADR-0008 row D.
 
-## 6. Acceptance criteria for the implementing tasks (all offline-testable unless marked)
+## 6. Acceptance criteria for the implementing tasks (offline-testable unless marked)
 
-1. `manifest-lint` accepts exactly one optional origin and rejects a second one or any `host_permissions` change.
-2. With no opt-in, the provider module is not loaded (bundle-isolation test) and no network request is made (fake transport sees zero calls).
-3. Fail-closed table test: every refusal class leaves provider A's answer unchanged and never triggers another remote provider.
-4. Offline gate: with the host denied and the network blocked, the full existing lookup journey passes unchanged.
-5. Request-log test: every request to the cloud host is recorded with what and to whom; a request with no record fails the test.
-6. Contract test against the pinned SHA golden vectors. A live Cloud round trip is NOT_RUN until Cloud has a deployed environment and a founder-approved grant.
-7. Privacy: a payload-shape test proves no field outside section 3.4 can be sent.
+1. `manifest-lint` accepts exactly one optional origin; rejects a second one and any `host_permissions` change.
+2. The extension-pages CSP gate accepts exactly the current policy plus that one origin in `connect-src` and nothing else.
+3. With no opt-in the provider module is not loaded (bundle-isolation test) and a fake transport sees zero calls.
+4. Fail-closed table test: every refusal class, including private or unknown visibility, leaves provider A's answer unchanged and never triggers another remote provider.
+5. Offline gate: with the host denied and the network blocked, the full existing lookup journey passes unchanged.
+6. Request-log test: every request to the cloud host is recorded (what, to whom); an unrecorded request fails the test. The consent text names the repository-path trail.
+7. Payload-shape test: no field outside section 3.4 can be sent; no source text, GitHub credential or tab URL is reachable from the send path.
+8. Last opt-out calls `chrome.permissions.remove` and clears the repository's cloud state; opting out of repository X leaves repository Y's state and cache unchanged (T-C2); credentials are unreachable from a content-script message (T-C1).
+9. The website security page statements about "two GitHub hosts" and blocked other hosts are updated in the same PR and a docs check pins their wording to the provider-off behaviour.
+10. Contract test against the pinned SHA golden vectors. A live Cloud round trip is NOT_RUN until Cloud has a deployed environment and a founder-approved grant.
 
 ## 7. Explicit non-goals and what stays held
 
-- No code, manifest change, UI, publication, tag, deployment, live grant or Cloud-side change in this PR. The Cloud API host name, authentication UX and signature scheme are decided on the Cloud side (Cloud ADR 0004 and 0006) and referenced here by number only.
-- Provider C (personal remote engine) is unchanged and still interface-only.
-- CIB-42 real 100 cycles and cancel timing, Decision N, and release readiness are unrelated and unchanged; `READY_FOR_RELEASE` stays false.
+- No code, manifest or CSP change, UI, website edit, publication, tag, deployment, live grant or Cloud-side change in this PR. The Cloud API host name, authentication UX and signature scheme are Cloud decisions (Cloud ADR 0004 and 0006), referenced by number only.
+- Provider C is unchanged and still interface-only. Private-repository support is out of scope (section 1).
+- CIB-42 real 100 cycles and cancel timing, Decision N and release readiness are unrelated and unchanged; `READY_FOR_RELEASE` stays false.
 
 ## 8. Consequences and follow-ups
 
-- Opens implementing tasks: provider seam type and `managed-cloud` stub (off by default), options-page opt-in and request log, optional-host manifest and lint change, contract module and headless entry (for the SHA pin), offline and bundle-isolation gates.
-- Risk: an optional host and a network provider enlarge the attack surface; mitigated by default-off, per-repository opt-in, one host, data-only verified responses and the review items in section 5.
+- Opens implementing tasks: provider seam type and `managed-cloud` stub (off by default); options-page opt-in, consent text and request log; optional-host manifest, CSP and lint changes; website page update; contract module and headless entry for the SHA pin; offline and bundle-isolation gates.
+- Risk: an optional host and a network provider enlarge the attack surface; mitigated by default-off, per-repository opt-in, one host, public repositories only, data-only verified responses and the review items in section 5.
