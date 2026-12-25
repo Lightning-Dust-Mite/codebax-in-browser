@@ -92,14 +92,14 @@ def _verify(request: object, expected: object) -> Result:
         return Result(BLOCKED, (), ("expected version and branch must be exact text, with branch mvp-<version>",))
     if not _eq(r.get("version"), ev) or not _eq(r.get("branch"), eb):
         return Result(BLOCKED, (), (f"the request does not name the expected target (version {ev}, branch {eb})",))
-    policy, why = _policy(expected.get("policy"))
-    if policy is None:
-        return Result(BLOCKED, (), (f"no valid version policy chosen independently of the evidence: {why}",))
     holds = r.get("holds")
     if not isinstance(holds, list) or not all(type(h) is str for h in holds):
         return Result(BLOCKED, (), ("holds must be a list of names",))
     if holds:
         return Result(HOLD, (), tuple(f"hold {h}"[:200] for h in sorted(set(holds))))
+    policy, why = _policy(expected.get("policy"))
+    if policy is None:
+        return Result(BLOCKED, (), (f"no valid version policy chosen independently of the evidence: {why}",))
     candidate, tip = r.get("candidate"), r.get("branch_tip")
     if not _sha(candidate) or not _sha(tip):
         return Result(BLOCKED, (), ("candidate and branch_tip must be full lowercase 40-hex SHAs",))
