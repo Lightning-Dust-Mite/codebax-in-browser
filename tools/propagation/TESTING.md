@@ -18,11 +18,12 @@ Nothing is silently counted as passed. An absent optional module is printed as `
 A selected module that defines no tests is `EMPTY` and fails. A module whose tests were all skipped is `ALL_SKIPPED` and is never a
 pass, even with `--allow-skips` (which only tolerates some skipped tests next to executed ones). A module name already loaded from a
 different file than the selected one is `REFUSED` and fails before any of its tests run. The last line is
-`RESULT <PASS|FAIL|SKIPPED> exit=<n> modules_run=… tests=… failed=… skipped=… not_run=… missing_required=… empty=… all_skipped=… refused=…`.
+`RESULT <PASS|PASS_WITH_SKIPS|FAIL|SKIPPED> exit=<n> modules_selected=… modules_run=… tests=… failed=… skipped=… not_run=… missing_required=… empty=… all_skipped=… refused=…`.
+`modules_selected` is the files found for this run; `modules_run` is the modules actually handed to the test runner (a `REFUSED` module is selected but not run). `PASS_WITH_SKIPS` is the exit-0 result when `--allow-skips` accepted some skipped tests.
 
 | Exit | Meaning |
 | ---- | ------- |
-| 0 | everything selected ran and passed, no skips |
+| 0 | everything selected ran and passed: `PASS` with no skips, or `PASS_WITH_SKIPS` when `--allow-skips` accepted some skipped tests |
 | 1 | a test failed or errored (including an import error), a selected module is `EMPTY`, or a module origin is `REFUSED` |
 | 2 | usage error, or a required module is missing |
 | 3 | tests were skipped (partial skips can be allowed with `--allow-skips`; they are still reported) or a module was `ALL_SKIPPED` |
