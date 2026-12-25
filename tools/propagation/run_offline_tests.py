@@ -7,16 +7,22 @@ gates, the fake-transport Claude API adapter and, when they exist in this checko
 Hosted CI (`.github/workflows/ci.yml`) does not run these tests, so this runner is the repo-local entrypoint for them.
 
 Guarantees:
-- No network: socket connects and name lookups raise while the tests run, so a test that tries to reach out fails instead of
-  silently using the network. No test here talks to a model or a hosted service.
+- No network, in process only: while the tests run, Python-level socket connects and name lookups raise, so an audited test that
+  tries to reach out fails instead of silently using the network. This is a guard on the `socket` module in this interpreter, not an
+  OS sandbox: it does not restrict other I/O, and it does not cover subprocesses (the tests that run local `git` start a child
+  process that is not guarded). No test in the audited suites talks to a model or a hosted service.
 - No deletion: the runner removes nothing. Some tests build throwaway git repositories under the system temp directory; those are
   left in place by design, as in the test modules themselves.
 - Fail-closed accounting: a required module that is missing is an error; an optional module that is absent is reported NOT_RUN and
   is never counted as passed; a skipped test is reported and fails the run unless --allow-skips is given.
+- Evidence is real: a selected module that defines no tests (EMPTY) or whose tests were all skipped (ALL_SKIPPED) is never a pass,
+  not even with --allow-skips; a module name already loaded from a different file than the selected one is REFUSED before any of
+  its tests run, so a stale same-name module from another checkout cannot stand in for the selected file.
 
-Exit status: 0 everything selected ran and passed with no skips; 1 a test failed or errored (including an import error);
-2 usage error or a required module is missing; 3 tests were skipped (without --allow-skips); 4 an optional module is absent
-and --require-all was given. When several apply, the lowest-numbered failure kind above wins (1, then 2, then 4, then 3).
+Exit status: 0 everything selected ran and passed with no skips; 1 a test failed or errored (including an import error), a selected
+module is EMPTY, or a module origin is REFUSED; 2 usage error or a required module is missing; 3 tests were skipped (without
+--allow-skips) or a module was ALL_SKIPPED; 4 an optional module is absent and --require-all was given. When several apply, the
+lowest-numbered failure kind above wins (1, then 2, then 4, then 3).
 """
 
 from __future__ import annotations
@@ -102,16 +108,30 @@ def run(
     for name in absent:
         print(f"NOT_RUN {name} (absent in this checkout; not counted as passed)", file=stream)
 
-    tests = skipped = bad = 0
-    if directory not in sys.path:
+    tests = skipped = bad = empty = refused = all_skipped = 0
+    if not sys.path or sys.path[0] != directory:
         sys.path.insert(0, directory)
     with no_network():
         for name in selected:
+            loaded = sys.modules.get(name)
+            if loaded is not None:
+                origin = getattr(loaded, "__file__", None)
+                wanted = os.path.realpath(os.path.join(directory, name + ".py"))
+                if not isinstance(origin, str) or os.path.realpath(origin) != wanted:
+                    refused += 1
+                    print(f"REFUSED {name}: already loaded from {origin}, not from {wanted}; its tests did not run", file=stream)
+                    continue
             suite = unittest.TestLoader().loadTestsFromName(name)
             result = unittest.TextTestRunner(stream=stream, verbosity=1).run(suite)
             tests += result.testsRun
             skipped += len(result.skipped)
             bad += len(result.failures) + len(result.errors) + len(result.unexpectedSuccesses)
+            if result.testsRun == 0:
+                empty += 1
+                print(f"EMPTY {name}: the module defines no tests; an empty selected suite is not a pass", file=stream)
+            elif len(result.skipped) == result.testsRun:
+                all_skipped += 1
+                print(f"ALL_SKIPPED {name}: every test was skipped; no test of this module ran", file=stream)
             for case, why in result.skipped:
                 print(f"SKIPPED {case.id()}: {why}", file=stream)
             print(
@@ -119,20 +139,20 @@ def run(
                 file=stream,
             )
 
-    if bad:
+    if bad or empty or refused:
         status = FAILED
     elif missing_required:
         status = USAGE
     elif absent and require_all:
         status = ABSENT
-    elif skipped and not allow_skips:
+    elif all_skipped or (skipped and not allow_skips):
         status = SKIPPED
     else:
         status = OK
     word = {OK: "PASS", FAILED: "FAIL", USAGE: "FAIL", SKIPPED: "SKIPPED", ABSENT: "FAIL"}[status]
     print(
         f"RESULT {word} exit={status} modules_run={len(selected)} tests={tests} failed={bad} skipped={skipped} "
-        f"not_run={len(absent)} missing_required={len(missing_required)}",
+        f"not_run={len(absent)} missing_required={len(missing_required)} empty={empty} all_skipped={all_skipped} refused={refused}",
         file=stream,
     )
     return status
