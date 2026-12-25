@@ -467,15 +467,19 @@ class SizeBoundBeforeCopy(unittest.TestCase):
     def test_a_huge_list_or_dict_is_refused_before_any_copy_is_allocated(self):
         import tracemalloc
 
-        huge_list = [0] * 5_000_000  # a copy of this would allocate about 40 MB
-        huge_dict = dict.fromkeys(map(str, range(1_000_000)), 0)  # and this one tens of MB
+        # Large enough that a full shallow copy would clearly exceed the 1 MB threshold (300k list slots are about 2.4 MB, 150k dict items
+        # several MB), small enough to stay light on a small runner.
+        huge_list = [0] * 300_000
+        huge_dict = dict.fromkeys(map(str, range(150_000)), 0)
         for name, value in (("list", huge_list), ("dict", huge_dict), ("nested", {"a": huge_list})):
             tracemalloc.start()
-            tracemalloc.reset_peak()
-            with self.assertRaises(ValueError):
-                oc._plain(value)
-            _, peak = tracemalloc.get_traced_memory()
-            tracemalloc.stop()
+            try:
+                tracemalloc.reset_peak()
+                with self.assertRaises(ValueError):
+                    oc._plain(value)
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()  # always stop tracing, even when an assertion fails, so later tests are not slowed
             self.assertLess(peak, 1_000_000, f"{name}: refusing a huge container must not copy it (peak {peak} bytes)")
 
     def test_a_container_exactly_at_the_budget_still_copies(self):
