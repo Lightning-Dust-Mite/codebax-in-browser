@@ -141,6 +141,8 @@ export async function run(env) {
       "soft-nav-open-file-directly-works",
     ])
       step(id, "NOT_VERIFIED", why);
+    // A check that could not run its own controls must not let the run pass: fail, and name the control that was not met.
+    assertion("soft-nav-fail-closed", false, { unmet: controls.unmet, entryEvents, judged: false });
     return;
   }
 
