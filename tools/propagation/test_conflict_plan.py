@@ -103,6 +103,65 @@ class NoModelCall(unittest.TestCase):
         self.assertEqual((out.status, t.requests), (cp.NEEDS_HUMAN, []))
 
 
+def section(path, header="changed in both"):
+    sha = "a" * 40
+    return f"{header}\n  base 100644 {sha} {path}\n  our  100644 {sha} {path}\n  their 100644 {sha} {path}\n@@ -1 +1 @@\n-old\n+new\n"
+
+
+class ReportIsNotTrusted(unittest.TestCase):
+    def none(self, rep, text=TEXT):
+        t = ca.FakeTransport([good_reply()] * 2)
+        out = cp.plan(rep, text, "mvp-2.0", mode="propose", transport=t, budget=ca.Budget(100_000))
+        self.assertEqual((out.status, out.proposal, t.requests), (cp.NEEDS_HUMAN, None, []), out)
+
+    def test_a_hand_built_forbidden_file_is_not_sent_even_if_the_report_lists_none(self):
+        self.none(cr.Report(cr.CONFLICT, (".github/workflows/ci.yml",), (), "x"), section(".github/workflows/ci.yml"))
+
+    def test_clean_with_files_is_not_clean(self):
+        self.none(cr.Report("CLEAN", ("a.txt",), (), "x"))
+
+    def test_a_forged_status_string_is_not_trusted(self):
+        class S(str):
+            def __eq__(self, o):
+                return True
+
+            __hash__ = str.__hash__
+
+        self.none(cr.Report(S("CLEAN"), (), (), "x"))
+        self.none(cr.Report(S("CONFLICT"), ("src/x.ts",), (), "x"))
+
+    def test_a_bare_string_or_str_subclass_in_files_is_refused(self):
+        class P(str):
+            pass
+
+        self.none(cr.Report(cr.CONFLICT, "src/x.ts", (), "x"))
+        self.none(cr.Report(cr.CONFLICT, (P("src/x.ts"),), (), "x"))
+        self.none(cr.Report(cr.CONFLICT, ["src/x.ts"], (), "x"))
+
+    def test_a_forbidden_section_in_the_merge_text_is_never_sent(self):
+        text = section("a.txt") + section(".github/workflows/ci.yml", "merged")
+        self.none(cr.Report(cr.CONFLICT, ("a.txt",), (), "x"), text)
+
+    def test_unrelated_sections_are_dropped_before_the_call(self):
+        t = ca.FakeTransport([good_reply()])
+        text = section("src/x.ts") + section("docs/other.md", "merged")
+        out = cp.plan(conflict(), text, "mvp-2.0", mode="propose", transport=t, budget=ca.Budget(100_000))
+        self.assertEqual(out.status, cp.PROPOSED)
+        self.assertIn("src/x.ts", t.requests[0]["user"])
+        self.assertNotIn("docs/other.md", t.requests[0]["user"])
+
+    def test_text_that_does_not_cover_the_conflicted_files_is_not_sent(self):
+        self.none(conflict(), section("docs/other.md"))
+        self.none(conflict(), "stray line\n" + section("src/x.ts"))
+        self.none(conflict(), "")
+
+    def test_a_str_subclass_merge_text_is_refused(self):
+        class T(str):
+            pass
+
+        self.none(conflict(), T(TEXT))
+
+
 class Proposed(unittest.TestCase):
     def test_a_valid_patch_is_proposed_never_applied_and_stays_held(self):
         out, t, b = run(conflict())
