@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -126,9 +128,13 @@ class ReportCase(unittest.TestCase):
     def test_gate_floors_are_exact(self):
         base = {k: 0 for k in report.COUNTERS}
         ok = report.metrics(base | {"def_correct": 99, "def_wrong": 1, "def_total": 100, "ref_tp": 99, "ref_fp": 1, "ref_fn": 6})
-        self.assertEqual(ok["gates"], {"def_precision": "PASS", "ref_precision": "PASS", "ref_recall": "FAIL"})
+        # A raw ratio at or above its floor is not a pass: the confidence bound is not computed here (CIB-220 CB03-T01).
+        self.assertEqual(ok["gates"], {"def_precision": "NOT_VERIFIED", "ref_precision": "NOT_VERIFIED", "ref_recall": "FAIL"})
+        self.assertEqual(sorted(ok["gate_reasons"]), ["def_precision", "ref_precision"])
+        self.assertIn("confidence", ok["gate_reasons"]["def_precision"])
         low = report.metrics(base | {"def_correct": 98, "def_wrong": 2, "def_total": 100, "ref_tp": 95, "ref_fp": 5, "ref_fn": 5})
-        self.assertEqual(low["gates"], {"def_precision": "FAIL", "ref_precision": "FAIL", "ref_recall": "PASS"})
+        self.assertEqual(low["gates"], {"def_precision": "FAIL", "ref_precision": "FAIL", "ref_recall": "NOT_VERIFIED"})
+        self.assertEqual(low["def_precision"], 0.98)  # the raw ratios and the numeric floors are unchanged
 
     def test_provenance_is_passed_in_and_required(self):
         p = self.build(run_evidence_id=None)["provenance"]
@@ -234,3 +240,78 @@ class ConvertedLabelsEndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SCORE = Path(__file__).with_name("score.py")
+
+
+def sparse_fixture(root: Path, wrong: int = 1, total: int = 100) -> Path:
+    """`total` usages of one function, `wrong` of them resolved to another definition; every reference found."""
+    (root / "m.py").write_text("def f(x):\n    return x\n\ng = 0\n" + "f(1)\n" * total, encoding="utf-8")
+    first = 5
+    labels = {
+        "symbols": [
+            {
+                "id": "a",
+                "lang": "py",
+                "kind": "function",
+                "split": "dev",
+                "def": loc("m.py", 1, "f"),
+                "refs": [loc("m.py", first + i, "f") for i in range(total)],
+            }
+        ]
+    }
+    (root / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+    defs = {f"m.py:{first + i}:0": ("m.py:4:0" if i < wrong else "m.py:1:4") for i in range(total)}
+    refs = [f"m.py:{first + i}:0" for i in range(total)]
+    results = root.parent / (root.name + "-results.json")
+    results.write_text(json.dumps({"a": {"definitions": defs, "references": refs}}), encoding="utf-8")
+    return results
+
+
+class ScoreCliReportCase(unittest.TestCase):
+    """The real score.py command line, JSON and Markdown report, with no symbol repository or role mapping available."""
+
+    def run_cli(self, wrong: int, total: int, evidence_id: str | None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "fx"
+            root.mkdir()
+            results = sparse_fixture(root, wrong, total)
+            out_json, out_md = Path(tmp) / "r.json", Path(tmp) / "r.md"
+            cmd = [sys.executable, "-B", str(SCORE), str(root), str(results), "--report-json", str(out_json), "--report-md", str(out_md)]
+            cmd += ["--engine-id", "eng-1", "--generated-at", "2026-12-25T00:00:00Z", "--labels-artifact-id", "corpus-labels/1:abc"]
+            if evidence_id is not None:
+                cmd += ["--run-evidence-id", evidence_id]
+            subprocess.run(cmd, check=True, capture_output=True, text=True)
+            return json.loads(out_json.read_text(encoding="utf-8")), out_md.read_text(encoding="utf-8")
+
+    def test_99_of_100_with_a_run_evidence_id_is_not_a_pass_in_json_or_markdown(self):
+        doc, md = self.run_cli(wrong=1, total=100, evidence_id="run-7")
+        overall = doc["overall"]
+        self.assertEqual(overall["def_precision"], 0.99)  # the raw ratio is preserved
+        self.assertEqual(doc["gate_thresholds"], report.GATES)  # so are the numeric floors
+        self.assertEqual(doc["verification"], "FROM_RUN_EVIDENCE")  # the run evidence is still named
+        self.assertEqual(overall["gates"]["def_precision"], "NOT_VERIFIED")
+        self.assertNotIn("PASS", overall["gates"].values())
+        self.assertIn("mappings", overall["gate_reasons"]["def_precision"])
+        self.assertNotIn("PASS", md)
+        self.assertIn("| def_precision | >= 99% | NOT_VERIFIED |", md)
+        self.assertIn("repository and main-sample role", md)
+
+    def test_the_same_numbers_without_a_run_evidence_id_are_not_verified_too(self):
+        doc, md = self.run_cli(wrong=1, total=100, evidence_id=None)
+        self.assertEqual(doc["verification"], "NOT_VERIFIED")
+        self.assertNotIn("PASS", doc["overall"]["gates"].values())
+        self.assertNotIn("PASS", md)
+
+    def test_a_large_clean_control_is_still_not_a_pass_without_the_mappings(self):
+        doc, md = self.run_cli(wrong=0, total=400, evidence_id="run-8")
+        self.assertEqual(doc["overall"]["def_precision"], 1.0)
+        self.assertEqual(set(doc["overall"]["gates"].values()), {"NOT_VERIFIED"})
+        self.assertNotIn("PASS", md)
+
+    def test_a_ratio_below_the_floor_stays_a_fail_with_its_raw_value(self):
+        doc, md = self.run_cli(wrong=5, total=100, evidence_id="run-7")
+        self.assertEqual(doc["overall"]["def_precision"], 0.95)
+        self.assertEqual(doc["overall"]["gates"]["def_precision"], "FAIL")
+        self.assertIn("| def_precision | >= 99% | FAIL |", md)
