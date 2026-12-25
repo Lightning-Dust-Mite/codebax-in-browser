@@ -434,25 +434,23 @@ def _propose(
         except Exception as e:  # noqa: BLE001 - any transport failure is a refusal, never a crash of the agent
             budget.charge(reserved)  # the call may have been made and billed before it failed: charge the full reservation
             return Refusal(f"the transport failed ({type(e).__name__})", HOLD_NEEDS_HUMAN)
-        try:
+        try:  # every read of the reply, including the nested usage counters and the text, is inside the guard
             usage = reply.get("usage") if isinstance(reply, Mapping) else None
+            t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
+            t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
+            text_len = len(str(reply.get("text", ""))) if isinstance(reply, Mapping) else 0
         except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
             budget.charge(reserved)
             return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
-        t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
-        t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
+        text_tokens = -(-text_len // 4)
         if not all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in (t_in, t_out)):
             # Unknown usage is charged the full reservation (worst case): a reply without a count never makes the budget look bigger.
-            t_in, t_out = estimate_tokens(request), int(request["max_output_tokens"])
+            # The returned text still counts: an estimate above the allowance is charged and refused below.
+            t_in, t_out = estimate_tokens(request), max(int(request["max_output_tokens"]), text_tokens)
         else:
             # A reported count never lowers the charge below what was actually sent and received (a transport that under-reports).
             t_in = max(int(t_in), estimate_tokens(request))  # type: ignore[arg-type]
-            try:
-                text_len = len(str(reply.get("text", "")))  # type: ignore[union-attr]
-            except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
-                budget.charge(reserved)
-                return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
-            t_out = max(int(t_out), -(-text_len // 4))  # type: ignore[arg-type]
+            t_out = max(int(t_out), text_tokens)  # type: ignore[arg-type]
         actual = int(t_in) + int(t_out)  # type: ignore[arg-type]
         before = budget.spent
         tokens_in, tokens_out = tokens_in + int(t_in), tokens_out + int(t_out)  # type: ignore[arg-type]
