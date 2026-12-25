@@ -155,6 +155,23 @@ class ReportIsNotTrusted(unittest.TestCase):
         self.none(conflict(), "stray line\n" + section("src/x.ts"))
         self.none(conflict(), "")
 
+    def test_a_forbidden_file_in_files_is_refused_even_when_the_text_covers_only_others(self):
+        self.none(cr.Report(cr.CONFLICT, ("a.txt", ".github/workflows/ci.yml"), (), "x"), section("a.txt"))
+
+    def test_an_entry_line_inside_a_body_does_not_make_a_section_cover_a_file(self):
+        sha = "a" * 40
+        sneaky = f"merged\n  result 100644 {sha} docs/other.md\n@@ -1 +1 @@\n  our  100644 {sha} src/x.ts\n"
+        self.none(conflict(), sneaky)
+
+    def test_a_str_subclass_mode_is_not_trusted(self):
+        class M(str):
+            def __ne__(self, o):
+                return False
+
+        t = ca.FakeTransport([good_reply()])
+        out = cp.plan(conflict(), TEXT, "mvp-2.0", mode=M("disabled"), transport=t, budget=ca.Budget(1000))
+        self.assertEqual((out.status, t.requests), (cp.NEEDS_HUMAN, []))
+
     def test_a_str_subclass_merge_text_is_refused(self):
         class T(str):
             pass
