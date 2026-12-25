@@ -67,6 +67,11 @@ def aggregate(
 _COLLECTIONS = (list, tuple, set, frozenset)  # exact types only: a subclass can change what each iteration yields
 
 
+def _exact(value: object, types: tuple[type, ...]) -> bool:
+    """Exact-type membership by IDENTITY: `type(x) in (...)` compares with ==, which a metaclass can forge."""
+    return any(type(value) is t for t in types)
+
+
 def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[dict[str, tuple[str, ...]], tuple[str, ...], str | None]:
     """Materialise the hold inputs ONCE and validate the copies, so a hold that cannot be read is never dropped: labels must be a mapping of
     exact-str real target names to an exact list, tuple, set or frozenset of exact-str names, implicit holds an exact collection of
@@ -78,13 +83,13 @@ def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[
         for k, v in list(labels.items()):  # one pass over the caller's mapping
             if type(k) is not str or k not in targets:
                 return {}, (), f"labels name {k!r}, which is not a downstream target of this source (a typo would drop a hold)"
-            if type(v) not in _COLLECTIONS:
+            if not _exact(v, _COLLECTIONS):
                 return {}, (), f"the labels of {k} must be a list, tuple or set of names (a bare string or iterator would drop a hold)"
             vals = tuple(v)  # one pass over the caller's collection; everything below uses this copy
             if not all(type(x) is str for x in vals):
                 return {}, (), f"the labels of {k} must all be strings"
             out[k] = vals
-    if type(implicit) not in _COLLECTIONS:
+    if not _exact(implicit, _COLLECTIONS):
         return {}, (), "implicit_holds must be a list, tuple or set of non-empty strings"
     imp = tuple(implicit)
     if not all(type(x) is str and x for x in imp):
@@ -114,7 +119,16 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "plan_key": item["key"],
             "evidence": (),
         }
-    request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None  # read ONCE
+    try:
+        request = stage_requests.get(target) if isinstance(stage_requests, Mapping) else None  # read ONCE
+    except Exception as e:  # noqa: BLE001 - an unreadable stage request is a deterministic block, never an escaping exception
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"the stage request is unreadable ({type(e).__name__})"],
+            "evidence": (),
+        }
     if request is None or not isinstance(request, Mapping):
         return {
             **rec,
@@ -125,7 +139,10 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
         }
     if type(request) is not dict:  # a Mapping subclass can answer get() and []/keys() differently: not evidence
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": ["the evidence is not a plain dict"], "evidence": ()}
-    snap = dict(request)  # one snapshot; every field below is read from it, never from the caller's object again
+    try:
+        snap = _plain(request)  # one deep snapshot of plain data; verify_stage never sees a caller-controlled nested object
+    except ValueError as e:
+        return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": [f"the evidence is not plain data: {e}"], "evidence": ()}
     declared = snap.get("holds")
     if type(declared) is not list or not all(type(x) is str for x in declared):
         return {
@@ -151,6 +168,41 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
     return {**rec, "status": NOOP, "release_entry": res.status, "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
+
+
+MAX_DEPTH, MAX_NODES = 8, 5000
+
+
+def _room(container: Any, budget: list[int]) -> None:
+    """Refuse a container that cannot fit in the remaining node budget, from its exact length, before anything is copied. Only called on an
+    exact list or dict, whose len() runs no caller code."""
+    if len(container) > budget[0]:
+        raise ValueError("too deep or too large")
+
+
+def _plain(value: object, depth: int = 0, budget: list[int] | None = None) -> Any:
+    """A deep copy made only of exact dict (exact-str keys), list, str, int, bool and None. Anything else (a subclass, a tuple, a float, a
+    cycle, too deep or too large) is refused, so nothing a caller controls is read again after this copy."""
+    if budget is None:
+        budget = [MAX_NODES]
+    budget[0] -= 1
+    if budget[0] < 0 or depth > MAX_DEPTH:
+        raise ValueError("too deep or too large")
+    t = type(value)
+    if t is str or t is int or t is bool or value is None:
+        return value
+    if t is list:
+        _room(value, budget)  # the size is checked BEFORE any element is visited or copied
+        return [_plain(x, depth + 1, budget) for x in value]  # an exact list runs no caller code while it is iterated
+    if t is dict:
+        _room(value, budget)
+        out = {}
+        for k, v in value.items():
+            if type(k) is not str:
+                raise ValueError("a key is not an exact str")
+            out[k] = _plain(v, depth + 1, budget)
+        return out
+    raise ValueError("a value of another type is not plain data")  # never format the foreign type: its name could be hostile
 
 
 def _drift(rec: dict, why: str) -> dict:
