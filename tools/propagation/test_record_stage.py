@@ -216,6 +216,8 @@ class SerializeValidation(unittest.TestCase):
             ("merge_commit", HEAD),
             ("merge_commit", BASE),
             ("merge_commit", SRC),
+            ("source_branch", ""),
+            ("head", BASE),
             ("source_sha", "z" * 40),
             ("target", "mvp-2.1"),
             ("key", "x"),
