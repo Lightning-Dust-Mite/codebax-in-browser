@@ -618,6 +618,50 @@ class PreambleAndCharges(unittest.TestCase):
             self.assertEqual((out.hold, len(t.requests)), (a.HOLD_NEEDS_HUMAN, 1), bad)
             self.assertEqual(b.spent, self.reserved_for(t), bad)
 
+    def test_a_counter_value_that_raises_when_compared_is_charged_the_reservation_once(self):
+        class Hostile(int):
+            def __ge__(self, other):
+                raise RuntimeError("hostile compare")
+
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": {"input_tokens": Hostile(1), "output_tokens": 1}}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        assert isinstance(out, a.Refusal)
+        self.assertEqual((out.hold, len(t.requests), b.spent), (a.HOLD_NEEDS_HUMAN, 1, self.reserved_for(t)))
+
+    def test_the_reply_text_is_read_once_and_the_measured_text_is_the_validated_text(self):
+        good, other = json.dumps(conflict()), json.dumps(conflict(files=("src/other.ts",)))
+
+        class Unstable(dict):
+            reads = 0
+
+            def get(self, key, default=None):
+                if key == "text":
+                    Unstable.reads += 1
+                    return good if Unstable.reads == 1 else other
+                return super().get(key, default)
+
+            def __getitem__(self, key):
+                if key == "text":
+                    Unstable.reads += 1
+                    return other
+                return super().__getitem__(key)
+
+        b = a.Budget(10**6)
+        t = a.FakeTransport([Unstable(usage={"input_tokens": 1, "output_tokens": 1})])
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts", "src/other.ts"])
+        assert isinstance(out, a.Proposal)
+        self.assertEqual((Unstable.reads, out.payload["files"], len(t.requests)), (1, ["src/x.ts"], 1))
+        self.assertGreater(b.spent, 0)
+        self.assertLessEqual(b.spent, self.reserved_for(t))
+
+    def test_a_non_text_reply_text_keeps_its_real_type_and_is_refused(self):
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": [json.dumps(conflict())], "usage": {"input_tokens": 1, "output_tokens": 1}}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertGreater(b.spent, 0)
+
     def test_a_reply_without_usage_cannot_hide_text_above_the_output_allowance(self):
         limit = a.MAX_OUTPUT_TOKENS["conflict"]
         big = "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * limit + 400) + "\n"
