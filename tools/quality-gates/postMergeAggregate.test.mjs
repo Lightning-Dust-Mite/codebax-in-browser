@@ -16,6 +16,8 @@ const expected = () => ({
   events: ["push", "schedule"],
   requiredJobs: ["real-chrome", "report-receipt"],
   aggregateJob: "post-merge-aggregate",
+  branch: "main",
+  repository: "Lightning-Dust-Mite/codebax-in-browser",
 });
 const job = (name, over = {}) => ({
   name,
@@ -45,6 +47,9 @@ const good = () => ({
     event: "push",
     headSha: CAND,
     status: "completed",
+    headBranch: "main",
+    repository: "Lightning-Dust-Mite/codebax-in-browser",
+    headRepository: "Lightning-Dust-Mite/codebax-in-browser",
   },
   jobs: [
     job("real-chrome"),
@@ -53,6 +58,7 @@ const good = () => ({
   ],
   report: report(),
   reportHeadSha: CAND,
+  reportRunId: 42,
 });
 const withChange = (fn) => {
   const x = good();
@@ -143,6 +149,26 @@ test("the wrong workflow name, the wrong workflow file and a non-main event each
   }
 });
 
+test("a push run on another branch cannot pass, and a run that does not name its branch is not a pass", () => {
+  for (const branch of ["feature", "main2", "refs/heads/main", "MAIN"]) {
+    const r = decide(withChange((x) => (x.run.headBranch = branch)));
+    assert.deepEqual([r.status, passes(r)], [STATUS.FAIL, false]);
+    assert.match(r.reasons.join(" "), /not the expected branch/);
+  }
+  for (const branch of [undefined, null, "", 5]) {
+    const r = decide(withChange((x) => (x.run.headBranch = branch)));
+    assert.deepEqual([r.status, passes(r)], [STATUS.NOT_VERIFIED, false]);
+  }
+});
+
+test("a run from another repository or a fork head cannot pass, and missing repository facts are not a pass", () => {
+  for (const field of ["repository", "headRepository"]) {
+    const r = decide(withChange((x) => (x.run[field] = "someone/fork")));
+    assert.deepEqual([r.status, passes(r)], [STATUS.FAIL, false]);
+    assert.equal(passes(decide(withChange((x) => delete x.run[field]))), false);
+  }
+});
+
 test("a scheduled main run is accepted when the expectation lists schedule", () => {
   assert.equal(decide(withChange((x) => (x.run.event = "schedule"))).status, STATUS.PASS);
 });
@@ -205,6 +231,16 @@ test("a wrong report schema is not a pass", () => {
     assert.equal(passes(decide(withChange((x) => (x.report = report({ schema }))))), false);
 });
 
+test("a same-SHA receipt from a different run cannot pass, and a receipt with no run id is not a pass", () => {
+  const r = decide(withChange((x) => (x.reportRunId = 41)));
+  assert.deepEqual([r.status, passes(r)], [STATUS.FAIL, false]);
+  assert.match(r.reasons.join(" "), /different workflow run/);
+  for (const id of [undefined, null, 0, -1, 42.5, "42"]) {
+    const n = decide(withChange((x) => (x.reportRunId = id)));
+    assert.deepEqual([n.status, passes(n)], [STATUS.NOT_VERIFIED, false]);
+  }
+});
+
 test("a receipt for another commit, or with no head named, cannot pass even when it says PASS", () => {
   const r = decide(withChange((x) => (x.reportHeadSha = OTHER)));
   assert.deepEqual([r.status, passes(r)], [STATUS.FAIL, false]);
@@ -223,6 +259,8 @@ test("a malformed expectation is never a pass", () => {
     (e) => (e.requiredJobs = ["real-chrome", "real-chrome"]),
     (e) => (e.requiredJobs = ["real-chrome", "post-merge-aggregate"]),
     (e) => (e.aggregateJob = undefined),
+    (e) => (e.branch = ""),
+    (e) => (e.repository = undefined),
     (e) => (e.allowedSkippedJobs = "report-receipt"),
   ];
   for (const change of changes) {
