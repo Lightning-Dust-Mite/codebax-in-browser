@@ -193,5 +193,139 @@ class RefusedControls(unittest.TestCase):
             self.refused(receipt(), bad_b, repr(bad_b)[:80])
 
 
+class SerializeValidation(unittest.TestCase):
+    """serialize() accepts only a record that propose_record builds, with exact keys and values (Codex review 8069582577)."""
+
+    def good(self) -> dict:
+        return copy.deepcopy(r.propose_record(receipt(), binding())["record"])
+
+    def test_a_proposed_record_serializes_and_a_copy_with_one_bad_value_does_not(self) -> None:
+        self.assertEqual(r.validate_record(self.good()), "")
+        for name, bad in (
+            ("kind", "other"),
+            ("method", "squash"),
+            ("state", "MERGED"),
+            ("state", "OPEN"),
+            ("repo", "no-slash"),
+            ("pr", 0),
+            ("pr", True),
+            ("pr", "945"),
+            ("head", HEAD + "\n"),
+            ("base_tip", "C" * 40),
+            ("merge_commit", "short"),
+            ("merge_commit", HEAD),
+            ("merge_commit", BASE),
+            ("merge_commit", SRC),
+            ("source_sha", "z" * 40),
+            ("target", "mvp-2.1"),
+            ("key", "x"),
+            ("source_branch", "mvp-2.0"),
+        ):
+            rec = self.good()
+            rec[name] = bad
+            self.assertNotEqual(r.validate_record(rec), "", f"{name}={bad!r}")
+            with self.assertRaises(ValueError, msg=f"{name}={bad!r}"):
+                r.serialize(rec)
+
+    def test_missing_extra_and_non_plain_keys_or_values_are_rejected(self) -> None:
+        class S(str):
+            pass
+
+        rec = self.good()
+        del rec["head"]
+        self.assertNotEqual(r.validate_record(rec), "")
+        rec = self.good()
+        rec["extra"] = 1
+        self.assertNotEqual(r.validate_record(rec), "")
+        rec = self.good()
+        rec[S("note")] = rec.pop("kind")
+        self.assertNotEqual(r.validate_record(rec), "")
+        for name in ("kind", "method", "state", "repo", "target", "source_branch", "key", "head"):
+            rec = self.good()
+            rec[name] = S(rec[name])
+            self.assertNotEqual(r.validate_record(rec), "", name)
+        for bad in (None, [], "record", 1):
+            self.assertNotEqual(r.validate_record(bad), "")
+
+    def test_a_hostile_value_is_rejected_without_raising(self) -> None:
+        class Boom(str):
+            def __ne__(self, other: object) -> bool:
+                raise RuntimeError("boom")
+
+            __hash__ = str.__hash__
+
+        rec = self.good()
+        rec["head"] = Boom(HEAD)
+        self.assertNotEqual(r.validate_record(rec), "")
+
+
+class RefusedWithoutInvokingHostileObjects(unittest.TestCase):
+    """Type checks come before any comparison, so a rejected object's own methods are never called by validation."""
+
+    def test_a_str_subclass_state_or_method_is_refused_without_calling_its_comparison(self) -> None:
+        calls: list[str] = []
+
+        class Spy(str):
+            def __ne__(self, other: object) -> bool:
+                calls.append("ne")
+                return super().__ne__(other)
+
+            def __eq__(self, other: object) -> bool:
+                calls.append("eq")
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        for name in ("state", "method"):
+            out = r.propose_record(receipt(**{name: Spy("MERGED" if name == "state" else "merge")}), binding())
+            self.assertEqual(out["status"], "REFUSED", name)
+        self.assertEqual(calls, [])
+
+    def test_a_non_plain_key_is_refused_before_key_sets_are_compared(self) -> None:
+        calls: list[str] = []
+
+        class Key(str):
+            def __hash__(self) -> int:
+                calls.append("hash")
+                return str.__hash__(self)
+
+        rc = receipt()
+        rc[Key("note")] = 1
+        calls.clear()
+        self.assertEqual(r.propose_record(rc, binding())["status"], "REFUSED")
+        self.assertEqual(calls, [])
+        b = binding()
+        b[Key("note")] = 1
+        calls.clear()
+        self.assertEqual(r.propose_record(receipt(), b)["status"], "REFUSED")
+        self.assertEqual(calls, [])
+
+    def test_degenerate_receipts_are_refused(self) -> None:
+        for bad in (
+            receipt(parents=[BASE, BASE]),
+            receipt(merge_commit=SRC),
+        ):
+            self.assertEqual(r.propose_record(bad, binding())["status"], "REFUSED", repr(bad)[:80])
+        self.assertEqual(r.propose_record(receipt(pr=True), binding(pr=True))["status"], "REFUSED")
+        # head equal to the target tip with identical parents: only the parents-must-differ rule refuses it
+        self.assertEqual(r.propose_record(receipt(head=BASE, parents=[BASE, BASE]), binding(head=BASE))["status"], "REFUSED")
+
+    def test_a_key_that_equals_a_required_key_but_is_not_a_plain_str_is_refused_before_comparison(self) -> None:
+        calls: list[str] = []
+
+        class Key(str):
+            def __eq__(self, other: object) -> bool:
+                calls.append("eq")
+                return super().__eq__(other)
+
+            __hash__ = str.__hash__
+
+        rc = {(Key(k) if k == "state" else k): v for k, v in receipt().items()}
+        self.assertEqual(r.propose_record(rc, binding())["status"], "REFUSED")
+        b = {(Key(k) if k == "head" else k): v for k, v in binding().items()}
+        self.assertEqual(r.propose_record(receipt(), b)["status"], "REFUSED")
+        self.assertEqual(calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
