@@ -1,3 +1,4 @@
+import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 import type { CancelOutcome } from "../analyzer/client";
 import { type AnalysisJob, type AnalysisReply, createAnalysis } from "../analyzer/swAnalysis";
@@ -6,12 +7,14 @@ import { parseStatusReply as parsePageStatusReply } from "../lazy/indexClient";
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import type { LoadOptions, LoadOutcome } from "../snapshotLoader";
+import { openShardStore } from "../store/shardStore";
 import { createCallBudget } from "./callBudget";
 import { handleIndexMessage, type IndexDeps } from "./indexJobs";
 import { parseCancelReply, parseIndexReply, parseStatusReply } from "./indexMessages";
 import { createIndexJobs } from "./indexRegistry";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
+import { handleShardQuery } from "./shardQuery";
 import { createTipCoalescer } from "./tipReads";
 
 const SHA_A = "a".repeat(40);
@@ -552,6 +555,24 @@ describe("index: the index is built but the store does not keep it (CB02-T03)", 
     expect(raw).toMatchObject({ ok: true, status: "job", phase: "failed", reason: "not-stored" });
     expect(raw).not.toHaveProperty("indexed");
     expect(parsePageStatusReply(raw)).toMatchObject({ ok: true, status: "job", phase: "failed" });
+  });
+
+  it("leaves a following shard query unindexed when the real store refused the snapshot", async () => {
+    const factory = new IDBFactory();
+    const openStore = async () => {
+      const store = await openShardStore({ factory });
+      const close = store.close.bind(store);
+      return Object.assign(store, {
+        putSnapshot: async () => ({ ok: false as const, reason: "quota" as const }),
+        close,
+      });
+    };
+    const { d, ld } = setup({ analyze: analysisWith(openStore as never), openStore: openStore as never });
+    const job = await start(d);
+    ld.finish(LOADED);
+    await vi.waitFor(async () => expect(await status(d, job)).toMatchObject({ phase: "failed", reason: "not-stored" }));
+    const shard = await handleShardQuery(d, { kind: "shard", href: PAGE, observed: SHA_A }, sender(1) as never);
+    expect(shard).toEqual({ ok: true, status: "unindexed" });
   });
 
   it("still reports complete when the store keeps the snapshot", async () => {
