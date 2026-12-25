@@ -75,6 +75,8 @@ def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
         paths = set(entries)
         if any(ca.forbidden(x) for x in paths) or any(ca.forbidden(x) for x in _all_entry_paths(sec)):
             return None
+        if len(paths) > 1:  # git's legacy output names ONE path in every entry of a section; anything else is not git's output: refuse
+            return None
         if paths & files:
             kept.extend(sec)
             covered |= paths & files
