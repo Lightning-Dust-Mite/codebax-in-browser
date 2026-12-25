@@ -140,6 +140,54 @@ class Replay(unittest.TestCase):
         out = rp.replay(r.path, fresh(), DAG_TEXT)
         self.assertEqual((out["syncs"], out["skipped"]), (2, 1))
 
+    def test_a_merge_that_belongs_to_the_sources_own_history_is_not_a_sync_into_the_target(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        old = r.dcommit("mvp-1.0", [], T0 + 1)  # an earlier version, synced INTO the source itself
+        m = r.dcommit("mvp-1.1", [a, old], T0 + 5)
+        c = r.dcommit("mvp-1.1", [m], T0 + 20)
+        r.dcommit("mvp-2.0", [m], T0 + 6)  # the target branched from the source: m is in its first-parent history
+        r.dcommit("mvp-2.1", [c], T0 + 40)
+        r.dcommit("mvp-3.0", [c], T0 + 40)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["stale"], out["at_tip"]), (0, 0, 0))
+        self.assertEqual(out["skipped"], 3)  # the shared merge is in each of the three targets' first-parent history
+
+    def pr_style(self, sync_at: int, extra_source_at: int | None = None):
+        """mvp-2.1 is synced the way GitHub does it: a PR head that merges the source tip into the branch, then a merge of that head."""
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        b = r.dcommit("mvp-1.1", [a], T0 + 10)
+        if extra_source_at is not None:
+            r.dcommit("mvp-1.1", [b], extra_source_at)
+        base = r.dcommit("mvp-2.1", [], T0 + 1)
+        head = r.dcommit("pr", [base, b], T0 + 12)  # the PR head: a merge of the source commit b into the branch
+        r.dcommit("mvp-2.1", [base, head], sync_at)  # the merge commit GitHub makes: second parent is the PR head, not a source commit
+        tip = r.tip("mvp-1.1")
+        r.dcommit("mvp-2.0", [tip], T0 + 100)
+        r.dcommit("mvp-3.0", [tip], T0 + 100)
+        return r
+
+    def test_a_pull_request_style_sync_is_recognised_through_the_pr_head(self):
+        out = rp.replay(self.pr_style(T0 + 15).path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["at_tip"], out["stale"], out["clean_after"]), (1, 1, 0, 1))
+
+    def test_a_pull_request_style_sync_of_an_older_commit_is_counted_stale(self):
+        out = rp.replay(self.pr_style(T0 + 30, extra_source_at=T0 + 20).path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["stale"], out["at_tip"]), (1, 1, 0))
+
+    def test_a_pull_request_that_merges_no_source_commit_is_not_a_sync(self):
+        r = Dated(self)
+        a = r.dcommit("mvp-1.1", [], T0)
+        base = r.dcommit("mvp-2.1", [], T0 + 1)
+        f1 = r.dcommit("feature", [], T0 + 2)
+        head = r.dcommit("pr", [base, f1], T0 + 3)  # a two-parent head, but neither parent is a source commit
+        r.dcommit("mvp-2.1", [base, head], T0 + 5)
+        r.dcommit("mvp-2.0", [a], T0 + 6)
+        r.dcommit("mvp-3.0", [a], T0 + 6)
+        out = rp.replay(r.path, fresh(), DAG_TEXT)
+        self.assertEqual((out["syncs"], out["skipped"]), (0, 1))
+
     def test_a_merge_of_a_commit_the_target_already_holds_is_skipped(self):
         r = history(self)
         a = r.git("rev-parse", "refs/remotes/origin/mvp-1.1~2")
