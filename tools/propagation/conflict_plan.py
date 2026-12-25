@@ -36,6 +36,37 @@ def _human(*reasons: str) -> Plan:
     return Plan(NEEDS_HUMAN, HOLD, tuple(r[:300] for r in reasons), None)
 
 
+def _strs(x: object) -> tuple[str, ...] | None:
+    """`x` as a tuple of exact `str`, or None when it is anything else (a bare string, a subclass, a list)."""
+    if type(x) is not tuple or not all(type(i) is str for i in x):
+        return None
+    return x
+
+
+def _only_conflicted_sections(text: str, files: frozenset[str]) -> str | None:
+    """The sections of legacy merge-tree output that name a conflicted file, or None when the text must not be sent: a line outside any
+    section, a section naming a forbidden path (clean or not), or no section for any conflicted file. Everything else is dropped."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    sections: list[list[str]] = []
+    for ln in lines:
+        if cr._HEADER.match(ln):
+            sections.append([ln])
+        elif sections:
+            sections[-1].append(ln)
+        else:
+            return None
+    kept: list[str] = []
+    for sec in sections:
+        paths = {m.group(4) for ln in sec[1:] if (m := cr._ENTRY.match(ln))}
+        if any(ca.forbidden(x) for x in paths):
+            return None
+        if paths & files:
+            kept.extend(sec)
+    return "\n".join(kept) + "\n" if kept else None
+
+
 def plan(
     rep: object,
     merge_text: object,
@@ -49,24 +80,35 @@ def plan(
     try:
         if type(rep) is not cr.Report:
             return _human("the conflict report is not recognised")
+        # Read every field once and rebuild the report from exact plain types: a NamedTuple's fields are arbitrary objects.
+        status, files, banned, reason = rep.status, rep.files, rep.forbidden, rep.reason
+        files, banned = _strs(files), _strs(banned)
+        if type(status) is not str or type(reason) is not str or files is None or banned is None:
+            return _human("the conflict report fields are not plain text")
+        rep = cr.Report(status, files, banned, reason)
         base = cr.plan_no_api(rep)
         if base.status == cr.CLEAN:
+            if files or banned:
+                return _human("a CLEAN report must list no files")
             return Plan(CLEAN, None, base.reasons, None)
-        if rep.status != cr.CONFLICT or not rep.files:
+        if status != cr.CONFLICT or not files:
             return _human(*base.reasons)  # PROVISIONAL or unrecognised: held, no model
-        if rep.forbidden:
-            return _human(*base.reasons)  # a forbidden path is never sent to a model
+        if banned or any(ca.forbidden(f) for f in files):
+            return _human(*base.reasons, "a forbidden path is never sent to a model")  # recomputed: the report's own list is not trusted
         if mode != "propose":
             return _human(*base.reasons, "the model boundary is not enabled: no call was made")
-        if not isinstance(merge_text, str) or not isinstance(target, str) or not target:
+        if type(merge_text) is not str or type(target) is not str or not target:
             return _human(*base.reasons, "the merge text or target is unreadable: no call was made")
         if transport is None or type(budget) is not ca.Budget:
             return _human(*base.reasons, "no transport or budget was given: no call was made")
-        files = list(rep.files)
+        sent = _only_conflicted_sections(merge_text, frozenset(files))
+        if sent is None:
+            return _human(*base.reasons, "the merge text does not safely cover the conflicted files: no call was made")
+        files = list(files)
         out = ca.propose(
             "conflict",
             {"target": target, "files": files},
-            {"merge_tree": merge_text},
+            {"merge_tree": sent},
             transport=transport,
             budget=budget,
             mode=mode,
