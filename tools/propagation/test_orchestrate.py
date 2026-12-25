@@ -333,6 +333,104 @@ class HoldsAreNeverDropped(unittest.TestCase):
             self.assertEqual(run(r, reqs)["status"], oc.BLOCKED, repr(bad))
 
 
+class LyingMapping(dict):
+    """A dict whose get() disagrees with indexing: what a hostile nested evidence object could look like."""
+
+    def __init__(self, truth: dict, lie: dict):
+        super().__init__(truth)
+        self._lie = lie
+
+    def get(self, key, default=None):
+        return self._lie.get(key, default)
+
+
+class LyingList(list):
+    def __iter__(self):
+        return iter([])
+
+
+class PlainEvidence(unittest.TestCase):
+    def blocked_for(self, **overrides) -> dict:
+        r = current_repo(self)
+        reqs = {t: stage(r, t) for t in TARGETS}
+        reqs["mvp-2.0"] = stage(r, "mvp-2.0", **overrides)
+        out = run(r, reqs)
+        return next(x for x in out["targets"] if x["target"] == "mvp-2.0"), out
+
+    def test_plain_evidence_still_reaches_done(self):
+        rec, out = self.blocked_for()
+        self.assertEqual((rec["release_entry"], out["release_entry"], out["status"]), ("DONE", "DONE", oc.NOOP))
+
+    def test_a_lying_nested_mapping_cannot_report_a_false_done(self):
+        tip = current_repo(self).tip("mvp-1.1")  # any value: the nested object is refused before it is read
+        truth = {"candidate": tip, "status": "FAIL"}
+        lie = {"candidate": tip, "status": "PASS"}
+        rec, out = self.blocked_for(revalidation={"tests": LyingMapping(truth, lie)})
+        self.assertEqual((rec["status"], rec["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertIn("not plain data", " ".join(rec["reasons"]))
+        self.assertEqual((out["status"], out["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+
+    def test_a_lying_unreleased_upstream_cannot_report_done(self):
+        rec, _ = self.blocked_for(upstream=LyingMapping({"released": False, "final_commit": UP}, {"released": True, "final_commit": UP}))
+        self.assertEqual(rec["release_entry"], "BLOCKED")
+
+    def test_other_nested_subclasses_and_non_plain_values_are_refused(self):
+        for name, bad in (
+            ("list subclass", {"required_items": LyingList(["tests"])}),
+            ("tuple", {"required_items": ("tests",)}),
+            ("float", {"extra": 1.5}),
+            ("bytes", {"extra": b"x"}),
+            ("non-str key", {"extra": {1: "x"}}),
+            ("set", {"extra": {"a"}}),
+        ):
+            rec, _ = self.blocked_for(**bad)
+            self.assertEqual(rec["status"], oc.BLOCKED, name)
+            self.assertIn("not plain data", " ".join(rec["reasons"]), name)
+
+    def test_a_cycle_too_deep_or_too_large_value_is_refused(self):
+        loop: list = []
+        loop.append(loop)
+        deep: object = "x"
+        for _ in range(oc.MAX_DEPTH + 3):
+            deep = [deep]
+        for name, bad in (("cycle", loop), ("deep", deep), ("large", ["x"] * (oc.MAX_NODES + 1))):
+            rec, _ = self.blocked_for(extra=bad)
+            self.assertEqual(rec["status"], oc.BLOCKED, name)
+
+    def test_the_snapshot_is_a_deep_copy_of_plain_data(self):
+        src = {"a": [1, {"b": "c"}], "d": None, "e": True}
+        copy = oc._plain(src)
+        self.assertEqual(copy, src)
+        self.assertIsNot(copy["a"], src["a"])
+        self.assertIsNot(copy["a"][1], src["a"][1])
+
+
+class UnreadableStageRequest(unittest.TestCase):
+    def test_a_stage_requests_mapping_that_raises_gives_a_deterministic_block(self):
+        class Raising(dict):
+            def get(self, key, default=None):
+                raise RuntimeError("boom")
+
+        r = current_repo(self)
+        out = run(r, Raising({t: stage(r, t) for t in TARGETS}))
+        self.assertEqual(out["status"], oc.BLOCKED)
+        self.assertEqual(out["writes"], [])
+        for rec in out["targets"]:
+            self.assertEqual(rec["reasons"], ["the stage request is unreadable (RuntimeError)"])
+        self.assertEqual(run(r, Raising({t: stage(r, t) for t in TARGETS})), out)  # deterministic
+
+    def test_one_unreadable_target_does_not_hide_the_others_hold(self):
+        class Partial(dict):
+            def get(self, key, default=None):
+                if key == "mvp-3.0":
+                    raise KeyError(key)
+                return super().get(key, default)
+
+        r = current_repo(self)
+        out = run(r, Partial({t: stage(r, t) for t in TARGETS}), labels={"mvp-2.1": ["sync:hold"]})
+        self.assertEqual(out["status"], oc.HOLD)
+
+
 class Refusals(unittest.TestCase):
     def test_an_unplannable_source_is_a_blocked_result_not_an_exception(self):
         r = current_repo(self)
