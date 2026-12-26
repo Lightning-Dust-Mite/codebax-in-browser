@@ -180,6 +180,24 @@ class OtherSessionsAreSilent(OwnerBase):
         path.chmod(0o600)
         self.assert_silent(self.hook(OWNER))
 
+    def test_a_deeply_nested_payload_or_enrollment_or_event_file_is_unusable_not_a_traceback(self) -> None:
+        self.enroll()
+        deep = "[" * 200_000
+        self.assert_silent(self.hook(OWNER, raw=deep))
+        self.assert_silent(self.hook(CLOUD, raw=deep))
+        path = self.claude() / stop_gate.OWNER_FILE
+        good = path.read_text()
+        path.write_text(deep)
+        path.chmod(0o600)
+        self.assert_silent(self.hook(OWNER))
+        path.write_text(good)
+        path.chmod(0o600)
+        self.assertEqual(self.hook(OWNER)[0], 2)
+        event = self.claude() / f"stop-check-event-{stop_gate.session_tag(OWNER)}.json"
+        stored = json.loads(event.read_text())
+        event.write_text(json.dumps({**stored, "at": 10**400}))
+        self.assertEqual(self.hook(OWNER)[0], 2, "an unusable stored event is re-evaluated, not trusted and not a crash")
+
     def test_a_flood_of_distinct_foreign_sessions_logs_a_bounded_number_of_lines(self) -> None:
         self.enroll()
         for i in range(stop_gate.MAX_SILENT_KEYS + 100):
