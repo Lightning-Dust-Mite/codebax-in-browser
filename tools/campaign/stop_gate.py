@@ -17,17 +17,27 @@ Exit codes (Claude Code Stop hook semantics: 2 blocks the stop and feeds stderr 
 Bounded: consecutive blocks without any change of the fact fingerprint are capped (MAX_STALL for eligible work, MAX_INFLIGHT for
 in-flight-only), and blocks per day are capped (MAX_DAILY); a retry-exhausted task is quarantined by the dispatcher and is not eligible.
 The check never edits CAMPAIGN_STATE.json, never starts a worker or runner, never signals a process (it runs `tick` as a dry run).
+
+Owner gate (`--hook-input PATH|-`, given by the Stop hook with the payload Claude Code sends): several sessions can share the campaign
+directory, so only the ENROLLED OWNER session working inside it is ever refused or counted. Enroll once with
+`python3 stop_gate.py --enroll-session <session id> [--ttl-hours 24] [--replace-owner]`; the enrollment is `.claude/campaign-owner.json`
+(a regular file this user alone can write, bound to the campaign's real path, at most 7 days). A foreign session, another repository, a
+missing, untrusted or expired enrollment and an unusable payload all allow the stop in silence: no re-prompt, no counter, no facts
+check. The owner's counters are kept per session and an identical event (same session, same transcript state) is answered once and not
+counted twice. A STOP file still allows first. Without `--hook-input` the check behaves as before (diagnostics and the shared counter).
 """
 
 import argparse
 import hashlib
 import json
+import math
 import os
+import stat
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +70,120 @@ class Decision:
     @property
     def exit_code(self) -> int:
         return ALLOW if self.allow else BLOCK
+
+
+OWNER_FILE = "campaign-owner.json"  # trusted enrollment of the one session that owns the campaign (under <campaign>/.claude/)
+MAX_OWNER_TTL_S = 7 * 86400
+MAX_HOOK_INPUT = 1_000_000
+MAX_SILENT_KEYS = 200
+
+
+@dataclass(frozen=True)
+class Owner:
+    session_id: str
+    campaign: str
+    enrolled_at: float
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class HookEvent:
+    session_id: str
+    cwd: str
+    transcript: str
+    active: bool
+
+
+def session_tag(session_id: str) -> str:
+    return hashlib.sha256(session_id.encode("utf-8")).hexdigest()[:12]
+
+
+def _clean_id(value: object) -> str | None:
+    if type(value) is not str or not value or len(value) > 200 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        return None
+    return value
+
+
+def _number(value: object) -> float | None:
+    kind = type(value)  # identity on the exact type: a bool is not a number here
+    if (kind is not int and kind is not float) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
+def read_owner(campaign: Path, now: float) -> tuple[Owner | None, str]:
+    """(owner, "") for a trusted, valid, unexpired enrollment, else (None, reason): no_owner | untrusted_owner | bad_owner | owner_expired.
+    Trusted = a regular file (never a link) owned by this user that no other user can write, and bound to this campaign directory."""
+    path = campaign / ".claude" / OWNER_FILE
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return None, "no_owner"
+    except OSError:
+        return None, "untrusted_owner"
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        return None, "untrusted_owner"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, "bad_owner"
+    if not isinstance(raw, dict) or raw.get("version") != 1:
+        return None, "bad_owner"
+    sid, enrolled, expires = _clean_id(raw.get("session_id")), _number(raw.get("enrolled_at")), _number(raw.get("expires_at"))
+    if sid is None or enrolled is None or expires is None or raw.get("campaign") != os.path.realpath(campaign):
+        return None, "bad_owner"
+    if not enrolled < expires <= enrolled + MAX_OWNER_TTL_S or enrolled > now + 300:
+        return None, "bad_owner"
+    if now >= expires:
+        return None, "owner_expired"
+    return Owner(sid, str(raw["campaign"]), enrolled, expires), ""
+
+
+def parse_hook(text: str) -> HookEvent | None:
+    """The Stop hook payload (JSON on stdin), or None when it is not a usable payload from a session with a working directory."""
+    try:
+        raw = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(raw, dict):
+        return None
+    sid, cwd = _clean_id(raw.get("session_id")), raw.get("cwd")
+    if sid is None or type(cwd) is not str or not os.path.isabs(cwd) or "\0" in cwd:
+        return None
+    transcript = raw.get("transcript_path")
+    return HookEvent(sid, cwd, transcript if type(transcript) is str else "", raw.get("stop_hook_active") is True)
+
+
+def in_campaign(campaign: Path, cwd: str) -> bool:
+    """The session works inside this campaign's directory (real paths: a link or `..` cannot widen it)."""
+    root, here = os.path.realpath(campaign), os.path.realpath(cwd)
+    return here == root or here.startswith(root + os.sep)
+
+
+def event_key(ev: HookEvent) -> str:
+    """Identity of one stop event: the same session at the same transcript state is the same event (a repeated delivery)."""
+    try:
+        st = os.stat(ev.transcript) if ev.transcript else None
+    except OSError:
+        st = None
+    state = f"{st.st_size}:{st.st_mtime_ns}" if st is not None else "-"
+    return hashlib.sha256(f"{ev.session_id}|{ev.active}|{state}".encode()).hexdigest()[:24]
+
+
+def gate_session(campaign: Path, hook_text: str, now: float) -> tuple[HookEvent | None, str]:
+    """(event, "") only for the enrolled owner working inside this campaign; else (None, kind) and the stop is allowed in silence:
+    no_input | wrong_scope | no_owner | untrusted_owner | bad_owner | owner_expired | foreign_session."""
+    ev = parse_hook(hook_text)
+    if ev is None:
+        return None, "no_input"
+    if not in_campaign(campaign, ev.cwd):
+        return None, "wrong_scope"
+    owner, why = read_owner(campaign, now)
+    if owner is None:
+        return None, why
+    if ev.session_id != owner.session_id:
+        return None, "foreign_session"
+    return ev, ""
 
 
 def unclassified_rows(res: tick.TickResult) -> list[str]:
@@ -252,6 +376,79 @@ def log_line(campaign: Path, d: Decision, now: float) -> None:
         pass
 
 
+def _read_event(path: Path, key: str) -> Decision | None:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if raw["key"] != key:
+            return None
+        return Decision(**raw["decision"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _write_event(path: Path, key: str, d: Decision) -> None:
+    try:
+        dispatch.atomic_write(path, json.dumps({"key": key, "decision": asdict(d)}, sort_keys=True) + "\n")
+    except OSError:
+        pass
+
+
+def _log_silent(campaign: Path, kind: str, tag: str, now: float) -> None:
+    """One log line per (reason, session) per day: a foreign session that stops every turn must not grow the log."""
+    path = campaign / ".claude" / "stop-check-silent.json"
+    day, key = time.strftime("%Y-%m-%d", time.localtime(now)), f"{kind}:{tag}"
+    try:
+        seen = json.loads(path.read_text(encoding="utf-8"))
+        seen = seen["keys"] if seen.get("day") == day else []
+    except (OSError, ValueError, KeyError, AttributeError):
+        seen = []
+    if key in seen:
+        return
+    try:
+        dispatch.atomic_write(path, json.dumps({"day": day, "keys": [*seen, key][-MAX_SILENT_KEYS:]}) + "\n")
+    except OSError:
+        return
+    _log_raw(campaign, f"ALLOW silent {kind} session={tag}")
+
+
+def enroll(campaign: Path, session_id: str, now: float, ttl_hours: float, replace: bool) -> tuple[int, str]:
+    """Write the trusted enrollment. Refuses a malformed id, a lifetime outside (0, 168] hours and another session's valid enrollment."""
+    sid = _clean_id(session_id)
+    if sid is None:
+        return 1, "the session id must be 1-200 printable characters"
+    ttl = _number(ttl_hours)
+    if ttl is None or not 0 < ttl * 3600 <= MAX_OWNER_TTL_S:
+        return 1, "--ttl-hours must be above 0 and at most 168"
+    current, _ = read_owner(campaign, now)
+    if current is not None and current.session_id != sid and not replace:
+        return 1, "another session's enrollment is still valid (pass --replace-owner to replace it)"
+    path = campaign / ".claude" / OWNER_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"version": 1, "session_id": sid, "campaign": os.path.realpath(campaign), "enrolled_at": now, "expires_at": now + ttl * 3600}
+    tmp = path.with_name(f".{OWNER_FILE}.{os.getpid()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, sort_keys=True) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return 0, f"enrolled session {session_tag(sid)} for {ttl:g} h"
+
+
+def _read_hook_text(source: str) -> str:
+    if source == "-":
+        return sys.stdin.read(MAX_HOOK_INPUT + 1)[:MAX_HOOK_INPUT]
+    with open(source, encoding="utf-8") as fh:
+        return fh.read(MAX_HOOK_INPUT + 1)[:MAX_HOOK_INPUT]
+
+
 def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--campaign", default=os.environ.get("CODEBAX_CAMPAIGN_DIR", str(dispatch.DEFAULT_CAMPAIGN)))
     p.add_argument("--registry", default=str(dispatch.DEFAULT_REGISTRY))
@@ -261,6 +458,17 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--no-counter", action="store_true", help="diagnostics: write nothing at all (no counter, no error counter, no log line)"
     )
+    p.add_argument(
+        "--hook-input",
+        metavar="PATH",
+        help="the Stop hook JSON payload (a path, or - for stdin). Given, only the enrolled owner session working inside the campaign "
+        "directory is ever refused or counted; any other session, a missing or expired enrollment or a bad payload is allowed in silence",
+    )
+    p.add_argument(
+        "--enroll-session", metavar="SESSION_ID", help="enroll this session as the campaign owner (writes .claude/campaign-owner.json)"
+    )
+    p.add_argument("--ttl-hours", type=float, default=24.0, help="with --enroll-session: lifetime of the enrollment (at most 168)")
+    p.add_argument("--replace-owner", action="store_true", help="with --enroll-session: replace another session's unexpired enrollment")
 
 
 def run(
@@ -282,26 +490,57 @@ def run(
             log_line(campaign, d, t)
         print(json.dumps({"decision": "allow", "kind": d.kind, "reason": d.reason}))
         return ALLOW
-    try:
-        e = env or dispatch.default_env(Path(args.repo) if args.repo else None)
-        paths = dispatch.Paths(campaign=campaign, registry=Path(args.registry), lane_home=lane.lane_home(args.lane_home))
-        d = decide(
-            paths, e, t, gh=gh, identity=identity, admission=admission or subprocess_admission(), slots=args.slots,
-            counter=None if args.no_counter else campaign / ".claude" / "stop-check-counter.json",
-        )  # fmt: skip
-    except Exception as ex:  # fail open: a broken check must never trap the session; the error is logged and printed
-        d = Decision(True, "error", f"stop check failed ({type(ex).__name__}: {ex}); allowing the stop")
-        n = _bump_errors(errors) if write else 0
-        if n >= MAX_ERRORS:  # loud, bounded: refuse once, then start counting again
-            _reset_errors(errors)
-            why = f"ERROR: the stop check failed {n} times in a row ({type(ex).__name__}: {ex}); refusing this stop once. "
-            d = Decision(False, "error", why + "Fix the check (stop_gate.py --no-counter) or touch the STOP file")
+    hook_input = getattr(args, "hook_input", None)  # tick.py passes its own parser's namespace: only --hook-input exists there
+    enroll_session = getattr(args, "enroll_session", None)
+    if enroll_session is not None:
+        if hook_input is not None:
+            print("--enroll-session and --hook-input cannot be combined", file=sys.stderr)
+            return 1
+        code, message = enroll(campaign, enroll_session, t, getattr(args, "ttl_hours", 24.0), bool(getattr(args, "replace_owner", False)))
+        print(message, file=sys.stderr if code else sys.stdout)
+        return code
+    ev: HookEvent | None = None
+    if hook_input is not None:
+        try:
+            hook_text = _read_hook_text(hook_input)
+        except OSError:
+            hook_text = ""
+        ev, kind = gate_session(campaign, hook_text, t)
+        if ev is None:  # not the owner, not this campaign, not enrolled or expired: never re-prompt, never spend a counter, say nothing
             if write:
-                _log_raw(campaign, f"ERROR stop-check failed {n} consecutive times: {type(ex).__name__}: {ex}")
+                parsed = parse_hook(hook_text)
+                _log_silent(campaign, kind, session_tag(parsed.session_id) if parsed else "-", t)
+            return ALLOW
+    tag = session_tag(ev.session_id) if ev is not None else ""
+    counter = None if args.no_counter else campaign / ".claude" / (f"stop-check-counter-{tag}.json" if tag else "stop-check-counter.json")
+    event_path = campaign / ".claude" / f"stop-check-event-{tag}.json"
+    key = event_key(ev) if ev is not None else ""
+    replayed = _read_event(event_path, key) if ev is not None and write else None
+    d: Decision
+    if replayed is not None:  # the same event delivered again: the same answer, nothing counted twice
+        d = replayed
     else:
-        if write:
-            _reset_errors(errors)
-    if write:
+        try:
+            e = env or dispatch.default_env(Path(args.repo) if args.repo else None)
+            paths = dispatch.Paths(campaign=campaign, registry=Path(args.registry), lane_home=lane.lane_home(args.lane_home))
+            d = decide(
+                paths, e, t, gh=gh, identity=identity, admission=admission or subprocess_admission(), slots=args.slots, counter=counter
+            )
+        except Exception as ex:  # fail open: a broken check must never trap the session; the error is logged and printed
+            d = Decision(True, "error", f"stop check failed ({type(ex).__name__}: {ex}); allowing the stop")
+            n = _bump_errors(errors) if write else 0
+            if n >= MAX_ERRORS:  # loud, bounded: refuse once, then start counting again
+                _reset_errors(errors)
+                why = f"ERROR: the stop check failed {n} times in a row ({type(ex).__name__}: {ex}); refusing this stop once. "
+                d = Decision(False, "error", why + "Fix the check (stop_gate.py --no-counter) or touch the STOP file")
+                if write:
+                    _log_raw(campaign, f"ERROR stop-check failed {n} consecutive times: {type(ex).__name__}: {ex}")
+        else:
+            if write:
+                _reset_errors(errors)
+                if ev is not None:
+                    _write_event(event_path, key, d)
+    if write and replayed is None:
         log_line(campaign, d, t)
     print(
         json.dumps(
