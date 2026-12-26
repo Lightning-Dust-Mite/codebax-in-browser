@@ -13,7 +13,7 @@ import {
 const SCRIPT = "chunks/options-AbC123.js";
 const GOOD_HTML =
   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">' +
-  '<meta name="manifest.open_in_tab" content="true"><title>Codebax index storage</title>' +
+  '<meta name="manifest.open_in_tab" content="true"><title>RefWing index storage</title>' +
   `<script type="module" crossorigin src="/${SCRIPT}"></script></head><body><main id="app"></main></body></html>`;
 // Shape of minified output for the page: IndexedDB access and text-node rendering, nothing else.
 const GOOD_JS =

@@ -50,7 +50,7 @@ export default defineConfig({
     },
   },
   manifest: {
-    name: "Codebax in Browser",
+    name: "RefWing",
     description:
       "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
     // Founder decision 2026-12-03 (ADR-0002): exactly `offscreen` and codeload.github.com, nothing broader. The gates in
