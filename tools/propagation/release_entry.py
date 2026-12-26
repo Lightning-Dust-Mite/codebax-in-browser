@@ -29,7 +29,6 @@ from __future__ import annotations
 import os
 import re
 import sys
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -120,6 +119,8 @@ def bind(
         return Refusal("source_sha must be empty or 40 lowercase hex characters")
     if type(plan_keys) is not tuple or not all(type(k) is str for k in plan_keys) or len(set(plan_keys)) != len(plan_keys):
         return Refusal("plan_keys must be a tuple of distinct plan key strings")
+    if source_branch == f"mvp-{version}":
+        return Refusal("the source branch cannot be the bound version's own branch")
     sha = source_sha
     for key in plan_keys:
         m = KEY.fullmatch(key)
@@ -211,6 +212,19 @@ def decide(binding: object, propagation: object, stage_request: object, stage_ex
         return _blocked(f"the entry could not be evaluated ({type(e).__name__})")
 
 
+def _plain_copy(x: object, depth: int = 0) -> object:
+    """One strict copy of plain data: exact dict, list, str, int, bool and None only; anything else (a subclass, an accessor) raises."""
+    if depth > 8:
+        raise ValueError("too deeply nested")
+    if x is None or type(x) in (str, int, bool):
+        return x
+    if type(x) is list:
+        return [_plain_copy(i, depth + 1) for i in x]
+    if type(x) is dict:
+        return {_plain_copy(k, depth + 1): _plain_copy(v, depth + 1) for k, v in x.items()}
+    raise ValueError(f"{type(x).__name__} is not plain data")
+
+
 def _decide(binding: object, propagation: object, stage_request: object, stage_expected: object) -> Entry:
     if type(binding) is not Binding:
         return _blocked("pass the Binding returned by bind()")
@@ -221,8 +235,12 @@ def _decide(binding: object, propagation: object, stage_request: object, stage_e
         return _blocked("the propagation result has no recognised status")
     if type(evidence) is not tuple or not all(type(e) is str for e in evidence) or carried is None:
         return _blocked("the propagation result must carry tuple evidence and tuple blockers")
+    # One strict copy of each stage input: the bound version is checked on the very data the release stage then judges, so an object
+    # that answers differently on a later read cannot pass the check and be evaluated for another version.
+    stage_request = _plain_copy(stage_request)
+    stage_expected = _plain_copy(stage_expected)
     if (
-        not isinstance(stage_expected, Mapping)
+        type(stage_expected) is not dict
         or stage_expected.get("version") != binding.version
         or stage_expected.get("branch") != binding.target
     ):

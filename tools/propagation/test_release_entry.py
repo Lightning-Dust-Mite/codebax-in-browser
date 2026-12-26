@@ -8,6 +8,7 @@ import os
 import sys
 import unittest
 import unittest.mock
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -108,6 +109,9 @@ class Bind(unittest.TestCase):
             {"plan_keys": (key(),), "source_sha": OLD},  # key sha differs from the named sha
         ):
             self.assertIsInstance(re_.bind("2.0", SRC, ALLOWED, **kw), re_.Refusal, repr(kw))
+
+    def test_the_source_branch_cannot_be_the_versions_own_branch(self):
+        self.assertIsInstance(re_.bind("2.0", "mvp-2.0", ALLOWED, source_sha=WAVE), re_.Refusal)
 
     def test_the_source_branch_must_be_a_version_branch(self):
         for src in ("main", "", None, "mvp-1", "release/1.0"):
@@ -329,6 +333,49 @@ class FailClosed(unittest.TestCase):
                     e = entry(prop)
                     self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), (status, prop))
 
+    def test_a_flapping_stage_expectation_cannot_be_judged_for_another_version(self):
+        class Flapping(Mapping):
+            """Names the bound version for the first two reads, then another version."""
+
+            def __init__(self):
+                self.reads = 0
+                self.real = stage_expected("2.1")
+
+            def get(self, key, default=None):
+                self.reads += 1
+                if self.reads <= 2 and key in ("version", "branch"):
+                    return {"version": "2.0", "branch": "mvp-2.0"}[key]
+                return self.real.get(key, default)
+
+            def __getitem__(self, key):
+                return self.real[key]
+
+            def __iter__(self):
+                return iter(self.real)
+
+            def __len__(self):
+                return len(self.real)
+
+        for expected in (Flapping(),):
+            e = re_.decide(binding("2.0"), Prop(re_.NOOP), stage_request("2.1"), expected)
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+
+    def test_a_dict_subclass_or_flapping_stage_request_is_blocked(self):
+        class D(dict):
+            pass
+
+        for request in (D(stage_request()), {**stage_request(), "holds": D()}, {**stage_request(), "upstream": object()}):
+            e = entry(Prop(re_.NOOP), request=request)
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), type(request).__name__)
+        e = entry(Prop(re_.NOOP), expected=D(stage_expected()))
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+
+    def test_the_stage_inputs_are_not_modified_by_the_decision(self):
+        request, expected = stage_request(), stage_expected()
+        before = (repr(request), repr(expected))
+        entry(Prop(re_.NOOP), request=request, expected=expected)
+        self.assertEqual((repr(request), repr(expected)), before)
+
     def test_long_blockers_are_truncated(self):
         e = entry(Prop(re_.WAITING, (), ("x" * 5000,)))
         self.assertTrue(all(len(b) <= 200 for b in e.blockers))
@@ -351,7 +398,7 @@ class Boundaries(unittest.TestCase):
                 imported |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".")[0])
-        self.assertEqual(imported, {"__future__", "os", "re", "sys", "collections", "dataclasses", "release_stage"})
+        self.assertEqual(imported, {"__future__", "os", "re", "sys", "dataclasses", "release_stage"})
 
 
 if __name__ == "__main__":
