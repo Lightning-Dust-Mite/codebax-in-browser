@@ -263,9 +263,8 @@ try {
     await sleep(600);
     cdp.onEvent = prev;
     return (
-      ctxs.find(
-        (c) => c.auxData?.type === "isolated" && c.auxData?.isDefault !== true && c.name === "RefWing",
-      )?.id ?? null
+      ctxs.find((c) => c.auxData?.type === "isolated" && c.auxData?.isDefault !== true && c.name === "RefWing")?.id ??
+      null
     );
   };
   const booted = async (ctx) => {
