@@ -120,16 +120,25 @@ def _valid(config: object, request: object) -> Result | None:
         return _blocked("malformed-request", "source_sha must be empty or 40 lowercase hex characters")
     if type(request.plan_keys) is not tuple or not all(type(k) is str for k in request.plan_keys):
         return _blocked("malformed-request", "plan_keys must be a tuple of plan key strings")
-    labels = request.labels
-    if not isinstance(labels, Mapping) or not all(
-        type(k) is str and type(v) is tuple and all(type(i) is str for i in v) for k, v in labels.items()
-    ):
-        return _blocked("malformed-request", "labels must map a branch name to a tuple of label strings")
     if config.mode not in MODES:
         return _blocked("unknown-mode", f"mode must be one of {', '.join(MODES)}")
     if request.kind not in KINDS:
         return _blocked("unknown-kind", f"kind must be one of {', '.join(KINDS)}")
     return None
+
+
+def _labels_snapshot(request: Request) -> dict[str, tuple[str, ...]] | None:
+    """The request's labels copied ONCE into a plain dict of exact str keys to tuples of str; None when they are not that shape.
+    Only this copy is used afterwards, so a Mapping that answers differently on a later read cannot change the decision."""
+    raw = request.labels
+    if not isinstance(raw, Mapping):
+        return None
+    out: dict[str, tuple[str, ...]] = {}
+    for k, v in list(raw.items()):
+        if type(k) is not str or type(v) is not tuple or not all(type(i) is str for i in v):
+            return None
+        out[k] = v
+    return out
 
 
 def _selected(items: Iterable[Mapping[str, Any]], targets: tuple[str, ...]) -> list[Mapping[str, Any]]:
@@ -138,9 +147,23 @@ def _selected(items: Iterable[Mapping[str, Any]], targets: tuple[str, ...]) -> l
 
 def propagate(config: Config, request: Request, git: p.ReadOnlyGit | None = None, journal: p.Journal | None = None) -> Result:
     """One request in, one Result out; read-only, never raises. See the module docstring for the rules."""
+    try:
+        return _propagate(config, request, git, journal)
+    except Exception as e:  # noqa: BLE001 - any unexpected failure is a block naming the exception type only, never a crash
+        return _blocked("unexpected-failure", f"the request could not be evaluated ({type(e).__name__})")
+
+
+def _propagate(config: Config, request: Request, git: object, journal: object) -> Result:
     bad = _valid(config, request)
     if bad is not None:
         return bad
+    labels = _labels_snapshot(request)
+    if labels is None:
+        return _blocked("malformed-request", "labels must map a branch name to a tuple of label strings")
+    if git is not None and not isinstance(git, p.ReadOnlyGit):
+        return _blocked("malformed-input", "git must be the read-only git adapter (propagation.ReadOnlyGit)")
+    if journal is not None and not isinstance(journal, p.Journal):
+        return _blocked("malformed-input", "journal must be a propagation.Journal")
     if config.mode != "shadow":
         return _blocked("mode-not-enabled", MODE_PREREQ)
     if request.kind in NOT_BUILT:
@@ -160,21 +183,29 @@ def propagate(config: Config, request: Request, git: p.ReadOnlyGit | None = None
         for target in request.targets or downstream:
             if git.tip(f"origin/{target}") is None:
                 return _blocked(f"target-ref-missing:{target}", f"origin/{target} does not resolve; fetch it before detecting or planning")
-        return _plan(config, request, git, journal, detect_only=request.kind == "detect")
+        return _plan(config, request, labels, git, journal, detect_only=request.kind == "detect")
     except p.DagError as e:
         return _blocked("dag-unreadable", f"the DAG or source branch could not be read ({type(e).__name__})")
     except _GIT_ERRORS as e:
         return _blocked("read-failed", f"a read failed ({type(e).__name__})")
 
 
-def _plan(config: Config, request: Request, git: p.ReadOnlyGit, journal: p.Journal | None, *, detect_only: bool) -> Result:
+def _plan(
+    config: Config,
+    request: Request,
+    labels: dict[str, tuple[str, ...]],
+    git: p.ReadOnlyGit,
+    journal: p.Journal | None,
+    *,
+    detect_only: bool,
+) -> Result:
     if detect_only:
         items = [
             {"key": i.key, "target": i.target, "status": "PLAN", "holds": []}
             for i in p.detect(git, p.parse_dag(config.dag_text), config.source_branch)
         ]
     else:
-        planned = p.shadow_plan(git, config.dag_text, config.source_branch, request.labels, request.implicit_holds, journal)
+        planned = p.shadow_plan(git, config.dag_text, config.source_branch, labels, request.implicit_holds, journal)
         items = list(planned["items"])
     chosen = _selected(items, request.targets)
     if not chosen:

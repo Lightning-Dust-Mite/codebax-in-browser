@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import propagation as p  # noqa: E402
@@ -438,6 +439,51 @@ class FailClosed(unittest.TestCase):
         for mode in si.MODES:
             for kind in si.KINDS:
                 self.assertIn(si.propagate(config(mode=mode), request(kind), git_for(r)).status, si.STATUSES)
+
+
+class HostileInputs(unittest.TestCase):
+    def test_a_labels_mapping_that_raises_is_blocked_not_propagated(self):
+        class Boom(dict):
+            def items(self):
+                raise RuntimeError("secret-iter")
+
+        r = tp.build(self)
+        for cfg_kind in ("detect", "plan"):
+            res = si.propagate(config(), si.Request(cfg_kind, labels=Boom({"mvp-2.0": ("sync:hold",)})), git_for(r))
+            self.assertEqual(res.status, si.BLOCKED, cfg_kind)
+            self.assertNotIn("secret-iter", " ".join(b.exact_prereq for b in res.blockers))
+
+    def test_labels_are_read_once_so_a_flapping_mapping_cannot_hide_a_hold(self):
+        class Flapping(dict):
+            reads = 0
+
+            def items(self):
+                type(self).reads += 1
+                return super().items() if type(self).reads == 1 else {}.items()
+
+        r = tp.build(self)
+        res = si.propagate(config(), si.Request("plan", labels=Flapping({"mvp-2.0": ("sync:hold",)})), git_for(r))
+        self.assertEqual((res.status, blocker_ids(res)), (si.HOLD, ["held:mvp-2.0"]))
+        self.assertEqual(Flapping.reads, 1)
+
+    def test_an_adapter_of_the_wrong_type_is_blocked(self):
+        class NotGit:
+            def tip(self, _ref):
+                return "a" * 40
+
+        for kind in ("detect", "plan"):
+            res = si.propagate(config(), request(kind), NotGit())  # type: ignore[arg-type]
+            self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["malformed-input"]), kind)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=object())  # type: ignore[arg-type]
+        self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["malformed-input"]))
+
+    def test_any_unexpected_failure_is_blocked_with_the_exception_type_only(self):
+        r = tp.build(self)
+        with unittest.mock.patch.object(si.p, "parse_dag", side_effect=KeyError("secret-key")):
+            res = si.propagate(config(), request("detect"), git_for(r))
+        self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["unexpected-failure"]))
+        self.assertIn("KeyError", res.blockers[0].exact_prereq)
+        self.assertNotIn("secret-key", res.blockers[0].exact_prereq)
 
 
 class Boundaries(unittest.TestCase):
