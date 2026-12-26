@@ -133,7 +133,7 @@ def read_owner(campaign: Path, now: float) -> tuple[Owner | None, str]:
         with os.fdopen(fd, "r", encoding="utf-8") as fh:
             fd = -1
             raw = json.loads(fh.read(MAX_HOOK_INPUT))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None, "bad_owner"
     finally:
         if fd >= 0:
@@ -154,7 +154,7 @@ def parse_hook(text: str) -> HookEvent | None:
     """The Stop hook payload (JSON on stdin), or None when it is not a usable payload from a session with a working directory."""
     try:
         raw = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):  # a deeply nested payload raises RecursionError
         return None
     if not isinstance(raw, dict):
         return None
@@ -395,7 +395,7 @@ def _read_event(path: Path, key: str, now: float) -> Decision | None:
         if raw["key"] != key or not 0 <= now - at <= REPLAY_WINDOW_S:
             return None
         return Decision(**raw["decision"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return None
 
 
