@@ -93,6 +93,7 @@ class Result:
     evidence: tuple[str, ...] = ()
     blockers: tuple[Blocker, ...] = ()
     next_wake: Mapping[str, object] | None = None
+    history: tuple[str, ...] = ()  # auditable past states (`KEY:SUPERSEDED`); never completion evidence
 
 
 _GIT_ERRORS = (OSError, RuntimeError, ValueError, p.subprocess.SubprocessError)
@@ -260,6 +261,7 @@ def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...], r
         if (key in exact) if exact else (m["src"] == source and m["sha"] == sha and m["tgt"] in selected):
             latest[key] = rec
     wanted = list(exact) if exact else [t for t in selected]
+    history = tuple(f"{k}:SUPERSEDED" for k, r in sorted(latest.items()) if r["state"] == "SUPERSEDED")
     parked = {k: r for k, r in latest.items() if r["state"] in ("HELD", "BLOCKED")}
     live = {k: r for k, r in latest.items() if r["state"] not in ("RECORDED", "SUPERSEDED")}
     evidence = tuple(f"{k}:{r['state']}" for k, r in sorted(live.items()))
@@ -268,22 +270,25 @@ def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...], r
             HOLD,
             evidence,
             tuple(Blocker(f"held:{k}", "remove the hold, then resume to " + str(r["resume_to"])) for k, r in sorted(parked.items())),
+            history=history,
         )
     if parked:
         return Result(
             BLOCKED,
             evidence,
             tuple(Blocker(f"blocked:{k}", "clear the blocker, then resume to " + str(r["resume_to"])) for k, r in sorted(parked.items())),
+            history=history,
         )
     if live:
-        return Result(WAITING, evidence, (), {"trigger": "the next state of each listed key", "expiry": None})
+        return Result(WAITING, evidence, (), {"trigger": "the next state of each listed key", "expiry": None}, history)
     if exact:
         recorded = {k for k, r in latest.items() if r["state"] == "RECORDED"}
         missing = tuple(f"missing:{k}" for k in wanted if k not in recorded)
     else:
         recorded_targets = {m["tgt"] for k, r in latest.items() if r["state"] == "RECORDED" and (m := KEY.fullmatch(k))}
         missing = tuple(f"missing:{t}" for t in wanted if t not in recorded_targets)
-    done = tuple(f"{k}:{r['state']}" for k, r in sorted(latest.items()))
+    # Completion evidence is the RECORDED proof only: a superseded plan is history (auditable in `history`), never evidence of completion.
+    done = tuple(f"{k}:RECORDED" for k, r in sorted(latest.items()) if r["state"] == "RECORDED")
     if missing:
-        return Result(WAITING, done + missing, (), {"trigger": "a recorded key for every part of the named wave", "expiry": None})
-    return Result(DONE, done)
+        return Result(WAITING, done + missing, (), {"trigger": "a recorded key for every part of the named wave", "expiry": None}, history)
+    return Result(DONE, done, (), None, history)

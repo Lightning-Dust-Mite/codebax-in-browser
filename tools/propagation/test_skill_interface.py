@@ -279,6 +279,43 @@ class Resume(unittest.TestCase):
         ):
             self.assertEqual(blocker_ids(si.propagate(config(), req, journal=self.journal())), ["malformed-request"], req)
 
+    def superseded_then_recorded(self, j: p.Journal) -> tuple[str, str]:
+        old, new = pkey("mvp-2.0", 1), pkey("mvp-2.0", 2)
+        for state in ("DETECTED", "PLANNED", "SUPERSEDED"):
+            j.append(old, state)
+        self.walk(j, new, "RECORDED")
+        return old, new
+
+    def test_a_superseded_plan_with_a_recorded_replacement_completes_with_the_recorded_proof_only(self):
+        j = self.journal()
+        old, new = self.superseded_then_recorded(j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE, targets=("mvp-2.0",)), journal=j)
+        self.assertEqual((res.status, res.evidence), (si.DONE, (new + ":RECORDED",)))
+        self.assertEqual(res.history, (old + ":SUPERSEDED",))  # still auditable, never completion evidence
+
+    def test_a_fresh_recorded_wave_has_the_same_evidence_and_no_history(self):
+        j = self.journal()
+        self.walk(j, pkey("mvp-2.0", 2), "RECORDED")
+        res = si.propagate(config(), request("resume", source_sha=WAVE, targets=("mvp-2.0",)), journal=j)
+        self.assertEqual((res.status, res.evidence, res.history), (si.DONE, (pkey("mvp-2.0", 2) + ":RECORDED",), ()))
+
+    def test_a_superseded_plan_alone_is_not_completion(self):
+        j = self.journal()
+        old = pkey("mvp-2.0", 1)
+        for state in ("DETECTED", "PLANNED", "SUPERSEDED"):
+            j.append(old, state)
+        res = si.propagate(config(), request("resume", source_sha=WAVE, targets=("mvp-2.0",)), journal=j)
+        self.assertEqual((res.status, res.evidence, res.history), (si.WAITING, ("missing:mvp-2.0",), (old + ":SUPERSEDED",)))
+
+    def test_exact_keys_name_the_replacement_not_the_superseded_plan(self):
+        j = self.journal()
+        old, new = self.superseded_then_recorded(j)
+        named_old = si.propagate(config(), request("resume", plan_keys=(old,)), journal=j)
+        self.assertEqual((named_old.status, named_old.evidence), (si.WAITING, (f"missing:{old}",)))
+        self.assertEqual(named_old.history, (old + ":SUPERSEDED",))
+        named_new = si.propagate(config(), request("resume", plan_keys=(new,)), journal=j)
+        self.assertEqual((named_new.status, named_new.evidence, named_new.history), (si.DONE, (new + ":RECORDED",), ()))
+
     def test_a_journal_key_that_is_not_a_plan_key_cannot_be_scoped_and_blocks(self):
         j = self.journal()
         self.walk(j, "k1", "PLANNED")
@@ -510,7 +547,7 @@ class Boundaries(unittest.TestCase):
         self.assertNotIn("merge", si.KINDS)
         for action in ("merge", "push", "release", "publish", "deploy"):
             self.assertIn(action, p.FORBIDDEN_ACTIONS)
-        self.assertEqual(set(si.Result.__dataclass_fields__), {"status", "evidence", "blockers", "next_wake"})
+        self.assertEqual(set(si.Result.__dataclass_fields__), {"status", "evidence", "blockers", "next_wake", "history"})
 
     def test_detect_plan_and_resume_write_nothing_in_the_repository(self):
         r = tp.build(self)
