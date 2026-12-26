@@ -47,17 +47,26 @@ const chrome = spawn(
   ],
   { stdio: "ignore" },
 );
+let spawnError = null;
+chrome.on("error", (e) => {
+  spawnError = e; // e.g. ENOENT for a bad --chrome: reported as NOT_VERIFIED below, never an uncaught exit 1 (= MISMATCH)
+});
+let exited = false;
+chrome.on("exit", () => {
+  exited = true;
+});
 let cdp = null;
 let result = { exitCode: 2, report: { schema: 1, outcome: "NOT_VERIFIED", results: [], why: "browser did not start" } };
 try {
   let version = null;
-  for (let i = 0; i < 60 && version === null; i++) {
+  for (let i = 0; i < 60 && version === null && spawnError === null; i++) {
     await sleep(500);
     version = await fetch(`http://127.0.0.1:${port}/json/version`).then(
       (r) => r.json(),
       () => null,
     );
   }
+  if (spawnError !== null) result.report.why = `chrome could not start: ${spawnError.code ?? "error"}`;
   if (version !== null) {
     cdp = await Cdp.connect(version.webSocketDebuggerUrl);
     const { targetInfos } = await cdp.send("Target.getTargets");
@@ -96,7 +105,9 @@ try {
 } finally {
   cdp?.close();
   chrome.kill("SIGTERM");
-  await sleep(500);
+  for (let i = 0; i < 10 && !exited && spawnError === null; i++) await sleep(300);
+  if (!exited && spawnError === null) chrome.kill("SIGKILL");
+  await sleep(300);
   fs.rmSync(profile, { recursive: true, force: true });
 }
 if (process.env.HYDRATED_CANARY_OUT)
