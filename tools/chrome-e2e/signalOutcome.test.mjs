@@ -7,6 +7,10 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { raceWithTimeout, trackChild, withBoundedChild } from "./readyMarker.mjs";
 
+// Every test runs on fakes and needs no real wait. A per-test timeout turns a broken bound (a timer that never settles the race) into a
+// failure within seconds instead of a test that waits until the runner or the CI job is killed.
+const TEST_TIMEOUT_MS = 5000;
+
 /** A fake child: records every kill() signal and emits exit/error only when the test says so. */
 const fakeChild = ({ killThrows = false } = {}) => {
   const child = new EventEmitter();
@@ -51,7 +55,9 @@ const signalFlow = async (child, signal, expectedCode, timers) => {
   return { outcome, tracked };
 };
 
-test("a signal answered with the expected exit code is classified as expected, the timer is cleared and nothing is killed", async () => {
+test("a signal answered with the expected exit code is classified as expected, the timer is cleared and nothing is killed", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   for (const [signal, code] of [
     ["SIGTERM", 143],
     ["SIGINT", 130],
@@ -73,7 +79,9 @@ test("a signal answered with the expected exit code is classified as expected, t
   }
 });
 
-test("a child that never answers the signal ends in a timeout, then exactly one SIGKILL, and never waits without end", async () => {
+test("a child that never answers the signal ends in a timeout, then exactly one SIGKILL, and never waits without end", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const timers = fakeTimers();
   const flow = signalFlow(child, "SIGTERM", 143, timers);
@@ -88,7 +96,9 @@ test("a child that never answers the signal ends in a timeout, then exactly one 
   assert.equal(timers.cleared.length, 1, "the timer was cleared when the race was decided");
 });
 
-test("a timed-out wait and a later exit event do not change the recorded outcome or the kill count", async () => {
+test("a timed-out wait and a later exit event do not change the recorded outcome or the kill count", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const timers = fakeTimers();
   const flow = signalFlow(child, "SIGINT", 130, timers);
@@ -107,7 +117,9 @@ test("a timed-out wait and a later exit event do not change the recorded outcome
   assert.deepEqual(child.killed, ["SIGINT", "SIGKILL"]);
 });
 
-test("a terminal state is first-event-wins in both orders: an error after an exit and an exit after an error replace nothing", async () => {
+test("a terminal state is first-event-wins in both orders: an error after an exit and an exit after an error replace nothing", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const afterExit = fakeChild();
   const t1 = trackChild(afterExit);
   afterExit.emit("exit", 143, null);
@@ -123,7 +135,9 @@ test("a terminal state is first-event-wins in both orders: an error after an exi
   assert.deepEqual(await t2.exited, { error: "spawn EACCES" });
 });
 
-test("an exit with the wrong code is classified as unexpected, not as success and not as a timeout", async () => {
+test("an exit with the wrong code is classified as unexpected, not as success and not as a timeout", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   for (const code of [99, 1, 0, 129]) {
     const child = fakeChild();
     const flow = signalFlow(child, "SIGTERM", 143, fakeTimers());
@@ -133,7 +147,9 @@ test("an exit with the wrong code is classified as unexpected, not as success an
   }
 });
 
-test("a child that exited before the signal is already terminal: the wait ends at once and no guard kill is sent", async () => {
+test("a child that exited before the signal is already terminal: the wait ends at once and no guard kill is sent", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const tracked = trackChild(child);
   child.emit("exit", 99, null);
@@ -147,7 +163,9 @@ test("a child that exited before the signal is already terminal: the wait ends a
   assert.deepEqual(child.killed, [], "a terminated child is never signalled by the guard");
 });
 
-test("a spawn failure is terminal and classified apart from an exit, with no guard kill", async () => {
+test("a spawn failure is terminal and classified apart from an exit, with no guard kill", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const flow = signalFlow(child, "SIGTERM", 143, fakeTimers());
   child.emit("error", new Error("spawn EACCES"));
@@ -157,7 +175,9 @@ test("a spawn failure is terminal and classified apart from an exit, with no gua
   assert.deepEqual(child.killed, ["SIGTERM"], "the guard sends nothing once the child is terminal");
 });
 
-test("cleanup of the still-running child happens after a failing body and the body's failure is the one reported", async () => {
+test("cleanup of the still-running child happens after a failing body and the body's failure is the one reported", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const tracked = trackChild(child);
   await assert.rejects(
@@ -170,7 +190,9 @@ test("cleanup of the still-running child happens after a failing body and the bo
   assert.deepEqual(child.killed, ["SIGKILL"]);
 });
 
-test("a guard kill that throws neither hides a timeout outcome nor raises by itself", async () => {
+test("a guard kill that throws neither hides a timeout outcome nor raises by itself", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild({ killThrows: true });
   const timers = fakeTimers();
   const tracked = trackChild(child);
@@ -184,7 +206,9 @@ test("a guard kill that throws neither hides a timeout outcome nor raises by its
   assert.deepEqual(child.killed, ["SIGKILL"], "the guard still tried exactly once");
 });
 
-test("the wait is bounded by the injected timer only: nothing in the flow reads wall time or sets an unbounded interval", async () => {
+test("the wait is bounded by the injected timer only: nothing in the flow reads wall time or sets an unbounded interval", {
+  timeout: TEST_TIMEOUT_MS,
+}, async () => {
   const child = fakeChild();
   const timers = fakeTimers();
   const flow = signalFlow(child, "SIGTERM", 143, timers);
