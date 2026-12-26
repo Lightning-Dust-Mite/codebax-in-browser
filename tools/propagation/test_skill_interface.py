@@ -328,7 +328,7 @@ class Boundaries(unittest.TestCase):
                 imported |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".")[0])
-        self.assertEqual(imported, {"__future__", "os", "sys", "collections", "dataclasses", "propagation"})
+        self.assertEqual(imported, {"__future__", "os", "sys", "collections", "dataclasses", "typing", "propagation"})
 
     def test_a_request_carries_no_action_and_the_core_forbids_the_merge_actions(self):
         self.assertNotIn("merge", si.KINDS)
