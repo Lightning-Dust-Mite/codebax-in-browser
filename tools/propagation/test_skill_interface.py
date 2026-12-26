@@ -455,11 +455,19 @@ class HostileInputs(unittest.TestCase):
 
     def test_labels_are_read_once_so_a_flapping_mapping_cannot_hide_a_hold(self):
         class Flapping(dict):
+            """Honest while it is validated (the first items() read), empty for every later read of any kind."""
+
             reads = 0
 
             def items(self):
                 type(self).reads += 1
                 return super().items() if type(self).reads == 1 else {}.items()
+
+            def get(self, key, default=None):
+                return default if type(self).reads >= 1 else super().get(key, default)
+
+            def __getitem__(self, key):
+                raise KeyError(key) if type(self).reads >= 1 else super().__getitem__(key)
 
         r = tp.build(self)
         res = si.propagate(config(), si.Request("plan", labels=Flapping({"mvp-2.0": ("sync:hold",)})), git_for(r))
