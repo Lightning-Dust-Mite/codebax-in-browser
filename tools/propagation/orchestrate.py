@@ -28,6 +28,18 @@ import propagation as p
 import release_stage as rs
 
 HOLD, BLOCKED, WAITING, NOOP = "HOLD", "BLOCKED", "WAITING", "NOOP"
+_PLAN_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    UnicodeError,
+    p.subprocess.SubprocessError,
+)  # the plan read: a DagError or other ValueError stays a validation block
+_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    p.subprocess.SubprocessError,
+)  # an unreadable repository, a failed, timed-out or undecodable git command
 PRIORITY = (HOLD, BLOCKED, WAITING, NOOP)  # the first that applies to any target wins
 
 
@@ -48,6 +60,12 @@ def aggregate(
         if bad:
             return _result(BLOCKED, source_branch, None, [], [], [bad])
         plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
+    except (
+        _PLAN_GIT_ERRORS
+    ) as e:  # first: undecodable git output is a UnicodeError, which is also a ValueError (the validation handler below)
+        return _result(
+            BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"], release="BLOCKED"
+        )
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
     source_tip = plan["wave_tip"]
@@ -56,10 +74,39 @@ def aggregate(
     behind = {it["target"]: it for it in plan["items"]}
     records: list[dict] = []
     for target in targets:
-        records.append(
-            _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+        try:
+            records.append(
+                _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+            )
+        except _GIT_ERRORS as e:  # the target could not be read: blocked, its holds kept, never an escaping exception
+            held = p.holds_for((labels or {}).get(target, ()), implicit_holds)
+            version = target[len("mvp-") :] if target.startswith("mvp-") else target
+            records.append(
+                {
+                    "target": target,
+                    "version": version,
+                    "head": None,
+                    "base": source_tip,
+                    "holds": held,
+                    "status": HOLD if held else BLOCKED,  # a hold stays a hold even when the target cannot be read
+                    "release_entry": HOLD if held else BLOCKED,
+                    "reasons": [f"hold {h}" for h in held] + [f"a git read failed ({type(e).__name__}): the target could not be verified"],
+                    "evidence": (),
+                }
+            )
+    try:
+        source_now = git.tip(f"origin/{source_branch}")
+    except _GIT_ERRORS as e:
+        return _result(
+            BLOCKED,
+            source_branch,
+            source_tip,
+            records,
+            plan["notes"],
+            [f"snapshot could not be re-read: a git read failed ({type(e).__name__})"],
+            release="BLOCKED",  # the target rows are diagnostics of an unconfirmed snapshot, never release readiness
         )
-    if git.tip(f"origin/{source_branch}") != source_tip:  # the source moved while the targets were read: no consistent snapshot
+    if source_now != source_tip:  # the source moved while the targets were read: no consistent snapshot
         return _result(
             BLOCKED,
             source_branch,
