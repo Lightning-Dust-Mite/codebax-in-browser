@@ -38,6 +38,7 @@ def aggregate(
     stage_requests: Mapping[str, Any],
     labels: Mapping[str, Iterable[str]] | None = None,
     implicit_holds: Iterable[str] = (),
+    policies: Mapping[str, Any] | None = None,
 ) -> dict:
     """The shadow aggregate for `source_branch` and all its downstream targets. Never raises for a planning or evidence problem: it returns
     BLOCKED with the reason."""
@@ -55,7 +56,9 @@ def aggregate(
     behind = {it["target"]: it for it in plan["items"]}
     records: list[dict] = []
     for target in targets:
-        records.append(_target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds))
+        records.append(
+            _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+        )
     if git.tip(f"origin/{source_branch}") != source_tip:  # the source moved while the targets were read: no consistent snapshot
         return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
     status = next(s for s in PRIORITY if any(r["status"] == s for r in records) or s == NOOP)
@@ -97,7 +100,7 @@ def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[
     return out, imp, None
 
 
-def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds) -> dict:
+def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds, policies=None) -> dict:
     version = target[len("mvp-") :] if target.startswith("mvp-") else target
     head = git.tip(f"origin/{target}")  # the live tip, read now for this target
     held = p.holds_for((labels or {}).get(target, ()), implicit_holds)
@@ -162,9 +165,30 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "holds": list(names),
             "evidence": (),
         }
+    # The version policy (what this version REQUIRES) comes from the caller's own `policies`, never from the evidence being judged.
+    # It is read ONCE and copied to plain data; a missing or unreadable policy is a block, never an ordinary-only checklist.
+    try:
+        raw_policy = policies.get(target) if isinstance(policies, Mapping) else None
+        policy = _plain(raw_policy) if type(raw_policy) is dict else None
+    except Exception as e:  # noqa: BLE001 - an unreadable policy is a deterministic block
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"the version policy is unreadable ({type(e).__name__})"],
+            "evidence": (),
+        }
+    if policy is None:
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"no version policy was supplied for {target}: the evidence cannot define what is required"],
+            "evidence": (),
+        }
     # The branch tip is ALWAYS the one just read for this target; the caller's candidate must equal it or the evidence is stale.
     fresh = {**snap, "branch_tip": head, "holds": []}
-    res = rs.verify_stage(fresh, {"version": version, "branch": target})
+    res = rs.verify_stage(fresh, {"version": version, "branch": target, "policy": policy})
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
     return {**rec, "status": NOOP, "release_entry": res.status, "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
