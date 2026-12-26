@@ -1,7 +1,7 @@
 ---
 title: Quick Start
 sidebar_position: 2
-description: Install the Codebax in Browser developer preview and try Go to Definition on a TypeScript file, with real screenshots.
+description: Install the RefWing developer preview and try Go to Definition on a TypeScript file, with real screenshots.
 ---
 
 Install the developer preview, open one test file, and jump to a definition. Allow about 15 minutes.
@@ -56,7 +56,7 @@ The screenshots in this guide show source code from `sindresorhus/ky` (MIT, Copy
    open -na "Google Chrome" --args --user-data-dir="$HOME/codebax-test-profile"
    ```
 
-4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **Codebax in Browser** should appear, switched on, with **Details** and **Remove** buttons. This step has no screenshot. On your own screen the extension may show a description that mentions Python; Python is not supported.
+4. In that window open `chrome://extensions`, turn on **Developer mode** (top right), choose **Load unpacked**, and pick the `codebax-preview` folder (the one holding `manifest.json`). **RefWing** should appear, switched on, with **Details** and **Remove** buttons. This step has no screenshot. On your own screen the extension may show a description that mentions Python; Python is not supported.
 
 ## 3. Open the test file
 

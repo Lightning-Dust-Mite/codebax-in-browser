@@ -1,7 +1,7 @@
 ---
 title: User Guide
 sidebar_position: 1
-description: What Codebax in Browser can do today, how to use each feature and where it stops.
+description: What RefWing can do today, how to use each feature and where it stops.
 ---
 
 This guide describes every feature the Developer Preview has today. Each page says what the feature does, how to use it, what you will see and what its limits are.

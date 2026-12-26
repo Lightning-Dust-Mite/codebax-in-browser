@@ -4,7 +4,7 @@ title: Documentation
 sidebar_position: 1
 ---
 
-Codebax in Browser is a Chrome extension that adds two code-navigation actions to file pages on github.com: Go to Definition
+RefWing is a Chrome extension that adds two code-navigation actions to file pages on github.com: Go to Definition
 and Find Usages. It runs on your own computer. It is a **Developer Preview**: TypeScript only, tested on a Mac only.
 
 **Start here.** If you want to try it, read these in order:
