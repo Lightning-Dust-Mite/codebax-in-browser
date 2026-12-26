@@ -42,10 +42,29 @@ def _sha(x: object) -> bool:
     return type(x) is str and SHA40.fullmatch(x) is not None
 
 
+def _policy(raw: object) -> tuple[tuple[list[str], list[str]] | None, str]:
+    """(required_items, official_rows) of a well-formed version policy, else (None, reason). Exact types only; no duplicates; every official
+    row must also be a required item."""
+    if type(raw) is not dict or set(raw) != {"required_items", "official_rows"}:
+        return None, "policy must be exactly {required_items, official_rows}"
+    items, rows = raw["required_items"], raw["official_rows"]
+    if type(items) is not list or not items or not all(type(i) is str and i for i in items) or len(set(items)) != len(items):
+        return None, "policy required_items must be a non-empty list of distinct names"
+    if type(rows) is not list or not all(type(i) is str and i in OFFICIAL_ROWS for i in rows) or len(set(rows)) != len(rows):
+        return None, "policy official_rows must be a list of distinct official rows (42-5, 42-7, 42-9)"
+    if set(rows) - set(items):
+        return None, "policy official rows must be among its required items"
+    return (list(items), list(rows)), ""
+
+
 def verify_stage(request: object, expected: object) -> Result:
     """Evaluate one downstream version's propagation conditions.
 
-    `expected` is {version, branch} from the authenticated VERSION-DAG snapshot (branch mvp-<version>); `request` must name the same.
+    `expected` is {version, branch, policy} chosen by the CALLER from authoritative sources, never taken from the request being judged:
+    version and branch from the authenticated VERSION-DAG snapshot (branch mvp-<version>; `request` must name the same), and `policy`
+    {required_items [item_id], official_rows [row]} = the checklist this version REQUIRES (the version's acceptance gates, and the official
+    CIB-42 rows that apply to it). Without a valid policy the stage is BLOCKED: a producer's own lists can never define what is required.
+    The request's required_items must contain every policy item and its official_rows every policy row (extras only add checks).
     `request` is a mapping of plain data:
       version, branch (str); candidate (40-hex: the release candidate's SHA); branch_tip (40-hex: the tip read just now)
       official_rows [row]: the official CIB-42 rows that apply to this version (explicit, possibly empty; all must be in required_items)
@@ -78,6 +97,9 @@ def _verify(request: object, expected: object) -> Result:
         return Result(BLOCKED, (), ("holds must be a list of names",))
     if holds:
         return Result(HOLD, (), tuple(f"hold {h}"[:200] for h in sorted(set(holds))))
+    policy, why = _policy(expected.get("policy"))
+    if policy is None:
+        return Result(BLOCKED, (), (f"no valid version policy chosen independently of the evidence: {why}",))
     candidate, tip = r.get("candidate"), r.get("branch_tip")
     if not _sha(candidate) or not _sha(tip):
         return Result(BLOCKED, (), ("candidate and branch_tip must be full lowercase 40-hex SHAs",))
@@ -118,6 +140,12 @@ def _verify(request: object, expected: object) -> Result:
     missing = sorted(set(official) - set(required))
     if missing:
         return Result(BLOCKED, (), (f"required_items omits the applicable official rows: {', '.join(missing)}",))
+    absent = sorted(set(policy[0]) - set(required))
+    if absent:  # the producer may not drop what the version's own policy requires
+        return Result(BLOCKED, (), (f"required_items omits items the version policy requires: {', '.join(absent)[:160]}",))
+    dropped = sorted(set(policy[1]) - set(official))
+    if dropped:  # an official row the policy applies must be declared too, or both lists could be trimmed together
+        return Result(BLOCKED, (), (f"official_rows omits rows the version policy applies: {', '.join(dropped)}",))
     folded = {row.casefold() for row in OFFICIAL_ROWS}
     lookalikes = [i for i in required if i not in OFFICIAL_ROWS and i.strip().casefold() in folded]
     if lookalikes:  # a spelling variant of an official row is never an ordinary item

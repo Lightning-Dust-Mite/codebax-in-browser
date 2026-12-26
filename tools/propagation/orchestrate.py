@@ -28,6 +28,18 @@ import propagation as p
 import release_stage as rs
 
 HOLD, BLOCKED, WAITING, NOOP = "HOLD", "BLOCKED", "WAITING", "NOOP"
+_PLAN_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    UnicodeError,
+    p.subprocess.SubprocessError,
+)  # the plan read: a DagError or other ValueError stays a validation block
+_GIT_ERRORS = (
+    OSError,
+    RuntimeError,
+    ValueError,
+    p.subprocess.SubprocessError,
+)  # an unreadable repository, a failed, timed-out or undecodable git command
 PRIORITY = (HOLD, BLOCKED, WAITING, NOOP)  # the first that applies to any target wins
 
 
@@ -38,6 +50,7 @@ def aggregate(
     stage_requests: Mapping[str, Any],
     labels: Mapping[str, Iterable[str]] | None = None,
     implicit_holds: Iterable[str] = (),
+    policies: Mapping[str, Any] | None = None,
 ) -> dict:
     """The shadow aggregate for `source_branch` and all its downstream targets. Never raises for a planning or evidence problem: it returns
     BLOCKED with the reason."""
@@ -47,6 +60,12 @@ def aggregate(
         if bad:
             return _result(BLOCKED, source_branch, None, [], [], [bad])
         plan = p.shadow_plan(git, dag_text, source_branch, labels=labels, implicit_holds=implicit_holds)
+    except (
+        _PLAN_GIT_ERRORS
+    ) as e:  # first: undecodable git output is a UnicodeError, which is also a ValueError (the validation handler below)
+        return _result(
+            BLOCKED, source_branch, None, [], [], [f"the plan could not be made: a git read failed ({type(e).__name__})"], release="BLOCKED"
+        )
     except (p.DagError, ValueError) as e:
         return _result(BLOCKED, source_branch, None, [], [], [f"the plan could not be made: {str(e)[:160]}"])
     source_tip = plan["wave_tip"]
@@ -55,9 +74,48 @@ def aggregate(
     behind = {it["target"]: it for it in plan["items"]}
     records: list[dict] = []
     for target in targets:
-        records.append(_target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds))
-    if git.tip(f"origin/{source_branch}") != source_tip:  # the source moved while the targets were read: no consistent snapshot
-        return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
+        try:
+            records.append(
+                _target(git, target, source_branch, source_tip, behind.get(target), stage_requests, labels, implicit_holds, policies)
+            )
+        except _GIT_ERRORS as e:  # the target could not be read: blocked, its holds kept, never an escaping exception
+            held = p.holds_for((labels or {}).get(target, ()), implicit_holds)
+            version = target[len("mvp-") :] if target.startswith("mvp-") else target
+            records.append(
+                {
+                    "target": target,
+                    "version": version,
+                    "head": None,
+                    "base": source_tip,
+                    "holds": held,
+                    "status": HOLD if held else BLOCKED,  # a hold stays a hold even when the target cannot be read
+                    "release_entry": HOLD if held else BLOCKED,
+                    "reasons": [f"hold {h}" for h in held] + [f"a git read failed ({type(e).__name__}): the target could not be verified"],
+                    "evidence": (),
+                }
+            )
+    try:
+        source_now = git.tip(f"origin/{source_branch}")
+    except _GIT_ERRORS as e:
+        return _result(
+            BLOCKED,
+            source_branch,
+            source_tip,
+            records,
+            plan["notes"],
+            [f"snapshot could not be re-read: a git read failed ({type(e).__name__})"],
+            release="BLOCKED",  # the target rows are diagnostics of an unconfirmed snapshot, never release readiness
+        )
+    if source_now != source_tip:  # the source moved while the targets were read: no consistent snapshot
+        return _result(
+            BLOCKED,
+            source_branch,
+            source_tip,
+            records,
+            plan["notes"],
+            ["snapshot drift: the source tip moved during the read"],
+            release="BLOCKED",  # the target rows are diagnostics of an invalid snapshot, never release readiness
+        )
     status = next(s for s in PRIORITY if any(r["status"] == s for r in records) or s == NOOP)
     stages = [r["release_entry"] for r in records]
     release = "BLOCKED" if "BLOCKED" in stages or "HOLD" in stages else ("DONE" if all(s == "DONE" for s in stages) else "WAITING")
@@ -97,7 +155,7 @@ def _holds_input(labels: object, implicit: object, targets: list[str]) -> tuple[
     return out, imp, None
 
 
-def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds) -> dict:
+def _target(git, target, source_branch, source_tip, item, stage_requests, labels, implicit_holds, policies=None) -> dict:
     version = target[len("mvp-") :] if target.startswith("mvp-") else target
     head = git.tip(f"origin/{target}")  # the live tip, read now for this target
     held = p.holds_for((labels or {}).get(target, ()), implicit_holds)
@@ -162,9 +220,30 @@ def _target(git, target, source_branch, source_tip, item, stage_requests, labels
             "holds": list(names),
             "evidence": (),
         }
+    # The version policy (what this version REQUIRES) comes from the caller's own `policies`, never from the evidence being judged.
+    # It is read ONCE and copied to plain data; a missing or unreadable policy is a block, never an ordinary-only checklist.
+    try:
+        raw_policy = policies.get(target) if isinstance(policies, Mapping) else None
+        policy = _plain(raw_policy) if type(raw_policy) is dict else None
+    except Exception as e:  # noqa: BLE001 - an unreadable policy is a deterministic block
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"the version policy is unreadable ({type(e).__name__})"],
+            "evidence": (),
+        }
+    if policy is None:
+        return {
+            **rec,
+            "status": BLOCKED,
+            "release_entry": "BLOCKED",
+            "reasons": [f"no version policy was supplied for {target}: the evidence cannot define what is required"],
+            "evidence": (),
+        }
     # The branch tip is ALWAYS the one just read for this target; the caller's candidate must equal it or the evidence is stale.
     fresh = {**snap, "branch_tip": head, "holds": []}
-    res = rs.verify_stage(fresh, {"version": version, "branch": target})
+    res = rs.verify_stage(fresh, {"version": version, "branch": target, "policy": policy})
     if res.status == rs.BLOCKED:
         return {**rec, "status": BLOCKED, "release_entry": "BLOCKED", "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
     return {**rec, "status": NOOP, "release_entry": res.status, "reasons": list(res.blockers), "evidence": tuple(res.evidence)}
