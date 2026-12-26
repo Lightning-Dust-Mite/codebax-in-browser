@@ -434,35 +434,37 @@ def _propose(
         except Exception as e:  # noqa: BLE001 - any transport failure is a refusal, never a crash of the agent
             budget.charge(reserved)  # the call may have been made and billed before it failed: charge the full reservation
             return Refusal(f"the transport failed ({type(e).__name__})", HOLD_NEEDS_HUMAN)
-        try:
+        try:  # every read of the reply and every comparison on its counters is inside the guard
             usage = reply.get("usage") if isinstance(reply, Mapping) else None
-        except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
+            t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
+            t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
+            text = reply.get("text", "") if isinstance(reply, Mapping) else ""  # read ONCE: the measured text is the validated text
+            if type(text) is not str:  # a str subclass could measure differently from what validation sees: not plain text, unreadable
+                raise TypeError("the reply text is not plain text")
+            text_tokens = -(-len(text) // 4)
+            if not all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in (t_in, t_out)):
+                # Unknown usage is charged the full reservation (worst case): a reply without a count never makes the budget look bigger.
+                # The returned text still counts: an estimate above the allowance is charged and refused below.
+                t_in, t_out = estimate_tokens(request), max(int(request["max_output_tokens"]), text_tokens)
+            else:
+                # A reported count never lowers the charge below what was actually sent and received (a transport that under-reports).
+                t_in = max(int(t_in), estimate_tokens(request))  # type: ignore[arg-type]
+                t_out = max(int(t_out), text_tokens)  # type: ignore[arg-type]
+            # From here on only these plain ints are used: no later conversion can throw or return another value before the charge.
+            t_in, t_out, limit = int(t_in), int(t_out), int(request["max_output_tokens"])  # type: ignore[arg-type]
+            actual = t_in + t_out
+        except Exception:  # noqa: BLE001 - a hostile mapping, text or counter: charge the worst case and refuse
             budget.charge(reserved)
             return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
-        t_in = usage.get("input_tokens") if isinstance(usage, Mapping) else None
-        t_out = usage.get("output_tokens") if isinstance(usage, Mapping) else None
-        if not all(isinstance(t, int) and not isinstance(t, bool) and t >= 0 for t in (t_in, t_out)):
-            # Unknown usage is charged the full reservation (worst case): a reply without a count never makes the budget look bigger.
-            t_in, t_out = estimate_tokens(request), int(request["max_output_tokens"])
-        else:
-            # A reported count never lowers the charge below what was actually sent and received (a transport that under-reports).
-            t_in = max(int(t_in), estimate_tokens(request))  # type: ignore[arg-type]
-            try:
-                text_len = len(str(reply.get("text", "")))  # type: ignore[union-attr]
-            except Exception:  # noqa: BLE001 - a hostile mapping: charge the worst case and refuse
-                budget.charge(reserved)
-                return Refusal("the reply could not be read", HOLD_NEEDS_HUMAN)
-            t_out = max(int(t_out), -(-text_len // 4))  # type: ignore[arg-type]
-        actual = int(t_in) + int(t_out)  # type: ignore[arg-type]
         before = budget.spent
-        tokens_in, tokens_out = tokens_in + int(t_in), tokens_out + int(t_out)  # type: ignore[arg-type]
+        tokens_in, tokens_out = tokens_in + t_in, tokens_out + t_out
         budget.charge(actual)  # the real spend is always recorded, even when it is then refused
-        if int(t_out) > int(request["max_output_tokens"]):  # type: ignore[arg-type]
-            return Refusal(f"the reply used {t_out} output tokens, above the {request['max_output_tokens']} allowance", HOLD_NEEDS_HUMAN)
+        if t_out > limit:
+            return Refusal(f"the reply used {t_out} output tokens, above the {limit} allowance", HOLD_NEEDS_HUMAN)
         if before + actual > budget.cap_tokens:
             return Refusal("the reply's actual usage exceeds the remaining wave budget: it is not accepted", HOLD_NEEDS_HUMAN)
         try:
-            payload = validate(kind, reply, allowed_files)
+            payload = validate(kind, {"text": text}, allowed_files)  # a plain record of the captured text, never the reply again
         except AdapterError as e:
             feedback = str(e)
             continue
