@@ -76,6 +76,7 @@ OWNER_FILE = "campaign-owner.json"  # trusted enrollment of the one session that
 MAX_OWNER_TTL_S = 7 * 86400
 MAX_HOOK_INPUT = 1_000_000
 MAX_SILENT_KEYS = 200
+REPLAY_WINDOW_S = 30.0  # an identical event is answered from memory only this long; after it the facts are read again and counted
 
 
 @dataclass(frozen=True)
@@ -106,9 +107,13 @@ def _clean_id(value: object) -> str | None:
 
 def _number(value: object) -> float | None:
     kind = type(value)  # identity on the exact type: a bool is not a number here
-    if (kind is not int and kind is not float) or not isinstance(value, int | float) or not math.isfinite(value):
+    if (kind is not int and kind is not float) or not isinstance(value, int | float):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # an integer too large for a float
+        return None
+    return number if math.isfinite(number) else None
 
 
 def read_owner(campaign: Path, now: float) -> tuple[Owner | None, str]:
@@ -116,17 +121,23 @@ def read_owner(campaign: Path, now: float) -> tuple[Owner | None, str]:
     Trusted = a regular file (never a link) owned by this user that no other user can write, and bound to this campaign directory."""
     path = campaign / ".claude" / OWNER_FILE
     try:
-        st = os.lstat(path)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)  # a link is refused by the open itself; the checks below are on the opened file
     except FileNotFoundError:
         return None, "no_owner"
     except OSError:
         return None, "untrusted_owner"
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
-        return None, "untrusted_owner"
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+            return None, "untrusted_owner"
+        with os.fdopen(fd, "r", encoding="utf-8") as fh:
+            fd = -1
+            raw = json.loads(fh.read(MAX_HOOK_INPUT))
     except (OSError, ValueError):
         return None, "bad_owner"
+    finally:
+        if fd >= 0:
+            os.close(fd)
     if not isinstance(raw, dict) or raw.get("version") != 1:
         return None, "bad_owner"
     sid, enrolled, expires = _clean_id(raw.get("session_id")), _number(raw.get("enrolled_at")), _number(raw.get("expires_at"))
@@ -164,7 +175,7 @@ def event_key(ev: HookEvent) -> str:
     """Identity of one stop event: the same session at the same transcript state is the same event (a repeated delivery)."""
     try:
         st = os.stat(ev.transcript) if ev.transcript else None
-    except OSError:
+    except (OSError, ValueError):
         st = None
     state = f"{st.st_size}:{st.st_mtime_ns}" if st is not None else "-"
     return hashlib.sha256(f"{ev.session_id}|{ev.active}|{state}".encode()).hexdigest()[:24]
@@ -376,19 +387,21 @@ def log_line(campaign: Path, d: Decision, now: float) -> None:
         pass
 
 
-def _read_event(path: Path, key: str) -> Decision | None:
+def _read_event(path: Path, key: str, now: float) -> Decision | None:
+    """The decision stored for this exact event, only while it is fresh: a block that is not re-read would otherwise repeat forever."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if raw["key"] != key:
+        at = float(raw["at"])
+        if raw["key"] != key or not 0 <= now - at <= REPLAY_WINDOW_S:
             return None
         return Decision(**raw["decision"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def _write_event(path: Path, key: str, d: Decision) -> None:
+def _write_event(path: Path, key: str, d: Decision, now: float) -> None:
     try:
-        dispatch.atomic_write(path, json.dumps({"key": key, "decision": asdict(d)}, sort_keys=True) + "\n")
+        dispatch.atomic_write(path, json.dumps({"key": key, "at": now, "decision": asdict(d)}, sort_keys=True) + "\n")
     except OSError:
         pass
 
@@ -402,7 +415,7 @@ def _log_silent(campaign: Path, kind: str, tag: str, now: float) -> None:
         seen = seen["keys"] if seen.get("day") == day else []
     except (OSError, ValueError, KeyError, AttributeError):
         seen = []
-    if key in seen:
+    if key in seen or len(seen) >= MAX_SILENT_KEYS:  # a flood of distinct ids logs nothing beyond the cap for the day
         return
     try:
         dispatch.atomic_write(path, json.dumps({"day": day, "keys": [*seen, key][-MAX_SILENT_KEYS:]}) + "\n")
@@ -515,7 +528,7 @@ def run(
     counter = None if args.no_counter else campaign / ".claude" / (f"stop-check-counter-{tag}.json" if tag else "stop-check-counter.json")
     event_path = campaign / ".claude" / f"stop-check-event-{tag}.json"
     key = event_key(ev) if ev is not None else ""
-    replayed = _read_event(event_path, key) if ev is not None and write else None
+    replayed = _read_event(event_path, key, t) if ev is not None and write else None
     d: Decision
     if replayed is not None:  # the same event delivered again: the same answer, nothing counted twice
         d = replayed
@@ -539,7 +552,7 @@ def run(
             if write:
                 _reset_errors(errors)
                 if ev is not None:
-                    _write_event(event_path, key, d)
+                    _write_event(event_path, key, d, t)
     if write and replayed is None:
         log_line(campaign, d, t)
     print(
