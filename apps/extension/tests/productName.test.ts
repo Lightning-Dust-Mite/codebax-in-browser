@@ -10,7 +10,7 @@ const read = (rel: string): string => fs.readFileSync(path.join(pkgRoot, rel), "
 
 describe("user-facing product name", () => {
   it("names the extension RefWing in the manifest", () => {
-    expect(read("wxt.config.ts")).toMatch(/manifest: \{\s*name: "RefWing",/);
+    expect(read("wxt.config.ts")).toMatch(/CHROMIUM_MANIFEST = \{\s*name: "RefWing",/);
   });
   it.each([
     ["entrypoints/options/index.html", /<title>RefWing index storage<\/title>/],
