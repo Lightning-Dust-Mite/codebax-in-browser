@@ -45,6 +45,10 @@ def route(target: Any, source: Any, dag: Any = DAG):
     return rr.resolve_route(dag, target, source)
 
 
+def why(res) -> str:
+    return res.reason if isinstance(res, rr.Refused) else ""
+
+
 def refused(res) -> bool:
     return isinstance(res, rr.Refused)
 
@@ -111,8 +115,9 @@ class AllowList(unittest.TestCase):
     def test_the_allow_list_is_derived_from_the_dag_per_source(self):
         self.assertEqual(rr.allowed_versions(DAG, "mvp-1.1"), ("2.0", "2.1", "3.0"))
         self.assertEqual(rr.allowed_versions(DAG, "mvp-1.0"), ("1.1",))
-        for source in ("mvp-2.0", "mvp-2.1", "mvp-3.0", "mvp-1.2"):
+        for source in ("mvp-2.0", "mvp-2.1", "mvp-3.0"):
             self.assertEqual(rr.allowed_versions(DAG, source), (), source)
+        self.assertTrue(refused(rr.allowed_versions(DAG, "mvp-1.2")))  # a candidate is never a source
 
     def test_it_agrees_with_the_core_downstream_set(self):
         dag = p.parse_dag(DAG)
@@ -188,6 +193,58 @@ class TamperedOrBrokenDag(unittest.TestCase):
         self.assertNotEqual(gone, DAG)
         self.assertNotIn("2.0", versions(rr.allowed_versions(gone, "mvp-1.1")))
         self.assertTrue(refused(route("mvp-2.0", "mvp-1.1", gone)))
+
+
+class SourceSideGaps(unittest.TestCase):
+    """A tampered DAG must not turn a candidate into a source or accept a self-edge, in the pair path and in the allow-list path."""
+
+    def test_a_candidate_wired_as_a_source_is_refused_in_both_paths(self):
+        wired = with_field(DAG, "mvp-2.0", "source_branch", "mvp-1.2")
+        self.assertNotEqual(wired, DAG)
+        res = route("mvp-2.0", "mvp-1.2", wired)
+        self.assertTrue(refused(res))
+        self.assertIn("candidate is never a source", why(res))
+        allowed = rr.allowed_versions(wired, "mvp-1.2")
+        self.assertTrue(refused(allowed))
+        self.assertIn("candidate is never a source", why(allowed))
+        # the genuine source's list drops the rewired branch, and its pair is refused too
+        self.assertEqual(rr.allowed_versions(wired, "mvp-1.1"), ("2.1", "3.0"))
+        self.assertTrue(refused(route("mvp-2.0", "mvp-1.1", wired)))
+
+    def test_a_self_edge_is_refused_in_both_paths(self):
+        selfish = with_field(DAG, "mvp-2.0", "source_branch", "mvp-2.0")
+        self.assertNotEqual(selfish, DAG)
+        res = route("mvp-2.0", "mvp-2.0", selfish)
+        self.assertTrue(refused(res))
+        self.assertIn("self-edge", why(res))
+        allowed = rr.allowed_versions(selfish, "mvp-2.0")
+        self.assertTrue(refused(allowed))
+        self.assertIn("self-edge", why(allowed))
+        self.assertTrue(refused(route("mvp-2.0", "mvp-1.1", selfish)))
+
+    def test_a_branch_that_is_not_there_yet_is_refused_as_a_source_even_when_registered(self):
+        gone = with_field(DAG, "mvp-1.1", "branch_exists", "false")
+        self.assertTrue(refused(rr.allowed_versions(gone, "mvp-1.1")))
+        for target in ("mvp-2.0", "mvp-2.1", "mvp-3.0"):
+            self.assertTrue(refused(route(target, "mvp-1.1", gone)), target)
+
+    def test_the_historical_mvp_1_0_checkpoint_stays_a_source_of_1_1_only(self):
+        self.assertEqual(rr.allowed_versions(DAG, "mvp-1.0"), ("1.1",))
+        self.assertIsInstance(route("mvp-1.1", "mvp-1.0"), rr.Route)
+        # the exception is for that one node: another node without branch_exists is not an existing source
+        other = with_field(DAG, "mvp-2.0", "branch_exists", "false")
+        self.assertTrue(refused(rr.allowed_versions(other, "mvp-2.0")))
+        # and it does not open a main route
+        self.assertTrue(refused(route("mvp-1.1", "main")))
+        self.assertTrue(refused(route("mvp-1.0", "mvp-1.0")))
+
+    def test_every_pinned_positive_route_survives(self):
+        for target, source in (("mvp-1.1", "mvp-1.0"), ("mvp-2.0", "mvp-1.1"), ("mvp-2.1", "mvp-1.1"), ("mvp-3.0", "mvp-1.1")):
+            self.assertIsInstance(route(target, source), rr.Route, target)
+        self.assertEqual(rr.allowed_versions(DAG, "mvp-1.1"), ("2.0", "2.1", "3.0"))
+        base = route("mvp-1.0", "main")
+        assert isinstance(base, rr.Route)
+        self.assertEqual((base.kind, base.merge_route), (rr.BASELINE, False))
 
 
 class Boundaries(unittest.TestCase):

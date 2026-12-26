@@ -27,6 +27,9 @@ import propagation as p  # noqa: E402
 
 SYNC, BASELINE = "SYNC", "BASELINE"
 BASELINE_SOURCE = "main"
+# The one historical source whose branch exists in the repository although its DAG node omits `branch_exists` (VERSION-DAG.md: it is the
+# baseline checkpoint created from main). It stays a valid source of mvp-1.1 and read-only evidence; no other node gets this exception.
+HISTORICAL_EXISTING_SOURCE = "mvp-1.0"
 VERSION_BRANCH = re.compile(r"mvp-(\d+\.\d+)")
 BASELINE_PREREQUISITE = (
     "the baseline needs its own acceptance evidence on a mvp-1.0 head (VERSION-DAG.md, CIB-158); it is the main checkpoint and "
@@ -56,6 +59,12 @@ def _dag(dag_text: object) -> dict[str, dict] | Refused:
         return Refused(f"the DAG cannot be read ({type(e).__name__})")
 
 
+def _existing_source(dag: dict[str, dict], source: str) -> bool:
+    """A source must be a registered release branch that exists: a present candidate (no branch yet) is never a source."""
+    node = dag.get(source)
+    return node is not None and (node["branch_exists"] or source == HISTORICAL_EXISTING_SOURCE)
+
+
 def allowed_versions(dag_text: object, source_branch: object) -> tuple[str, ...] | Refused:
     """The release versions registered to sync from exactly this source branch (existing branches only), in DAG order."""
     dag = _dag(dag_text)
@@ -65,7 +74,12 @@ def allowed_versions(dag_text: object, source_branch: object) -> tuple[str, ...]
         return Refused("the source branch must be a registered version branch name such as mvp-1.1")
     if source_branch not in dag:
         return Refused(f"{source_branch} is not a registered release branch")
-    return tuple(t[len("mvp-") :] for t in p.downstream_targets(dag, source_branch))
+    if not _existing_source(dag, source_branch):
+        return Refused(f"{source_branch} has no branch yet (a candidate is never a source)")
+    targets = p.downstream_targets(dag, source_branch)
+    if source_branch in targets:
+        return Refused(f"{source_branch} is registered as its own source (a self-edge)")
+    return tuple(t[len("mvp-") :] for t in targets)
 
 
 def resolve_route(dag_text: object, target_branch: object, source_branch: object) -> Route | Refused:
@@ -82,6 +96,8 @@ def resolve_route(dag_text: object, target_branch: object, source_branch: object
     if node is None:
         return Refused(f"{target_branch} is not a registered release branch")
     registered = node["source_branch"]
+    if target_branch == source_branch or target_branch == registered:
+        return Refused(f"{target_branch} cannot be its own source (a self-edge)")
     if registered != source_branch:
         return Refused(f"{target_branch} is registered to sync from {registered}, not from {source_branch}")
     version = m.group(1)
@@ -89,6 +105,6 @@ def resolve_route(dag_text: object, target_branch: object, source_branch: object
         return Route(version, target_branch, registered, BASELINE, False, BASELINE_PREREQUISITE)
     if not node["branch_exists"]:
         return Refused(f"{target_branch} has no branch yet (a candidate, not a sync target)")
-    if registered not in dag:
-        return Refused(f"{registered} is not a registered release branch")
+    if not _existing_source(dag, registered):
+        return Refused(f"{registered} is not an existing registered release branch (a candidate is never a source)")
     return Route(version, target_branch, registered, SYNC, True)
