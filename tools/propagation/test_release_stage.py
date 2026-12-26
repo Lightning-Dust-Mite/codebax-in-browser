@@ -16,11 +16,17 @@ OTHER = "c" * 40
 ITEMS = ["tests", "builds"]
 
 
-EXPECTED = {"version": "2.0", "branch": "mvp-2.0"}
+POLICY = {"required_items": list(ITEMS), "official_rows": []}
+EXPECTED = {"version": "2.0", "branch": "mvp-2.0", "policy": POLICY}
 
 
 def verify(request, expected=EXPECTED):
     return rs.verify_stage(request, expected)
+
+
+def verify_official(request, items, rows):
+    """Verify against a version policy that requires exactly `items` and applies the official `rows`."""
+    return rs.verify_stage(request, {**EXPECTED, "policy": {"required_items": list(items), "official_rows": list(rows)}})
 
 
 def good(**kw) -> dict:
@@ -112,11 +118,17 @@ class Revalidation(unittest.TestCase):
     def test_official_cib42_rows_need_a_validated_official_acceptance_not_ci(self):
         for row in sorted(rs.OFFICIAL_ROWS):
             ci = {row: {"candidate": CAND, "status": "PASS", "source": "ci", "acceptance": True}}
-            self.assertEqual(verify(good(required_items=[row], revalidation=ci)).status, rs.WAITING, row)
+            self.assertEqual(
+                verify_official(good(required_items=[row], official_rows=[row], revalidation=ci), [row], [row]).status, rs.WAITING, row
+            )
             no_flag = {row: {"candidate": CAND, "status": "PASS", "source": "official-acceptance"}}
-            self.assertEqual(verify(good(required_items=[row], revalidation=no_flag)).status, rs.WAITING, row)
+            self.assertEqual(
+                verify_official(good(required_items=[row], official_rows=[row], revalidation=no_flag), [row], [row]).status, rs.WAITING, row
+            )
             ok = {row: {"candidate": CAND, "status": "PASS", "source": "official-acceptance", "acceptance": True}}
-            self.assertEqual(verify(good(required_items=[row], revalidation=ok)).status, rs.DONE, row)
+            self.assertEqual(
+                verify_official(good(required_items=[row], official_rows=[row], revalidation=ok), [row], [row]).status, rs.DONE, row
+            )
 
 
 class TargetIdentity(unittest.TestCase):
@@ -192,7 +204,7 @@ class OfficialRowsRequired(unittest.TestCase):
 
     def test_a_listed_applicable_row_still_needs_validated_acceptance(self):
         reval = {"42-5": {"candidate": CAND, "status": "PASS", "source": "ci", "acceptance": True}}
-        r = verify(good(official_rows=["42-5"], required_items=["42-5"], revalidation=reval))
+        r = verify_official(good(official_rows=["42-5"], required_items=["42-5"], revalidation=reval), ["42-5"], ["42-5"])
         self.assertEqual(r.status, rs.WAITING)
 
 
@@ -239,8 +251,100 @@ class ForgedText(unittest.TestCase):
 
     def test_a_forged_official_source_never_counts(self):
         rec = {"candidate": CAND, "status": "PASS", "source": Forged("ci"), "acceptance": True}
-        r = verify(good(official_rows=["42-5"], required_items=["42-5"], revalidation={"42-5": rec}))
+        r = verify_official(good(official_rows=["42-5"], required_items=["42-5"], revalidation={"42-5": rec}), ["42-5"], ["42-5"])
         self.assertEqual(r.status, rs.WAITING)
+
+
+class VersionPolicy(unittest.TestCase):
+    """The checklist a version REQUIRES is chosen by the caller, never by the producer of the evidence."""
+
+    ROW = "42-7"
+
+    def official_good(self, **kw):
+        items = [*ITEMS, self.ROW]
+        reval = {i: {"candidate": CAND, "status": "PASS"} for i in ITEMS}
+        reval[self.ROW] = {"candidate": CAND, "status": "PASS", "source": "official-acceptance", "acceptance": True}
+        return good(required_items=items, official_rows=[self.ROW], revalidation=reval, **kw)
+
+    def policy(self, items=None, rows=None):
+        return {
+            **EXPECTED,
+            "policy": {"required_items": list(items or [*ITEMS, self.ROW]), "official_rows": list([self.ROW] if rows is None else rows)},
+        }
+
+    def test_a_policy_that_requires_an_official_row_is_met_only_when_the_evidence_declares_and_proves_it(self):
+        self.assertEqual(verify(self.official_good(), self.policy()).status, rs.DONE)
+
+    def test_omitting_the_official_row_from_both_evidence_lists_is_blocked(self):
+        reval = {i: {"candidate": CAND, "status": "PASS"} for i in ITEMS}
+        ordinary_only = good(
+            required_items=list(ITEMS), official_rows=[], revalidation=reval
+        )  # a complete, passing, ordinary-only checklist
+        r = verify(ordinary_only, self.policy())
+        self.assertEqual(r.status, rs.BLOCKED)
+        self.assertIn("version policy", " ".join(r.blockers))
+        self.assertEqual(verify(ordinary_only).status, rs.DONE)  # the same evidence IS done under an ordinary-only policy
+
+    def test_trimming_only_official_rows_while_keeping_the_item_is_blocked(self):
+        r = verify(good(required_items=[*ITEMS, self.ROW], official_rows=[]), self.policy())
+        self.assertEqual(r.status, rs.BLOCKED)
+        self.assertIn("official_rows omits", " ".join(r.blockers))
+
+    def test_dropping_an_ordinary_policy_item_is_blocked(self):
+        r = verify(good(required_items=[ITEMS[0]], revalidation={ITEMS[0]: {"candidate": CAND, "status": "PASS"}}), EXPECTED)
+        self.assertEqual(r.status, rs.BLOCKED)
+        self.assertIn("omits items", " ".join(r.blockers))
+
+    def test_extra_producer_items_only_add_checks(self):
+        reval = {i: {"candidate": CAND, "status": "PASS"} for i in [*ITEMS, "extra"]}
+        self.assertEqual(verify(good(required_items=[*ITEMS, "extra"], revalidation=reval)).status, rs.DONE)
+        reval["extra"] = {"candidate": CAND, "status": "PENDING"}
+        self.assertEqual(verify(good(required_items=[*ITEMS, "extra"], revalidation=reval)).status, rs.WAITING)
+
+    def test_a_missing_or_malformed_policy_is_blocked_never_done(self):
+        bad = [
+            None,
+            "policy",
+            [],
+            {},
+            {"required_items": list(ITEMS)},
+            {"required_items": list(ITEMS), "official_rows": [], "extra": 1},
+            {"required_items": [], "official_rows": []},
+            {"required_items": list(ITEMS), "official_rows": ["42-9"]},  # an official row that is not a required item
+            {"required_items": [*ITEMS, "42-5"], "official_rows": ["42-5", "42-5"]},
+            {"required_items": [*ITEMS, *ITEMS], "official_rows": []},
+            {"required_items": list(ITEMS), "official_rows": ["42-1"]},
+            {"required_items": [Forged("tests"), "builds"], "official_rows": []},
+            {"required_items": tuple(ITEMS), "official_rows": []},
+        ]
+        for pol in bad:
+            r = verify(good(), {"version": "2.0", "branch": "mvp-2.0", "policy": pol})
+            self.assertEqual(r.status, rs.BLOCKED, repr(pol))
+            self.assertIn("version policy", " ".join(r.blockers), repr(pol))
+        r = verify(good(), {"version": "2.0", "branch": "mvp-2.0"})
+        self.assertEqual(r.status, rs.BLOCKED)
+
+    def test_a_policy_dict_subclass_or_lying_list_is_blocked(self):
+        class D(dict):
+            pass
+
+        class L(list):
+            def __iter__(self):
+                return iter([])
+
+        for pol in (D(required_items=list(ITEMS), official_rows=[]), {"required_items": L(ITEMS), "official_rows": []}):
+            self.assertEqual(verify(good(), {**EXPECTED, "policy": pol}).status, rs.BLOCKED)
+
+    def test_a_held_request_stays_held_even_without_a_valid_policy(self):
+        for expected in ({"version": "2.0", "branch": "mvp-2.0"}, {**EXPECTED, "policy": None}, EXPECTED):
+            r = verify(good(holds=["owner-hold"]), expected)
+            self.assertEqual(r.status, rs.HOLD, repr(expected))
+
+    def test_the_policy_is_not_modified(self):
+        pol = {"required_items": list(ITEMS), "official_rows": []}
+        before = {"required_items": list(pol["required_items"]), "official_rows": []}
+        verify(good(), {**EXPECTED, "policy": pol})
+        self.assertEqual(pol, before)
 
 
 class Boundary(unittest.TestCase):

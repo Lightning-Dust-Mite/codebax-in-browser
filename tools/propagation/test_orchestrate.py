@@ -48,8 +48,102 @@ def stage(r: tp.Repo, target: str, **kw) -> dict:
     return req
 
 
+def policies(items=("tests",), rows=()) -> dict:
+    """A version policy chosen independently of the evidence, for every target."""
+    return {t: {"required_items": list(items), "official_rows": list(rows)} for t in TARGETS}
+
+
 def run(r: tp.Repo, requests: dict, **kw) -> dict:
+    kw.setdefault("policies", policies())
     return oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", requests, **kw)
+
+
+class VersionPolicy(unittest.TestCase):
+    """What a version REQUIRES comes from the caller's policy, not from the producer's evidence."""
+
+    ROW = "42-7"
+
+    def official(self, r, target):
+        tip = r.tip(target)
+        reval = {
+            "tests": {"candidate": tip, "status": "PASS"},
+            self.ROW: {"candidate": tip, "status": "PASS", "source": "official-acceptance", "acceptance": True},
+        }
+        return stage(r, target, required_items=["tests", self.ROW], official_rows=[self.ROW], revalidation=reval)
+
+    def test_a_policy_requiring_an_official_row_is_met_only_by_evidence_that_proves_it(self):
+        r = current_repo(self)
+        reqs = {t: self.official(r, t) for t in TARGETS}
+        out = run(r, reqs, policies=policies(("tests", self.ROW), (self.ROW,)))
+        self.assertEqual((out["status"], out["release_entry"]), (oc.NOOP, "DONE"))
+
+    def test_an_ordinary_only_checklist_is_blocked_when_the_policy_requires_an_official_row(self):
+        r = current_repo(self)
+        out = run(
+            r, {t: stage(r, t) for t in TARGETS}, policies=policies(("tests", self.ROW), (self.ROW,))
+        )  # row dropped from BOTH evidence lists
+        self.assertEqual((out["status"], out["release_entry"]), (oc.BLOCKED, "BLOCKED"))
+        self.assertTrue(all("version policy" in " ".join(x["reasons"]) for x in out["targets"]))
+
+    def test_the_same_ordinary_only_evidence_is_done_under_an_ordinary_only_policy(self):
+        r = current_repo(self)
+        out = run(r, {t: stage(r, t) for t in TARGETS}, policies=policies())
+        self.assertEqual(out["release_entry"], "DONE")
+
+    def test_one_target_with_a_stricter_policy_blocks_only_that_target(self):
+        r = current_repo(self)
+        pol = policies()
+        pol["mvp-2.1"] = {"required_items": ["tests", self.ROW], "official_rows": [self.ROW]}
+        out = run(r, {t: stage(r, t) for t in TARGETS}, policies=pol)
+        by = {x["target"]: x["release_entry"] for x in out["targets"]}
+        self.assertEqual((by["mvp-2.0"], by["mvp-2.1"], by["mvp-3.0"]), ("DONE", "BLOCKED", "DONE"))
+        self.assertEqual(out["release_entry"], "BLOCKED")
+
+    def test_a_missing_policy_blocks_every_target_that_has_evidence(self):
+        r = current_repo(self)
+        for pol in (None, {}, {"mvp-2.0": policies()["mvp-2.0"]}):
+            out = oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", {t: stage(r, t) for t in TARGETS}, policies=pol)
+            self.assertEqual(out["release_entry"], "BLOCKED", repr(pol))
+        out = oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", {t: stage(r, t) for t in TARGETS})  # no policies argument at all
+        self.assertEqual(out["release_entry"], "BLOCKED")
+        self.assertTrue(all("no version policy" in " ".join(x["reasons"]) for x in out["targets"]))
+
+    def test_no_evidence_is_still_waiting_not_blocked_by_a_missing_policy(self):
+        r = current_repo(self)
+        out = oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", {})
+        self.assertEqual(out["release_entry"], "WAITING")
+
+    def test_a_forged_or_unreadable_policy_is_blocked(self):
+        r = current_repo(self)
+
+        class D(dict):
+            pass
+
+        class Boom(dict):
+            def get(self, key, default=None):
+                raise RuntimeError("boom")
+
+        for pol in (
+            {t: D(policies()[t]) for t in TARGETS},
+            Boom(policies()),
+            {t: [1] for t in TARGETS},
+            {t: {"required_items": ["tests"]} for t in TARGETS},
+        ):
+            out = oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", {t: stage(r, t) for t in TARGETS}, policies=pol)
+            self.assertEqual(out["release_entry"], "BLOCKED", repr(pol)[:60])
+
+    def test_the_policy_is_read_once_per_target(self):
+        r = current_repo(self)
+        calls = []
+
+        class Counting(dict):
+            def get(self, key, default=None):
+                calls.append(key)
+                return dict.get(self, key, default)
+
+        pol = Counting(policies())
+        oc.aggregate(p.ReadOnlyGit(r.path), tp.DAG_TEXT, "mvp-1.1", {t: stage(r, t) for t in TARGETS}, policies=pol)
+        self.assertEqual(sorted(calls), sorted(TARGETS))
 
 
 class AllCurrent(unittest.TestCase):
