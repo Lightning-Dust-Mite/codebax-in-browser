@@ -222,6 +222,17 @@ class SourceSideGaps(unittest.TestCase):
         self.assertIn("self-edge", why(allowed))
         self.assertTrue(refused(route("mvp-2.0", "mvp-1.1", selfish)))
 
+    def test_a_self_edged_source_is_refused_as_a_source_in_both_paths(self):
+        selfish = with_field(DAG, "mvp-1.1", "source_branch", "mvp-1.1")
+        self.assertNotEqual(selfish, DAG)
+        allowed = rr.allowed_versions(selfish, "mvp-1.1")
+        self.assertTrue(refused(allowed))
+        self.assertIn("self-edge", why(allowed))
+        for target in ("mvp-2.0", "mvp-2.1", "mvp-3.0"):
+            res = route(target, "mvp-1.1", selfish)
+            self.assertTrue(refused(res), target)
+            self.assertIn("self-edge", why(res), target)
+
     def test_a_branch_that_is_not_there_yet_is_refused_as_a_source_even_when_registered(self):
         gone = with_field(DAG, "mvp-1.1", "branch_exists", "false")
         self.assertTrue(refused(rr.allowed_versions(gone, "mvp-1.1")))

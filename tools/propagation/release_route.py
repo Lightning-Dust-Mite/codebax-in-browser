@@ -65,6 +65,11 @@ def _existing_source(dag: dict[str, dict], source: str) -> bool:
     return node is not None and (node["branch_exists"] or source == HISTORICAL_EXISTING_SOURCE)
 
 
+def _self_edged(dag: dict[str, dict], source: str) -> bool:
+    """True when the source lists itself among its own downstream targets (a malformed DAG)."""
+    return source in p.downstream_targets(dag, source)
+
+
 def allowed_versions(dag_text: object, source_branch: object) -> tuple[str, ...] | Refused:
     """The release versions registered to sync from exactly this source branch (existing branches only), in DAG order."""
     dag = _dag(dag_text)
@@ -76,10 +81,9 @@ def allowed_versions(dag_text: object, source_branch: object) -> tuple[str, ...]
         return Refused(f"{source_branch} is not a registered release branch")
     if not _existing_source(dag, source_branch):
         return Refused(f"{source_branch} has no branch yet (a candidate is never a source)")
-    targets = p.downstream_targets(dag, source_branch)
-    if source_branch in targets:
+    if _self_edged(dag, source_branch):
         return Refused(f"{source_branch} is registered as its own source (a self-edge)")
-    return tuple(t[len("mvp-") :] for t in targets)
+    return tuple(t[len("mvp-") :] for t in p.downstream_targets(dag, source_branch))
 
 
 def resolve_route(dag_text: object, target_branch: object, source_branch: object) -> Route | Refused:
@@ -107,4 +111,6 @@ def resolve_route(dag_text: object, target_branch: object, source_branch: object
         return Refused(f"{target_branch} has no branch yet (a candidate, not a sync target)")
     if not _existing_source(dag, registered):
         return Refused(f"{registered} is not an existing registered release branch (a candidate is never a source)")
+    if _self_edged(dag, registered):
+        return Refused(f"{registered} is registered as its own source (a self-edge), so it is not a source")
     return Route(version, target_branch, registered, SYNC, True)
