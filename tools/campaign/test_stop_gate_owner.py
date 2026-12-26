@@ -162,6 +162,7 @@ class OtherSessionsAreSilent(OwnerBase):
         path.unlink()
         path.symlink_to(self.root / "real-owner.json")
         (self.root / "real-owner.json").write_text(good)
+        (self.root / "real-owner.json").chmod(0o600)  # the target alone is a valid private file: only the link itself is refused
         self.assert_silent(self.hook(OWNER))
 
     def test_an_expired_enrollment_allows_in_silence_and_the_last_second_before_it_still_refuses(self) -> None:
@@ -170,6 +171,21 @@ class OtherSessionsAreSilent(OwnerBase):
         self.assertEqual(self.hook(OWNER, now=expires - 1)[0], 2)
         self.assert_silent(self.hook(OWNER, now=expires))
         self.assert_silent(self.hook(OWNER, now=expires + 86400))
+
+    def test_an_enrollment_with_an_enormous_number_allows_in_silence_without_a_traceback(self) -> None:
+        self.enroll()
+        path = self.claude() / stop_gate.OWNER_FILE
+        raw = json.loads(path.read_text())
+        path.write_text(json.dumps({**raw, "expires_at": 10**400}).replace("1" + "0" * 399, "1" + "0" * 399))
+        path.chmod(0o600)
+        self.assert_silent(self.hook(OWNER))
+
+    def test_a_flood_of_distinct_foreign_sessions_logs_a_bounded_number_of_lines(self) -> None:
+        self.enroll()
+        for i in range(stop_gate.MAX_SILENT_KEYS + 100):
+            self.assert_silent(self.hook(f"foreign-{i}"))
+        lines = [ln for ln in (self.claude() / "stop-check.log").read_text().splitlines() if "silent" in ln]
+        self.assertEqual(len(lines), stop_gate.MAX_SILENT_KEYS)
 
     def test_a_bad_or_incomplete_payload_allows_in_silence(self) -> None:
         self.enroll()
@@ -258,6 +274,37 @@ class DuplicateEventsAndProgress(OwnerBase):
         self.assertEqual(code, 2)
         self.assertIn("review_and_merge #1", out)
         self.assertEqual(self.counter(OWNER)["consecutive"], 1)
+
+    def test_a_remembered_block_is_not_replayed_past_the_window_and_unchanged_facts_still_stall(self) -> None:
+        self.enroll(hours=48)
+        gone = self.root / "no-such-transcript"  # the transcript state never changes, the case that used to repeat forever
+        raw = json.dumps({"session_id": OWNER, "cwd": str(self.camp), "transcript_path": str(gone), "stop_hook_active": True})
+        self.assertEqual(self.hook(OWNER, raw=raw)[0], 2)
+        self.queue()  # the work is gone: a fresh check would allow
+        self.assertEqual(
+            self.hook(OWNER, raw=raw, now=NOW + stop_gate.REPLAY_WINDOW_S)[0], 2, "inside the window the answer is still replayed"
+        )
+        self.assertEqual(self.gh_calls, 1)
+        code, out, _ = self.hook(OWNER, raw=raw, now=NOW + stop_gate.REPLAY_WINDOW_S + 1)
+        self.assertEqual(code, 0, "past the window the facts are read again")
+        self.assertIn("nothing_eligible", out)
+        self.assertEqual(self.gh_calls, 2)
+
+    def test_repeated_identical_events_beyond_the_window_spend_the_budget_and_end_in_a_stall_allow(self) -> None:
+        self.enroll(hours=48)
+        raw = json.dumps({"session_id": OWNER, "cwd": str(self.camp), "transcript_path": str(self.root / "nope")})
+        step = stop_gate.REPLAY_WINDOW_S + 1
+        codes = [self.hook(OWNER, raw=raw, now=NOW + step * i)[0] for i in range(stop_gate.MAX_STALL + 2)]
+        self.assertEqual(codes, [2] * stop_gate.MAX_STALL + [0, 0])
+        self.assertEqual(self.counter(OWNER)["daily"], stop_gate.MAX_STALL)
+
+    def test_unusual_owner_payloads_never_raise(self) -> None:
+        self.enroll()
+        nul = json.dumps({"session_id": OWNER, "cwd": str(self.camp), "transcript_path": "a\u0000b"})
+        self.assertEqual(self.hook(OWNER, raw=nul)[0], 2)
+        for tp in (7, None, ["x"], "", "x" * 5000):
+            body = json.dumps({"session_id": OWNER, "cwd": str(self.camp), "transcript_path": tp})
+            self.assertIn(self.hook(OWNER, raw=body)[0], (0, 2), repr(tp))
 
     def test_a_failed_check_is_not_remembered_as_an_answer(self) -> None:
         self.enroll()
