@@ -234,6 +234,26 @@ class CleanResults(unittest.TestCase):
         both = entry(Prop(re_.DONE, (k1 + ":RECORDED", k2 + ":RECORDED")), bind_kw=bound)
         self.assertEqual((both.status, both.credit), (re_.DONE, True))
 
+    def test_done_cannot_mix_a_recorded_key_with_an_unfinished_or_blocked_one(self):
+        k1, k2 = key(tip="1" * 40), key(tip="2" * 40)
+        for evidence in (
+            (k1 + ":RECORDED", k2 + ":BLOCKED"),
+            (k1 + ":RECORDED", k2 + ":HELD"),
+            (k1 + ":RECORDED", k2),
+            (k1 + ":RECORDED", k2 + ":SUPERSEDED"),
+        ):
+            e = entry(Prop(re_.DONE, evidence))
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), evidence)
+        e = entry(Prop(re_.DONE, (k1 + ":RECORDED", k1 + ":BLOCKED")), bind_kw={"plan_keys": (k1,)})
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+        both = entry(Prop(re_.DONE, (k1 + ":RECORDED", k2 + ":RECORDED")))
+        self.assertEqual((both.status, both.credit), (re_.DONE, True))
+
+    def test_a_key_named_twice_is_blocked_even_with_the_same_state(self):
+        for status in (re_.DONE, re_.WAITING):
+            e = entry(Prop(status, (key() + ":RECORDED", key() + ":RECORDED")))
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), status)
+
     def test_evidence_is_parsed_exactly_not_by_prefix(self):
         for item in (
             key() + ":RECORDED;x",

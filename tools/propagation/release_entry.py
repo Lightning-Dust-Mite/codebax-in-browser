@@ -18,7 +18,7 @@ Fail-closed rules (each tested):
 - every evidence item must be exactly `KEY`, `KEY:STATE` (a known state), `missing:<this version's branch>` or `missing:KEY`; a key of
   another source branch, SHA or version, or (when keys are bound) outside the bound set, and any other text, is BLOCKED even when the
   status is DONE; NOOP and DONE must carry no blocker and no gap, NOOP carries no evidence, and DONE names a RECORDED key of the bound
-  wave (every bound plan key when keys are bound);
+  wave (every bound plan key when keys are bound) and every key it names RECORDED; a key named twice is BLOCKED;
 - BLOCKED, HOLD and WAITING from propagation are carried through (the worst of the two halves wins: BLOCKED, then HOLD, then WAITING) and
   the stage result is never allowed to turn them into progress; DONE needs propagation NOOP or DONE AND the stage DONE;
 - `credit` is True only for DONE.
@@ -158,6 +158,8 @@ def _evidence_problem(evidence: tuple[str, ...], binding: Binding, status: str, 
     result must be clean: no blockers and no gap; NOOP carries no evidence (nothing to do), and DONE names a RECORDED key of the bound
     wave, every bound plan key when they are set."""
     recorded: set[str] = set()
+    unfinished = False
+    seen: set[str] = set()
     gaps = False
     for item in evidence:
         gap = item.startswith("missing:")
@@ -177,8 +179,14 @@ def _evidence_problem(evidence: tuple[str, ...], binding: Binding, status: str, 
             return f"evidence names a plan key outside the bound version and source sha ({name[:120]})"
         if binding.plan_keys and name not in binding.plan_keys:
             return f"evidence names a plan key outside the bound plan keys ({name[:120]})"
-        if state == "RECORDED":
-            recorded.add(name)
+        if not gap:
+            if name in seen:
+                return f"evidence names the plan key {name[:120]} more than once"
+            seen.add(name)
+            if state == "RECORDED":
+                recorded.add(name)
+            else:
+                unfinished = True
     if status not in (NOOP, DONE):
         return None
     if blockers or gaps:
@@ -186,6 +194,8 @@ def _evidence_problem(evidence: tuple[str, ...], binding: Binding, status: str, 
     if status == NOOP and evidence:
         return "a NOOP propagation result carries no evidence"
     if status == DONE:
+        if unfinished:
+            return "a DONE propagation result must show every key it names RECORDED"
         if not recorded:
             return "a DONE propagation result must name a RECORDED key of the bound wave"
         if binding.plan_keys and recorded != set(binding.plan_keys):
