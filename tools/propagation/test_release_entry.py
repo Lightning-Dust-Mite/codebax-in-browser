@@ -187,6 +187,13 @@ class WaveBinding(unittest.TestCase):
             e = entry(Prop(re_.NOOP), expected=expected if expected is not None else "none")
             self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), repr(expected))
 
+    def test_a_fully_proven_stage_for_another_version_cannot_credit_the_bound_one(self):
+        # request AND expectation both name 2.1 and are internally consistent: the release stage alone would say DONE for 2.1
+        other = re_.decide(binding("2.0"), Prop(re_.NOOP), stage_request("2.1"), stage_expected("2.1"))
+        self.assertEqual((other.status, other.credit), (re_.BLOCKED, False))
+        self.assertEqual(re_.rs.verify_stage(stage_request("2.1"), stage_expected("2.1")).status, re_.DONE)
+        self.assertEqual(re_.decide(binding("2.1"), Prop(re_.NOOP), stage_request("2.1"), stage_expected("2.1")).status, re_.DONE)
+
     def test_a_stage_request_for_another_version_cannot_credit_this_one(self):
         e = entry(Prop(re_.NOOP), request=stage_request("2.1"))
         self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
