@@ -23,6 +23,7 @@ Standard library plus `propagation` only: nothing here can reach a network or st
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -147,9 +148,12 @@ def propagate(config: Config, request: Request, git: p.ReadOnlyGit | None = None
         if outside:
             return _blocked("target-not-downstream", f"{outside[0]!r} is not a downstream target of {config.source_branch}")
         if request.kind == "resume":
-            return _resume(journal)
+            return _resume(journal, config.source_branch, request.targets or tuple(downstream))
         if git is None:
             return _blocked("no-git", "pass the read-only git adapter for detect and plan")
+        for target in request.targets or downstream:
+            if git.tip(f"origin/{target}") is None:
+                return _blocked(f"target-ref-missing:{target}", f"origin/{target} does not resolve; fetch it before detecting or planning")
         return _plan(config, request, git, journal, detect_only=request.kind == "detect")
     except p.DagError as e:
         return _blocked("dag-unreadable", f"the DAG or source branch could not be read ({type(e).__name__})")
@@ -178,13 +182,23 @@ def _plan(config: Config, request: Request, git: p.ReadOnlyGit, journal: p.Journ
     return Result(WAITING, tuple(str(i["key"]) for i in open_), blockers, wake)
 
 
-def _resume(journal: p.Journal | None) -> Result:
+KEY = re.compile(r"(?P<src>[^@]+)@[0-9a-f]{40}->(?P<tgt>[^@]+)@[0-9a-f]{40}")
+
+
+def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...]) -> Result:
     if journal is None:
         return _blocked("no-journal", "pass the journal directory the previous run wrote")
     try:
-        latest = journal.replay()
+        replayed = journal.replay()
     except (ValueError, OSError) as e:
         return _blocked("journal-invalid", f"the journal cannot be replayed ({type(e).__name__})")
+    latest = {}
+    for key, rec in replayed.items():
+        m = KEY.fullmatch(key)
+        if m is None:
+            return _blocked("journal-key-unrecognised", "a journal key is not a plan key (source@sha->target@tip); it cannot be scoped")
+        if m["src"] == source and m["tgt"] in selected:
+            latest[key] = rec
     if not latest:
         return Result(NOOP)
     parked = {k: r for k, r in latest.items() if r["state"] in ("HELD", "BLOCKED")}
@@ -204,4 +218,9 @@ def _resume(journal: p.Journal | None) -> Result:
         )
     if live:
         return Result(WAITING, evidence, (), {"trigger": "the next state of each listed key", "expiry": None})
-    return Result(DONE, tuple(f"{k}:{r['state']}" for k, r in sorted(latest.items())))
+    recorded = {m["tgt"] for k, r in latest.items() if r["state"] == "RECORDED" and (m := KEY.fullmatch(k))}
+    missing = tuple(f"missing:{t}" for t in selected if t not in recorded)
+    done = tuple(f"{k}:{r['state']}" for k, r in sorted(latest.items()))
+    if missing:
+        return Result(WAITING, done + missing, (), {"trigger": "a recorded key for every selected target", "expiry": None})
+    return Result(DONE, done)

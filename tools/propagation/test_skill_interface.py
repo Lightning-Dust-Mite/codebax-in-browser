@@ -61,6 +61,11 @@ def two_behind(test: unittest.TestCase) -> tp.Repo:
     return r
 
 
+def pkey(target: str, n: int = 1) -> str:
+    """A well-formed plan key for the journal tests: source@sha->target@tip."""
+    return f"mvp-1.1@{'a' * 40}->{target}@{str(n) * 40}"
+
+
 def blocker_ids(res: si.Result) -> list[str]:
     return [b.id for b in res.blockers]
 
@@ -160,42 +165,67 @@ class Resume(unittest.TestCase):
 
     def test_a_key_mid_flight_is_waiting_at_its_state(self):
         j = self.journal()
-        self.walk(j, "k1", "GENERATED")
+        self.walk(j, pkey("mvp-2.0"), "GENERATED")
         res = si.propagate(config(), request("resume"), journal=j)
-        self.assertEqual((res.status, res.evidence), (si.WAITING, ("k1:GENERATED",)))
+        self.assertEqual((res.status, res.evidence), (si.WAITING, (pkey("mvp-2.0") + ":GENERATED",)))
         self.assertIsNotNone(res.next_wake)
 
     def test_a_held_key_is_hold_and_resumes_where_it_was_parked(self):
         j = self.journal()
-        self.walk(j, "k1", "PLANNED")
-        j.append("k1", "HELD")
+        self.walk(j, pkey("mvp-2.0"), "PLANNED")
+        j.append(pkey("mvp-2.0"), "HELD")
         res = si.propagate(config(), request("resume"), journal=j)
-        self.assertEqual((res.status, blocker_ids(res)), (si.HOLD, ["held:k1"]))
+        self.assertEqual((res.status, blocker_ids(res)), (si.HOLD, ["held:" + pkey("mvp-2.0")]))
         self.assertIn("PLANNED", res.blockers[0].exact_prereq)
 
     def test_a_blocked_key_is_blocked(self):
         j = self.journal()
-        self.walk(j, "k1", "PLANNED")
-        j.append("k1", "BLOCKED")
+        self.walk(j, pkey("mvp-2.0"), "PLANNED")
+        j.append(pkey("mvp-2.0"), "BLOCKED")
         res = si.propagate(config(), request("resume"), journal=j)
-        self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["blocked:k1"]))
+        self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["blocked:" + pkey("mvp-2.0")]))
 
-    def test_every_key_recorded_is_done(self):
+    def test_every_selected_target_recorded_is_done(self):
         j = self.journal()
-        self.walk(j, "k1", "RECORDED")
+        for t in TARGETS:
+            self.walk(j, pkey(t), "RECORDED")
         res = si.propagate(config(), request("resume"), journal=j)
-        self.assertEqual((res.status, res.evidence), (si.DONE, ("k1:RECORDED",)))
+        self.assertEqual((res.status, res.evidence), (si.DONE, tuple(pkey(t) + ":RECORDED" for t in TARGETS)))
+
+    def test_one_recorded_target_is_not_done_while_another_selected_target_has_no_recorded_key(self):
+        j = self.journal()
+        self.walk(j, pkey("mvp-2.0"), "RECORDED")
+        res = si.propagate(config(), request("resume"), journal=j)
+        self.assertEqual(res.status, si.WAITING)
+        self.assertEqual([e for e in res.evidence if e.startswith("missing:")], ["missing:mvp-2.1", "missing:mvp-3.0"])
+        scoped = si.propagate(config(), request("resume", targets=("mvp-2.0",)), journal=j)
+        self.assertEqual(scoped.status, si.DONE)
+
+    def test_keys_for_other_targets_or_another_source_are_out_of_scope(self):
+        j = self.journal()
+        self.walk(j, pkey("mvp-2.0"), "PLANNED")
+        j.append(pkey("mvp-2.0"), "BLOCKED")
+        self.assertEqual(si.propagate(config(), request("resume", targets=("mvp-2.1",)), journal=j).status, si.NOOP)
+        other = self.journal()
+        self.walk(other, f"mvp-1.0@{'a' * 40}->mvp-2.0@{'b' * 40}", "PLANNED")
+        self.assertEqual(si.propagate(config(), request("resume"), journal=other).status, si.NOOP)
+
+    def test_a_journal_key_that_is_not_a_plan_key_cannot_be_scoped_and_blocks(self):
+        j = self.journal()
+        self.walk(j, "k1", "PLANNED")
+        res = si.propagate(config(), request("resume"), journal=j)
+        self.assertEqual(blocker_ids(res), ["journal-key-unrecognised"])
 
     def test_a_recorded_key_does_not_hide_a_key_still_in_flight(self):
         j = self.journal()
-        self.walk(j, "k1", "RECORDED")
-        self.walk(j, "k2", "CI_PENDING")
+        self.walk(j, pkey("mvp-2.0"), "RECORDED")
+        self.walk(j, pkey("mvp-2.1"), "CI_PENDING")
         res = si.propagate(config(), request("resume"), journal=j)
-        self.assertEqual((res.status, res.evidence), (si.WAITING, ("k2:CI_PENDING",)))
+        self.assertEqual((res.status, res.evidence), (si.WAITING, (pkey("mvp-2.1") + ":CI_PENDING",)))
 
     def test_a_corrupt_journal_is_blocked_with_the_error_type_only(self):
         j = self.journal()
-        self.walk(j, "k1", "PLANNED")
+        self.walk(j, pkey("mvp-2.0"), "PLANNED")
         name = sorted(n for n in os.listdir(j.dir) if p.Journal.NAME.fullmatch(n))[0]
         with open(os.path.join(j.dir, name), "w", encoding="utf-8") as fh:
             fh.write("{not json SECRET-TEXT")
@@ -208,6 +238,30 @@ class Resume(unittest.TestCase):
         r = tp.build(self)
         si.propagate(config(), request("resume"), git_for(r, runner), self.journal())
         self.assertEqual(runner.calls, 0)
+
+
+class MissingRefs(unittest.TestCase):
+    def test_an_absent_downstream_ref_is_blocked_for_detect_and_plan_never_noop(self):
+        r = tp.build(self, omit=("mvp-2.1",))
+        for kind in ("detect", "plan"):
+            res = si.propagate(config(), request(kind), git_for(r))
+            self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["target-ref-missing:mvp-2.1"]), kind)
+        all_current_but_missing = tp.Repo(self)
+        a = all_current_but_missing.commit("mvp-1.1")
+        b = all_current_but_missing.commit("mvp-1.1", [a])
+        all_current_but_missing.commit("mvp-2.0", [b])
+        res = si.propagate(config(), request("plan"), git_for(all_current_but_missing))
+        self.assertEqual(res.status, si.BLOCKED)
+
+    def test_a_selection_that_leaves_the_absent_ref_out_is_still_planned(self):
+        r = tp.build(self, omit=("mvp-2.1",))
+        res = si.propagate(config(), request("plan", targets=("mvp-2.0",)), git_for(r))
+        self.assertEqual(res.status, si.WAITING)
+
+    def test_an_absent_source_ref_is_blocked(self):
+        r = tp.build(self, omit=("mvp-1.1",))
+        res = si.propagate(config(), request("detect"), git_for(r))
+        self.assertEqual(res.status, si.BLOCKED)
 
 
 class NotBuiltAndGated(unittest.TestCase):
@@ -328,7 +382,7 @@ class Boundaries(unittest.TestCase):
                 imported |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.split(".")[0])
-        self.assertEqual(imported, {"__future__", "os", "sys", "collections", "dataclasses", "typing", "propagation"})
+        self.assertEqual(imported, {"__future__", "os", "re", "sys", "collections", "dataclasses", "typing", "propagation"})
 
     def test_a_request_carries_no_action_and_the_core_forbids_the_merge_actions(self):
         self.assertNotIn("merge", si.KINDS)
