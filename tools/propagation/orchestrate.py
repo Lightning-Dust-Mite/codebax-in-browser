@@ -107,7 +107,15 @@ def aggregate(
             release="BLOCKED",  # the target rows are diagnostics of an unconfirmed snapshot, never release readiness
         )
     if source_now != source_tip:  # the source moved while the targets were read: no consistent snapshot
-        return _result(BLOCKED, source_branch, source_tip, records, plan["notes"], ["snapshot drift: the source tip moved during the read"])
+        return _result(
+            BLOCKED,
+            source_branch,
+            source_tip,
+            records,
+            plan["notes"],
+            ["snapshot drift: the source tip moved during the read"],
+            release="BLOCKED",  # the target rows are diagnostics of an invalid snapshot, never release readiness
+        )
     status = next(s for s in PRIORITY if any(r["status"] == s for r in records) or s == NOOP)
     stages = [r["release_entry"] for r in records]
     release = "BLOCKED" if "BLOCKED" in stages or "HOLD" in stages else ("DONE" if all(s == "DONE" for s in stages) else "WAITING")
