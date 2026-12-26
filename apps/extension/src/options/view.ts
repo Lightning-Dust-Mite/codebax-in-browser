@@ -181,7 +181,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
 
   const render = (): void => {
     const groups = groupByRepository(state.entries);
-    const children: HTMLElement[] = [el("h1", "Codebax index storage")];
+    const children: HTMLElement[] = [el("h1", "RefWing index storage")];
     const total = totalBytes();
     const pct = state.budget > 0 ? Math.min(100, (total / state.budget) * 100) : 0;
     children.push(
