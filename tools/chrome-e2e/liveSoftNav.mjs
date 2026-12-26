@@ -264,7 +264,7 @@ try {
     cdp.onEvent = prev;
     return (
       ctxs.find(
-        (c) => c.auxData?.type === "isolated" && c.auxData?.isDefault !== true && c.name === "Codebax in Browser",
+        (c) => c.auxData?.type === "isolated" && c.auxData?.isDefault !== true && c.name === "RefWing",
       )?.id ?? null
     );
   };
