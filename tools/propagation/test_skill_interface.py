@@ -61,9 +61,13 @@ def two_behind(test: unittest.TestCase) -> tp.Repo:
     return r
 
 
-def pkey(target: str, n: int = 1) -> str:
+WAVE = "a" * 40  # the source tip of the wave under test
+OLD = "c" * 40  # an older source tip of the same branch
+
+
+def pkey(target: str, n: int = 1, sha: str = WAVE) -> str:
     """A well-formed plan key for the journal tests: source@sha->target@tip."""
-    return f"mvp-1.1@{'a' * 40}->{target}@{str(n) * 40}"
+    return f"mvp-1.1@{sha}->{target}@{str(n) * 40}"
 
 
 def blocker_ids(res: si.Result) -> list[str]:
@@ -158,15 +162,16 @@ class Resume(unittest.TestCase):
             j.append(key, state)
 
     def test_no_journal_is_blocked(self):
-        self.assertEqual(blocker_ids(si.propagate(config(), request("resume"))), ["no-journal"])
+        self.assertEqual(blocker_ids(si.propagate(config(), request("resume", source_sha=WAVE))), ["no-journal"])
 
-    def test_an_empty_journal_is_noop(self):
-        self.assertEqual(si.propagate(config(), request("resume"), journal=self.journal()).status, si.NOOP)
+    def test_an_empty_journal_has_nothing_recorded_for_the_named_wave(self):
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=self.journal())
+        self.assertEqual((res.status, res.evidence), (si.WAITING, tuple(f"missing:{t}" for t in TARGETS)))
 
     def test_a_key_mid_flight_is_waiting_at_its_state(self):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "GENERATED")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual((res.status, res.evidence), (si.WAITING, (pkey("mvp-2.0") + ":GENERATED",)))
         self.assertIsNotNone(res.next_wake)
 
@@ -174,7 +179,7 @@ class Resume(unittest.TestCase):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "PLANNED")
         j.append(pkey("mvp-2.0"), "HELD")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual((res.status, blocker_ids(res)), (si.HOLD, ["held:" + pkey("mvp-2.0")]))
         self.assertIn("PLANNED", res.blockers[0].exact_prereq)
 
@@ -182,45 +187,108 @@ class Resume(unittest.TestCase):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "PLANNED")
         j.append(pkey("mvp-2.0"), "BLOCKED")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual((res.status, blocker_ids(res)), (si.BLOCKED, ["blocked:" + pkey("mvp-2.0")]))
 
     def test_every_selected_target_recorded_is_done(self):
         j = self.journal()
         for t in TARGETS:
             self.walk(j, pkey(t), "RECORDED")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual((res.status, res.evidence), (si.DONE, tuple(pkey(t) + ":RECORDED" for t in TARGETS)))
 
     def test_one_recorded_target_is_not_done_while_another_selected_target_has_no_recorded_key(self):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "RECORDED")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual(res.status, si.WAITING)
         self.assertEqual([e for e in res.evidence if e.startswith("missing:")], ["missing:mvp-2.1", "missing:mvp-3.0"])
-        scoped = si.propagate(config(), request("resume", targets=("mvp-2.0",)), journal=j)
+        scoped = si.propagate(config(), request("resume", source_sha=WAVE, targets=("mvp-2.0",)), journal=j)
         self.assertEqual(scoped.status, si.DONE)
 
     def test_keys_for_other_targets_or_another_source_are_out_of_scope(self):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "PLANNED")
         j.append(pkey("mvp-2.0"), "BLOCKED")
-        self.assertEqual(si.propagate(config(), request("resume", targets=("mvp-2.1",)), journal=j).status, si.NOOP)
+        res = si.propagate(config(), request("resume", source_sha=WAVE, targets=("mvp-2.1",)), journal=j)
+        self.assertEqual((res.status, res.evidence), (si.WAITING, ("missing:mvp-2.1",)))  # mvp-2.0's key is not this selection
         other = self.journal()
         self.walk(other, f"mvp-1.0@{'a' * 40}->mvp-2.0@{'b' * 40}", "PLANNED")
-        self.assertEqual(si.propagate(config(), request("resume"), journal=other).status, si.NOOP)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=other)
+        self.assertEqual((res.status, res.evidence), (si.WAITING, tuple(f"missing:{t}" for t in TARGETS)))
+
+    def test_an_old_recorded_wave_does_not_complete_the_current_wave(self):
+        j = self.journal()
+        for t in TARGETS:
+            self.walk(j, pkey(t, sha=OLD), "RECORDED")
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
+        self.assertEqual((res.status, res.evidence), (si.WAITING, tuple(f"missing:{t}" for t in TARGETS)))
+        # the same journal does complete the OLD wave when that is the wave asked about
+        self.assertEqual(si.propagate(config(), request("resume", source_sha=OLD), journal=j).status, si.DONE)
+
+    def test_an_old_held_wave_does_not_hold_a_recorded_current_wave(self):
+        j = self.journal()
+        self.walk(j, pkey("mvp-2.0", sha=OLD), "PLANNED")
+        j.append(pkey("mvp-2.0", sha=OLD), "HELD")
+        self.walk(j, pkey("mvp-2.1", sha=OLD), "PLANNED")
+        j.append(pkey("mvp-2.1", sha=OLD), "BLOCKED")
+        for t in TARGETS:
+            self.walk(j, pkey(t, 2), "RECORDED")
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
+        self.assertEqual((res.status, res.blockers), (si.DONE, ()))
+        self.assertEqual(si.propagate(config(), request("resume", source_sha=OLD), journal=j).status, si.HOLD)
+
+    def test_the_exact_plan_keys_are_the_wave_and_success_needs_each_recorded(self):
+        j = self.journal()
+        keys = tuple(pkey(t, 2) for t in TARGETS)
+        for k in keys[:2]:
+            self.walk(j, k, "RECORDED")
+        res = si.propagate(config(), request("resume", plan_keys=keys), journal=j)
+        self.assertEqual((res.status, res.evidence[-1]), (si.WAITING, f"missing:{keys[2]}"))
+        self.walk(j, keys[2], "RECORDED")
+        self.assertEqual(si.propagate(config(), request("resume", plan_keys=keys), journal=j).status, si.DONE)
+        # an older key for the same pair, recorded or held, changes nothing for the exact keys
+        self.walk(j, pkey("mvp-2.0", 1, OLD), "PLANNED")
+        j.append(pkey("mvp-2.0", 1, OLD), "HELD")
+        self.assertEqual(si.propagate(config(), request("resume", plan_keys=keys), journal=j).status, si.DONE)
+
+    def test_a_wave_that_is_not_named_exactly_is_blocked(self):
+        j = self.journal()
+        keys = tuple(pkey(t) for t in TARGETS)
+        cases = [
+            (request("resume"), "resume-wave-missing"),
+            (request("resume", plan_keys=(keys[0], keys[0])), "plan-key-invalid"),
+            (request("resume", plan_keys=("k1",)), "plan-key-invalid"),
+            (request("resume", plan_keys=(f"mvp-1.0@{WAVE}->mvp-2.0@{'1' * 40}",)), "plan-key-invalid"),
+            (request("resume", plan_keys=(pkey("mvp-9.9"),)), "plan-key-invalid"),
+            (request("resume", targets=("mvp-2.1",), plan_keys=(keys[0],)), "plan-key-invalid"),
+            (request("resume", source_sha=OLD, plan_keys=(keys[0],)), "plan-key-sha-mismatch"),
+            (request("resume", plan_keys=(keys[0], pkey("mvp-2.1", sha=OLD))), "plan-key-sha-mismatch"),
+        ]
+        for req, expected in cases:
+            self.assertEqual(blocker_ids(si.propagate(config(), req, journal=j)), [expected], req)
+
+    def test_a_malformed_wave_in_the_request_is_blocked(self):
+        for req in (
+            si.Request("resume", source_sha="A" * 40),
+            si.Request("resume", source_sha="a" * 39),
+            si.Request("resume", source_sha=5),  # type: ignore[arg-type]
+            si.Request("resume", plan_keys=["k"]),  # type: ignore[arg-type]
+            si.Request("resume", plan_keys=(5,)),  # type: ignore[arg-type]
+        ):
+            self.assertEqual(blocker_ids(si.propagate(config(), req, journal=self.journal())), ["malformed-request"], req)
 
     def test_a_journal_key_that_is_not_a_plan_key_cannot_be_scoped_and_blocks(self):
         j = self.journal()
         self.walk(j, "k1", "PLANNED")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual(blocker_ids(res), ["journal-key-unrecognised"])
 
     def test_a_recorded_key_does_not_hide_a_key_still_in_flight(self):
         j = self.journal()
         self.walk(j, pkey("mvp-2.0"), "RECORDED")
         self.walk(j, pkey("mvp-2.1"), "CI_PENDING")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual((res.status, res.evidence), (si.WAITING, (pkey("mvp-2.1") + ":CI_PENDING",)))
 
     def test_a_corrupt_journal_is_blocked_with_the_error_type_only(self):
@@ -229,14 +297,14 @@ class Resume(unittest.TestCase):
         name = sorted(n for n in os.listdir(j.dir) if p.Journal.NAME.fullmatch(n))[0]
         with open(os.path.join(j.dir, name), "w", encoding="utf-8") as fh:
             fh.write("{not json SECRET-TEXT")
-        res = si.propagate(config(), request("resume"), journal=j)
+        res = si.propagate(config(), request("resume", source_sha=WAVE), journal=j)
         self.assertEqual(blocker_ids(res), ["journal-invalid"])
         self.assertNotIn("SECRET-TEXT", res.blockers[0].exact_prereq)
 
     def test_resume_starts_no_git_process(self):
         runner = CountingRunner()
         r = tp.build(self)
-        si.propagate(config(), request("resume"), git_for(r, runner), self.journal())
+        si.propagate(config(), request("resume", source_sha=WAVE), git_for(r, runner), self.journal())
         self.assertEqual(runner.calls, 0)
 
 

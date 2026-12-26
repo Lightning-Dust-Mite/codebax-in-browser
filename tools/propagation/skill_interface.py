@@ -77,6 +77,8 @@ class Request:
     targets: tuple[str, ...] = ()
     labels: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     implicit_holds: tuple[str, ...] = ()
+    source_sha: str = ""  # resume: the exact source tip of the wave (40 lowercase hex)
+    plan_keys: tuple[str, ...] = ()  # resume: the exact plan keys of the wave
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,10 @@ def _valid(config: object, request: object) -> Result | None:
         return _blocked("malformed-config", "dag_text, source_branch and mode must be strings")
     if type(request.kind) is not str or _texts(request.targets) is None or _texts(request.implicit_holds) is None:
         return _blocked("malformed-request", "kind must be a string; targets and implicit_holds must be tuples of non-empty strings")
+    if type(request.source_sha) is not str or (request.source_sha and not p.SHA40.fullmatch(request.source_sha)):
+        return _blocked("malformed-request", "source_sha must be empty or 40 lowercase hex characters")
+    if type(request.plan_keys) is not tuple or not all(type(k) is str for k in request.plan_keys):
+        return _blocked("malformed-request", "plan_keys must be a tuple of plan key strings")
     labels = request.labels
     if not isinstance(labels, Mapping) or not all(
         type(k) is str and type(v) is tuple and all(type(i) is str for i in v) for k, v in labels.items()
@@ -148,7 +154,7 @@ def propagate(config: Config, request: Request, git: p.ReadOnlyGit | None = None
         if outside:
             return _blocked("target-not-downstream", f"{outside[0]!r} is not a downstream target of {config.source_branch}")
         if request.kind == "resume":
-            return _resume(journal, config.source_branch, request.targets or tuple(downstream))
+            return _resume(journal, config.source_branch, request.targets or tuple(downstream), request)
         if git is None:
             return _blocked("no-git", "pass the read-only git adapter for detect and plan")
         for target in request.targets or downstream:
@@ -182,12 +188,34 @@ def _plan(config: Config, request: Request, git: p.ReadOnlyGit, journal: p.Journ
     return Result(WAITING, tuple(str(i["key"]) for i in open_), blockers, wake)
 
 
-KEY = re.compile(r"(?P<src>[^@]+)@[0-9a-f]{40}->(?P<tgt>[^@]+)@[0-9a-f]{40}")
+KEY = re.compile(r"(?P<src>[^@]+)@(?P<sha>[0-9a-f]{40})->(?P<tgt>[^@]+)@[0-9a-f]{40}")
 
 
-def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...]) -> Result:
+def _wave(source: str, selected: tuple[str, ...], request: Request) -> tuple[str, tuple[str, ...]] | Result:
+    """The exact wave a resume is about: (source sha, exact plan keys or ()), or a BLOCKED Result when it is not named exactly."""
+    sha = request.source_sha
+    keys = request.plan_keys
+    if len(set(keys)) != len(keys):
+        return _blocked("plan-key-invalid", "plan_keys must not repeat a key")
+    for key in keys:
+        m = KEY.fullmatch(key)
+        if m is None or m["src"] != source or m["tgt"] not in selected:
+            return _blocked("plan-key-invalid", f"every plan key must be {source}@<sha>->(a selected target)@<tip>")
+        if sha and m["sha"] != sha:
+            return _blocked("plan-key-sha-mismatch", "every plan key must carry the named source_sha")
+        sha = sha or m["sha"]
+    if not sha:
+        return _blocked("resume-wave-missing", "name the wave exactly: pass source_sha (40 hex) or the exact plan_keys")
+    return sha, keys
+
+
+def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...], request: Request) -> Result:
     if journal is None:
         return _blocked("no-journal", "pass the journal directory the previous run wrote")
+    wave = _wave(source, selected, request)
+    if isinstance(wave, Result):
+        return wave
+    sha, exact = wave
     try:
         replayed = journal.replay()
     except (ValueError, OSError) as e:
@@ -197,10 +225,10 @@ def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...]) -
         m = KEY.fullmatch(key)
         if m is None:
             return _blocked("journal-key-unrecognised", "a journal key is not a plan key (source@sha->target@tip); it cannot be scoped")
-        if m["src"] == source and m["tgt"] in selected:
+        # only this wave: the same source branch, the exact source sha and a selected target (or one of the exact plan keys)
+        if (key in exact) if exact else (m["src"] == source and m["sha"] == sha and m["tgt"] in selected):
             latest[key] = rec
-    if not latest:
-        return Result(NOOP)
+    wanted = list(exact) if exact else [t for t in selected]
     parked = {k: r for k, r in latest.items() if r["state"] in ("HELD", "BLOCKED")}
     live = {k: r for k, r in latest.items() if r["state"] not in ("RECORDED", "SUPERSEDED")}
     evidence = tuple(f"{k}:{r['state']}" for k, r in sorted(live.items()))
@@ -218,9 +246,13 @@ def _resume(journal: p.Journal | None, source: str, selected: tuple[str, ...]) -
         )
     if live:
         return Result(WAITING, evidence, (), {"trigger": "the next state of each listed key", "expiry": None})
-    recorded = {m["tgt"] for k, r in latest.items() if r["state"] == "RECORDED" and (m := KEY.fullmatch(k))}
-    missing = tuple(f"missing:{t}" for t in selected if t not in recorded)
+    if exact:
+        recorded = {k for k, r in latest.items() if r["state"] == "RECORDED"}
+        missing = tuple(f"missing:{k}" for k in wanted if k not in recorded)
+    else:
+        recorded_targets = {m["tgt"] for k, r in latest.items() if r["state"] == "RECORDED" and (m := KEY.fullmatch(k))}
+        missing = tuple(f"missing:{t}" for t in wanted if t not in recorded_targets)
     done = tuple(f"{k}:{r['state']}" for k, r in sorted(latest.items()))
     if missing:
-        return Result(WAITING, done + missing, (), {"trigger": "a recorded key for every selected target", "expiry": None})
+        return Result(WAITING, done + missing, (), {"trigger": "a recorded key for every part of the named wave", "expiry": None})
     return Result(DONE, done)
