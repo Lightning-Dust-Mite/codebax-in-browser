@@ -4,7 +4,7 @@ import type { Config } from "@docusaurus/types";
 // CIB-84, ADR-0015. Static output only. No analytics, no search service, no remote scripts, nothing deployed.
 // `url` is a reserved placeholder host: hosting is deferred (ADR-0015 section 7) and no deployment exists.
 const config: Config = {
-  title: "codebax-in-browser",
+  title: "RefWing",
   tagline: "Local-first go to definition and find usages for TypeScript on GitHub. Developer Preview.",
   url: "https://codebax.invalid",
   baseUrl: "/",
@@ -32,7 +32,7 @@ const config: Config = {
   themeConfig: {
     colorMode: { defaultMode: "light", respectPrefersColorScheme: true },
     navbar: {
-      title: "codebax-in-browser",
+      title: "RefWing",
       items: [
         { to: "/docs/quick-start", label: "Quick Start", position: "left" },
         { to: "/docs/user-guide/", label: "User Guide", position: "left" },
