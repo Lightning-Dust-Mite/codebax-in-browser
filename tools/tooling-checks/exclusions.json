@@ -233,6 +233,21 @@
       "path": "tools/chrome-e2e/productPathCompletion.test.mjs",
       "kind": "otherWorkflow",
       "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/phaseBoundary.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/phaseBoundaryRunLib.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/readyMarker.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
     }
   ],
   "bare": [
