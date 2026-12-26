@@ -216,11 +216,12 @@ def _plain_copy(x: object, depth: int = 0) -> object:
     """One strict copy of plain data: exact dict, list, str, int, bool and None only; anything else (a subclass, an accessor) raises."""
     if depth > 8:
         raise ValueError("too deeply nested")
-    if x is None or type(x) in (str, int, bool):
+    kind = type(x)
+    if x is None or kind is str or kind is int or kind is bool:  # identity, never `in (...)`: a metaclass can forge `==`
         return x
-    if type(x) is list:
+    if kind is list and isinstance(x, list):
         return [_plain_copy(i, depth + 1) for i in x]
-    if type(x) is dict:
+    if kind is dict and isinstance(x, dict):
         return {_plain_copy(k, depth + 1): _plain_copy(v, depth + 1) for k, v in x.items()}
     raise ValueError(f"{type(x).__name__} is not plain data")
 

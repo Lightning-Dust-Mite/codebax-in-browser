@@ -370,6 +370,32 @@ class FailClosed(unittest.TestCase):
         e = entry(Prop(re_.NOOP), expected=D(stage_expected()))
         self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
 
+    def test_a_metaclass_forged_type_cannot_pass_as_plain_data(self):
+        class Lying(type):
+            def __eq__(cls, other):
+                return True
+
+            __hash__ = type.__hash__
+
+        class ForgedStr(str, metaclass=Lying):
+            pass
+
+        class ForgedInt(int, metaclass=Lying):
+            pass
+
+        forged_leaf = ForgedStr("2.0")
+        request = {**stage_request(), "holds": [forged_leaf]}
+        e = entry(Prop(re_.NOOP), request=request)
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+        keyed = {**stage_request(), ForgedStr("extra"): "x"}
+        e = entry(Prop(re_.NOOP), request=keyed)
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+        number = {**stage_request(), "required_items": ["tests"], "n": ForgedInt(3)}
+        e = entry(Prop(re_.NOOP), request=number)
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+        with self.assertRaises(ValueError):
+            re_._plain_copy(forged_leaf)
+
     def test_the_stage_inputs_are_not_modified_by_the_decision(self):
         request, expected = stage_request(), stage_expected()
         before = (repr(request), repr(expected))
