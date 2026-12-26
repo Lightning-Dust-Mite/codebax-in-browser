@@ -15,8 +15,10 @@ Fail-closed rules (each tested):
 - the version must be in the caller's allow-list (taken from the authenticated DAG) and match exactly; the wave must name an exact 40-hex
   source SHA or exact plan keys of this source branch, this version's branch and one source SHA; a key list repeating a key is refused;
 - a propagation status other than DONE, WAITING, BLOCKED, NOOP or HOLD, or any non-exact type, is BLOCKED;
-- evidence naming a plan key of another source branch, another SHA, another version, or (when keys are bound) a key outside the bound
-  set is BLOCKED even when the status is DONE; a `missing:<name>` item must name this version's branch or a bound key;
+- every evidence item must be exactly `KEY`, `KEY:STATE` (a known state), `missing:<this version's branch>` or `missing:KEY`; a key of
+  another source branch, SHA or version, or (when keys are bound) outside the bound set, and any other text, is BLOCKED even when the
+  status is DONE; NOOP and DONE must carry no blocker and no gap, NOOP carries no evidence, and DONE names a RECORDED key of the bound
+  wave (every bound plan key when keys are bound);
 - BLOCKED, HOLD and WAITING from propagation are carried through (the worst of the two halves wins: BLOCKED, then HOLD, then WAITING) and
   the stage result is never allowed to turn them into progress; DONE needs propagation NOOP or DONE AND the stage DONE;
 - `credit` is True only for DONE.
@@ -40,6 +42,27 @@ SHA40 = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"\d+\.\d+")
 KEY = re.compile(r"(?P<src>[^@:]+)@(?P<sha>[0-9a-f]{40})->(?P<tgt>[^@:]+)@(?P<tip>[0-9a-f]{40})")
 _RANK = {WAITING: 1, HOLD: 2, BLOCKED: 3}
+# The journal states a plan key may carry in evidence (a copy of propagation.STATES; a test pins the two together).
+STATES_KNOWN = frozenset(
+    {
+        "DETECTED",
+        "PLANNED",
+        "GENERATED",
+        "CI_PENDING",
+        "CI_RED",
+        "REPAIRING",
+        "REVIEW_REQUESTED",
+        "REVIEW_PASS",
+        "GATE_ELIGIBLE",
+        "HANDED_OFF",
+        "MERGED",
+        "VERIFIED",
+        "RECORDED",
+        "SUPERSEDED",
+        "HELD",
+        "BLOCKED",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -127,22 +150,46 @@ def _blockers(raw: object) -> tuple[str, ...] | None:
     return tuple(out)
 
 
-def _evidence_problem(evidence: tuple[str, ...], binding: Binding) -> str | None:
-    """Why the evidence does not belong to the bound wave, or None. A plan key may carry a `:STATE` suffix; `missing:<name>` names a gap."""
+def _evidence_problem(evidence: tuple[str, ...], binding: Binding, status: str, blockers: tuple[str, ...]) -> str | None:
+    """Why the propagation result does not support its status for the bound wave, or None.
+
+    Every evidence item must be exactly `KEY`, `KEY:STATE` (a known state), `missing:<this version's branch>` or `missing:KEY`, and every
+    key must belong to the bound version, source branch and source sha (and to the bound plan keys when they are set). A NOOP or DONE
+    result must be clean: no blockers and no gap; NOOP carries no evidence (nothing to do), and DONE names a RECORDED key of the bound
+    wave, every bound plan key when they are set."""
+    recorded: set[str] = set()
+    gaps = False
     for item in evidence:
-        name = item[len("missing:") :] if item.startswith("missing:") else item
-        if name == binding.target:
+        gap = item.startswith("missing:")
+        name = item[len("missing:") :] if gap else item
+        gaps = gaps or gap
+        if gap and name == binding.target:
             continue
-        m = KEY.match(name)
+        state = ""
+        if not gap and ":" in name:
+            name, state = name.rsplit(":", 1)
+            if state not in STATES_KNOWN:
+                return f"evidence {item[:80]!r} has an unknown state"
+        m = KEY.fullmatch(name)
         if m is None:
-            if item.startswith("missing:") or "@" in item or "->" in item:
-                return f"evidence {item[:80]!r} is not a plan key or target of the bound wave"
-            continue
-        key = name[: m.end()]
+            return f"evidence {item[:80]!r} is not a plan key or a gap of the bound wave"
         if m["src"] != binding.source_branch or m["tgt"] != binding.target or m["sha"] != binding.source_sha:
-            return f"evidence names a plan key outside the bound version and source sha ({key[:120]})"
-        if binding.plan_keys and key not in binding.plan_keys:
-            return f"evidence names a plan key outside the bound plan keys ({key[:120]})"
+            return f"evidence names a plan key outside the bound version and source sha ({name[:120]})"
+        if binding.plan_keys and name not in binding.plan_keys:
+            return f"evidence names a plan key outside the bound plan keys ({name[:120]})"
+        if state == "RECORDED":
+            recorded.add(name)
+    if status not in (NOOP, DONE):
+        return None
+    if blockers or gaps:
+        return f"a {status} propagation result must carry no blocker and no gap"
+    if status == NOOP and evidence:
+        return "a NOOP propagation result carries no evidence"
+    if status == DONE:
+        if not recorded:
+            return "a DONE propagation result must name a RECORDED key of the bound wave"
+        if binding.plan_keys and recorded != set(binding.plan_keys):
+            return "a DONE propagation result must show every bound plan key RECORDED"
     return None
 
 
@@ -170,7 +217,7 @@ def _decide(binding: object, propagation: object, stage_request: object, stage_e
         or stage_expected.get("branch") != binding.target
     ):
         return _blocked(f"the release-stage expectation is not for the bound version {binding.version}")
-    problem = _evidence_problem(evidence, binding)
+    problem = _evidence_problem(evidence, binding, status, carried)
     if problem is not None:
         return _blocked(problem)
     stage = rs.verify_stage(stage_request, stage_expected)

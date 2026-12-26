@@ -11,6 +11,7 @@ import unittest.mock
 from typing import Any, NamedTuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import propagation as p  # noqa: E402
 import release_entry as re_  # noqa: E402
 
 ALLOWED = ("2.0", "2.1", "3.0")
@@ -141,7 +142,7 @@ class Carry(unittest.TestCase):
 
     def test_a_clean_propagation_does_not_credit_an_unfinished_stage(self):
         unreleased = stage_request(upstream={"released": False, "final_commit": None})
-        for prop in (Prop(re_.NOOP), Prop(re_.DONE)):
+        for prop in (Prop(re_.NOOP), Prop(re_.DONE, (key() + ":RECORDED",))):
             e = entry(prop, request=unreleased)
             self.assertEqual((e.status, e.credit), (re_.WAITING, False))
         held = entry(Prop(re_.NOOP), request=stage_request(holds=["owner-hold"]))
@@ -197,6 +198,62 @@ class WaveBinding(unittest.TestCase):
     def test_a_stage_request_for_another_version_cannot_credit_this_one(self):
         e = entry(Prop(re_.NOOP), request=stage_request("2.1"))
         self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+
+
+class CleanResults(unittest.TestCase):
+    """A NOOP or DONE propagation result must be internally clean for the bound wave before the stage can add anything."""
+
+    def test_noop_or_done_with_a_blocker_or_a_gap_is_blocked(self):
+        for prop in (
+            Prop(re_.NOOP, (), ("a leftover blocker",)),
+            Prop(re_.DONE, (key() + ":RECORDED",), ("a leftover blocker",)),
+            Prop(re_.DONE, (key() + ":RECORDED", "missing:mvp-2.0")),
+            Prop(re_.DONE, (key() + ":RECORDED", f"missing:{key(tip='3' * 40)}")),
+            Prop(re_.NOOP, ("missing:mvp-2.0",)),
+        ):
+            e = entry(prop)
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), repr(prop))
+
+    def test_noop_carries_no_evidence(self):
+        e = entry(Prop(re_.NOOP, (key() + ":RECORDED",)))
+        self.assertEqual((e.status, e.credit), (re_.BLOCKED, False))
+
+    def test_done_needs_a_recorded_key_of_the_bound_wave(self):
+        for evidence in ((), (key() + ":GENERATED",), (key(),), (key() + ":HANDED_OFF",)):
+            e = entry(Prop(re_.DONE, evidence))
+            self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), repr(evidence))
+        self.assertTrue(entry(Prop(re_.DONE, (key() + ":RECORDED",))).credit)
+
+    def test_done_with_bound_plan_keys_needs_every_bound_key_recorded(self):
+        k1, k2 = key(tip="1" * 40), key(tip="2" * 40)
+        bound = {"plan_keys": (k1, k2)}
+        some = entry(Prop(re_.DONE, (k1 + ":RECORDED", k2 + ":GENERATED")), bind_kw=bound)
+        self.assertEqual((some.status, some.credit), (re_.BLOCKED, False))
+        only_one = entry(Prop(re_.DONE, (k1 + ":RECORDED",)), bind_kw=bound)
+        self.assertEqual((only_one.status, only_one.credit), (re_.BLOCKED, False))
+        both = entry(Prop(re_.DONE, (k1 + ":RECORDED", k2 + ":RECORDED")), bind_kw=bound)
+        self.assertEqual((both.status, both.credit), (re_.DONE, True))
+
+    def test_evidence_is_parsed_exactly_not_by_prefix(self):
+        for item in (
+            key() + ":RECORDED;x",
+            key() + ":recorded",
+            key() + ":NOT_A_STATE",
+            key() + "x:RECORDED",
+            "x" + key() + ":RECORDED",
+            key() + ":RECORDED:RECORDED",
+            key() + " ",
+            "tests",
+            "",
+            "missing:",
+            "missing:mvp-2.0:RECORDED",
+        ):
+            for status in (re_.DONE, re_.WAITING):
+                e = entry(Prop(status, (item,)))
+                self.assertEqual((e.status, e.credit), (re_.BLOCKED, False), (status, item))
+
+    def test_the_known_states_are_the_propagation_states(self):
+        self.assertEqual(set(p.STATES), set(re_.STATES_KNOWN))
 
 
 class FailClosed(unittest.TestCase):
