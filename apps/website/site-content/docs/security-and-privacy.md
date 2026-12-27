@@ -1,7 +1,7 @@
 ---
 title: Security and Privacy
 sidebar_position: 5
-description: What Codebax in Browser stores, which network requests it makes, which permissions it asks for and what it cannot do.
+description: What RefWing stores, which network requests it makes, which permissions it asks for and what it cannot do.
 ---
 
 This page is a plain-English summary of what the Developer Preview does with your data. It is read from the extension's

@@ -8,14 +8,14 @@ description: The extension's only settings page, where you can see and clear sto
 
 ## What it does
 
-Codebax keeps its indexes on your computer. This page lists them and lets you delete them. It is the only settings page the
+RefWing keeps its indexes on your computer. This page lists them and lets you delete them. It is the only settings page the
 extension has. There are no other options.
 
 ## How to open it
 
 1. Open `chrome://extensions`.
-2. Find **Codebax in Browser** and choose **Details**.
-3. Choose **Extension options**. The page **Codebax index storage** opens in a tab.
+2. Find **RefWing** and choose **Details**.
+3. Choose **Extension options**. The page **RefWing index storage** opens in a tab.
 
 ## What you will see
 
