@@ -189,7 +189,7 @@ async function diagnose(env) {
   } finally {
     cdp.onEvent = prev;
   }
-  const iso = pickIsolatedContext(contexts, { extensionId, extensionName: "Codebax in Browser" });
+  const iso = pickIsolatedContext(contexts, { extensionId, extensionName: "RefWing" });
   if (iso === null) return { error: "isolated world not found", contexts: contexts.length };
   const evalIso = async (expression) => {
     try {
