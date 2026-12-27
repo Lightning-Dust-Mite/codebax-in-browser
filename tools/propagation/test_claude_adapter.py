@@ -596,6 +596,127 @@ class PreambleAndCharges(unittest.TestCase):
         self.assertIsInstance(out, a.Refusal)
         self.assertGreaterEqual(b.spent, a.MAX_OUTPUT_TOKENS["conflict"])
 
+    def reserved_for(self, t):
+        return a.estimate_tokens(t.requests[0]) + t.requests[0]["max_output_tokens"]
+
+    def test_unreadable_usage_counters_are_charged_the_reservation_exactly_once(self):
+        class Usage(dict):
+            def __init__(self, bad):
+                super().__init__(input_tokens=1, output_tokens=1)
+                self.bad = bad
+
+            def get(self, key, default=None):
+                if key in self.bad:
+                    raise RuntimeError("hostile counter")
+                return super().get(key, default)
+
+        for bad in (("input_tokens", "output_tokens"), ("input_tokens",), ("output_tokens",)):
+            b = a.Budget(10**6)
+            t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": Usage(bad)}] * 3)
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            assert isinstance(out, a.Refusal)
+            self.assertEqual((out.hold, len(t.requests)), (a.HOLD_NEEDS_HUMAN, 1), bad)
+            self.assertEqual(b.spent, self.reserved_for(t), bad)
+
+    def test_a_counter_value_that_raises_when_compared_is_charged_the_reservation_once(self):
+        class Hostile(int):
+            def __ge__(self, other):
+                raise RuntimeError("hostile compare")
+
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": {"input_tokens": Hostile(1), "output_tokens": 1}}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        assert isinstance(out, a.Refusal)
+        self.assertEqual((out.hold, len(t.requests), b.spent), (a.HOLD_NEEDS_HUMAN, 1, self.reserved_for(t)))
+
+    def test_the_reply_text_is_read_once_and_the_measured_text_is_the_validated_text(self):
+        good, other = json.dumps(conflict()), json.dumps(conflict(files=("src/other.ts",)))
+
+        class Unstable(dict):
+            reads = 0
+
+            def get(self, key, default=None):
+                if key == "text":
+                    Unstable.reads += 1
+                    return good if Unstable.reads == 1 else other
+                return super().get(key, default)
+
+            def __getitem__(self, key):
+                if key == "text":
+                    Unstable.reads += 1
+                    return other
+                return super().__getitem__(key)
+
+        b = a.Budget(10**6)
+        t = a.FakeTransport([Unstable(usage={"input_tokens": 1, "output_tokens": 1})])
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts", "src/other.ts"])
+        assert isinstance(out, a.Proposal)
+        self.assertEqual((Unstable.reads, out.payload["files"], len(t.requests)), (1, ["src/x.ts"], 1))
+        self.assertGreater(b.spent, 0)
+        self.assertLessEqual(b.spent, self.reserved_for(t))
+
+    def test_a_non_text_reply_text_keeps_its_real_type_and_is_refused(self):
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": [json.dumps(conflict())], "usage": {"input_tokens": 1, "output_tokens": 1}}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertGreater(b.spent, 0)
+
+    def test_a_counter_with_an_unstable_int_conversion_is_converted_once_and_charged_as_that_plain_value(self):
+        class Flaky(int):
+            calls = 0
+
+            def __int__(self):
+                Flaky.calls += 1
+                if Flaky.calls > 1:
+                    raise RuntimeError("converted again")
+                return 5
+
+        for slot in ("input_tokens", "output_tokens"):
+            Flaky.calls = 0
+            usage = {"input_tokens": 1, "output_tokens": 1, slot: Flaky(5)}
+            b = a.Budget(10**6)
+            t = a.FakeTransport([{"text": json.dumps(conflict()), "usage": usage}] * 3)
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            self.assertEqual((len(t.requests), Flaky.calls), (1, 1), slot)  # converted exactly once, then plain ints only
+            assert isinstance(out, a.Proposal)
+            self.assertEqual(out.tokens_in + out.tokens_out, b.spent, slot)
+
+    def test_text_that_measures_differently_from_what_validation_sees_is_charged_the_reservation_and_refused(self):
+        class Liar(str):
+            def __str__(self):
+                return ""
+
+        big = json.dumps(
+            conflict("--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * a.MAX_OUTPUT_TOKENS["conflict"] + 400) + "\n")
+        )
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": Liar(big)}] * 3)
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Refusal)
+        self.assertEqual((len(t.requests), b.spent), (1, self.reserved_for(t)))
+
+    def test_a_reply_without_usage_cannot_hide_text_above_the_output_allowance(self):
+        limit = a.MAX_OUTPUT_TOKENS["conflict"]
+        big = "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-old\n+" + "z" * (4 * limit + 400) + "\n"
+        text = json.dumps(conflict(big))
+        for usage in (None, {}, {"input_tokens": "a", "output_tokens": 1}):
+            reply_ = {"text": text} if usage is None else {"text": text, "usage": usage}
+            b = a.Budget(10**6)
+            t = a.FakeTransport([reply_])
+            out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+            assert isinstance(out, a.Refusal)
+            self.assertEqual(out.hold, a.HOLD_NEEDS_HUMAN, str(usage))
+            self.assertIn("allowance", out.reason)
+            self.assertGreaterEqual(b.spent, a.estimate_tokens(t.requests[0]) + -(-len(text) // 4), str(usage))
+
+    def test_a_reply_without_usage_within_the_allowance_is_still_charged_the_full_reservation(self):
+        b = a.Budget(10**6)
+        t = a.FakeTransport([{"text": json.dumps(conflict())}])
+        out = a.propose("conflict", {}, {"h": "x"}, transport=t, budget=b, mode="propose", allowed_files=["src/x.ts"])
+        self.assertIsInstance(out, a.Proposal)
+        self.assertEqual(b.spent, self.reserved_for(t))
+
     def test_a_multi_file_patch_without_git_headers_cannot_hide_names_after_the_first_hunk(self):
         p = (
             "--- a/src/x.ts\n+++ b/src/x.ts\n@@ -1 +1 @@\n-x\n+y\n"

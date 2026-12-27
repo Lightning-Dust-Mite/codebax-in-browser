@@ -15,7 +15,7 @@ import { EXTENSION_PAGES_CSP } from "./src/gates/extensionPagesCsp.ts";
 // The Chromium manifest, exactly as it was when `manifest` was a plain object. CIB-152 A4: `chrome` and `edge` return it unchanged
 // (scripts/manifestFor.ts); `firefox` derives the Firefox profile from it; any other browser throws.
 const CHROMIUM_MANIFEST = {
-  name: "Codebax in Browser",
+  name: "RefWing",
   description:
     "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
   // Founder decision 2026-12-03 (ADR-0002): exactly `offscreen` and codeload.github.com, nothing broader. The gates in

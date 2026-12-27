@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 sidebar_position: 4
-description: Symptoms, likely causes and fixes for Codebax in Browser.
+description: Symptoms, likely causes and fixes for RefWing.
 ---
 
 Each entry gives the **symptom**, the likely **cause** and what to **do**. Some causes are guesses because the preview has had only one
