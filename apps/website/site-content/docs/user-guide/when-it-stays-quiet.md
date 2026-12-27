@@ -1,7 +1,7 @@
 ---
 title: When it stays quiet
 sidebar_position: 8
-description: Where Codebax in Browser deliberately does nothing.
+description: Where RefWing deliberately does nothing.
 ---
 
 **Status: checked on a fixture, and partly on the live site.** On 2026-12-07 a click on a comment word or inside a string showed nothing on the live site. The "nothing before your first Cmd or Alt action" check was run on a fixture only.

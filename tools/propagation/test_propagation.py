@@ -70,14 +70,18 @@ class Repo:
         return self.git("rev-parse", f"refs/remotes/origin/{branch}")
 
 
-def build(test):
-    """mvp-1.1 with two commits; mvp-2.0 sits on the first, mvp-2.1 and mvp-3.0 contain the whole source (nothing to do)."""
+def build(test, omit=()):
+    """mvp-1.1 with two commits; mvp-2.0 sits on the first, mvp-2.1 and mvp-3.0 contain the whole source (nothing to do).
+    A branch named in `omit` is never created (no ref is ever deleted: fixtures keep every output)."""
     r = Repo(test)
-    a = r.commit("mvp-1.1")
-    b = r.commit("mvp-1.1", [a])
-    r.commit("mvp-2.0", [a])
-    r.commit("mvp-2.1", [b])
-    r.commit("mvp-3.0", [b])
+    a = r.commit("mvp-1.1") if "mvp-1.1" not in omit else None
+    b = r.commit("mvp-1.1", [a]) if a else r.commit("mvp-2.0")  # without a source branch the others still need a commit to sit on
+    if "mvp-2.0" not in omit:
+        r.commit("mvp-2.0", [a] if a else [b])
+    if "mvp-2.1" not in omit:
+        r.commit("mvp-2.1", [b])
+    if "mvp-3.0" not in omit:
+        r.commit("mvp-3.0", [b])
     return r
 
 
@@ -147,15 +151,13 @@ class Detect(unittest.TestCase):
         self.assertEqual([i.key for i in p.detect(git, dag, "mvp-1.1")], [i.key for i in p.detect(git, dag, "mvp-1.1")])
 
     def test_a_missing_target_ref_is_skipped_and_noted_not_guessed(self):
-        r = build(self)
-        r.git("update-ref", "-d", "refs/remotes/origin/mvp-3.0")
+        r = build(self, omit=("mvp-3.0",))
         plan = p.shadow_plan(p.ReadOnlyGit(r.path), DAG_TEXT, "mvp-1.1")
         self.assertEqual([i["target"] for i in plan["items"]], ["mvp-2.0"])
         self.assertIn("origin/mvp-3.0 is absent: not planned", plan["notes"])
 
     def test_a_missing_source_ref_raises(self):
-        r = build(self)
-        r.git("update-ref", "-d", "refs/remotes/origin/mvp-1.1")
+        r = build(self, omit=("mvp-1.1",))
         with self.assertRaises(p.DagError):
             p.detect(p.ReadOnlyGit(r.path), p.parse_dag(DAG_TEXT), "mvp-1.1")
 

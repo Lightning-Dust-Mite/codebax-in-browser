@@ -18,7 +18,7 @@ export async function findIsolatedContext({ cdp, pageSession, sleep, extensionId
   } finally {
     cdp.onEvent = prev;
   }
-  return pickIsolatedContext(contexts, { extensionId, extensionName: "Codebax in Browser" });
+  return pickIsolatedContext(contexts, { extensionId, extensionName: "RefWing" });
 }
 
 /** Evaluate in that context; a failure is a string starting with "error:" so callers never throw on probes. */

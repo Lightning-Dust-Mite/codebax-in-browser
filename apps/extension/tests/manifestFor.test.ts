@@ -6,7 +6,7 @@ import config from "../wxt.config.ts";
 // The Chromium manifest as it was written in wxt.config.ts before the manifest became a function of the browser (CIB-152 A4).
 // Pinned as a literal so the test cannot follow a change of the function; JSON text equality also pins the key order.
 const CHROMIUM_BEFORE = {
-  name: "Codebax in Browser",
+  name: "RefWing",
   description:
     "IDE-grade navigation. Without the IDE footprint. Local-first Python/TypeScript code navigation on GitHub.",
   permissions: ["offscreen"],
