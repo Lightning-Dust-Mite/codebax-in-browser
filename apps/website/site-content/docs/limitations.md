@@ -4,7 +4,7 @@ sidebar_position: 6
 description: One honest table of what has been checked, what has not, and what is not available.
 ---
 
-Codebax in Browser is a **Developer Preview**. This page says what is true today and where the proof is. If a row has no proof,
+RefWing is a **Developer Preview**. This page says what is true today and where the proof is. If a row has no proof,
 it says so.
 
 ## Where the project stands

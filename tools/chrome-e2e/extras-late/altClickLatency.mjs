@@ -38,6 +38,8 @@ export async function run(env) {
   const token = await evalPage(tokenPointExpression(line, col, 3)).catch(() => null);
   if (token === null) {
     step("alt-click-latency", "NOT_VERIFIED", "the token point could not be measured");
+    // A measurement that could not be taken must not let the run pass.
+    assertion("alt-click-latency-completed", false, { reason: "the token point could not be measured" });
     return;
   }
   // The user's own hover with Alt held is the intent that delivers lazy.js; its delivery is excluded from the click timings below, so
