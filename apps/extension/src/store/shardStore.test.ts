@@ -509,3 +509,30 @@ describe("concurrency", () => {
     expect((await store.getShard(keyOf(2), "b.ts")).ok).toBe(true);
   });
 });
+
+describe("eviction callback (CIB-230)", () => {
+  it("reports the snapshots a put evicted after the budget was reduced, and nothing when none was", async () => {
+    const big = await openStore(120);
+    for (const n of [1, 2, 3]) await big.putSnapshot(keyOf(n), one(bytes(40)));
+    big.close();
+    const seen: number[] = [];
+    const small = await openShardStore({ factory, now, budgetBytes: 80, onEvict: (c) => seen.push(c) });
+    open.push(small);
+    const put = await small.putSnapshot(keyOf(4), one(bytes(40)));
+    expect(put).toMatchObject({ ok: true, evicted: 2 });
+    expect(seen).toEqual([2]);
+    await small.putSnapshot(keyOf(4), one(bytes(40))); // deduped: nothing evicted, nothing reported
+    expect(seen).toEqual([2]);
+  });
+
+  it("evictTo reports its count, and a limit the store already fits reports nothing", async () => {
+    const seen: number[] = [];
+    const store = await openShardStore({ factory, now, budgetBytes: 1000, onEvict: (c) => seen.push(c) });
+    open.push(store);
+    for (const n of [1, 2, 3]) await store.putSnapshot(keyOf(n), one(bytes(40)));
+    await store.evictTo(1000);
+    expect(seen).toEqual([]);
+    expect(await store.evictTo(40)).toHaveLength(2);
+    expect(seen).toEqual([2]);
+  });
+});

@@ -9,6 +9,7 @@ import "./live-canary/canary.test.mjs"; // the live canary's pure checks ride al
 import "./live-canary/adapterCanary.test.mjs"; // CIB-44 adapter canary: offline checks only, no network
 import "./live-canary/hydratedCanary.test.mjs"; // CIB-220 hydrated canary: offline checks only, no browser, no network
 import "./noProxy.test.mjs"; // launch-arg hardening pin rides along (no workflow edit needed)
+import "./optionsJourney.test.mjs"; // CIB-226 options-journey judges ride along (no workflow edit needed)
 import "./productPath.test.mjs"; // CIB-20 product-path runner core rides along (no workflow edit needed)
 import "./shots.test.mjs";
 import "./storeQuota.test.mjs"; // CIB-30 quota-run helpers ride along (no workflow edit needed)

@@ -37,6 +37,7 @@ import { type GithubApi, resolveRoute } from "../refResolver";
 import type { BlobRoute } from "../route";
 import { identifyCommit, SNAPSHOT_SCHEMA_VERSION } from "../snapshot";
 import { SERVING_TAG, type ShardStore } from "../store/shardStore";
+import type { CacheStats } from "./cacheStats";
 import { type CallBudget, type CallRefusal, tabBucket } from "./callBudget";
 import type { DecodedCache } from "./decodedCache";
 import type { RefMemo } from "./refMemo";
@@ -59,6 +60,8 @@ export type ShardQueryDeps = {
   tips: TipCoalescer;
   /** Bounded cache of decoded immutable shards (decodedCache.ts); ONE instance for the worker lifetime. Absent: every request decodes. */
   decoded?: DecodedCache;
+  /** Diagnostic counters (cacheStats.ts); a read of the store that finds or misses the displayed commit is counted. Absent: nothing counted. */
+  stats?: CacheStats;
   /**
    * Build-time switch (swWiring.ts SERVE_PARTIAL_TIER_A, ADR-0016 section 6.2): off (absent or false) never answers `partial`. On, a partial entry
    * that carries the current serving tag answers `partial` for a shard that exists and holds no external occurrence; every other partial case
@@ -189,7 +192,10 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
     const store = await deps.openStore();
     try {
       const entry = await exactSnapshot(store, repoId, identity.sha, analyzer);
-      if (entry === undefined) return { ok: true, status: "unindexed" };
+      if (entry === undefined) {
+        deps.stats?.miss();
+        return { ok: true, status: "unindexed" };
+      }
       // A6/A8: a partial entry is never served by default; a miss in it proves nothing, so `incomplete`, never `unindexed` or "not found".
       const partial = entry.completeness === "partial";
       const incomplete: ShardReply = { ok: true, status: "incomplete", sha: identity.sha, path: identity.path };
@@ -197,7 +203,11 @@ export async function handleShardQuery(deps: ShardQueryDeps, message: unknown, s
       const got = await store.getShard(entry.key, identity.path, partial ? { acceptPartial: true } : undefined);
       // Serving a partial entry fails closed to `incomplete` at every step: no shard, an oversized or undecodable one, or any external occurrence.
       if (partial && (!got.ok || got.serving !== SERVING_TAG)) return incomplete;
-      if (!got.ok) return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
+      if (!got.ok) {
+        if (got.reason === "missing") deps.stats?.miss();
+        return got.reason === "missing" ? { ok: true, status: "unindexed" } : fail("unavailable");
+      }
+      deps.stats?.hit();
       if (got.bytes.byteLength > MAX_SHARD_BYTES) return partial ? incomplete : fail("too-large");
       const bytes = got.bytes;
       const decoded =
