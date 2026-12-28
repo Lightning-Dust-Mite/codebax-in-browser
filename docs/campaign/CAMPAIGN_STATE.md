@@ -2,7 +2,7 @@
 
 Scope: the OSS extension (Lightning-Dust-Mite/codebax-in-browser), version lines MVP 1.0, 1.1, 2.0, 2.1, 3.0, and the OSS side of the Local Dashboard (CIB-221). Nothing here is a release claim: Release GO stays on hold; no publication, no spend, no credentials, no new access. Labels: `LOCAL/PASS`, `MOCK`, `REAL`, `NOT_RUN`, `NOT_VERIFIED`. Hosted CI stays required (public repo).
 
-Executors: this session (RefWing OSS, this machine) and the Cloud session (HVDL-43, `~/Bryant-Developments/refwing-saas-m3`). No other executor; no work migrates between hosts.
+Executors: this session (RefWing OSS, this machine) and the Cloud session (HVDL-43, the Cloud checkout). No other executor; no work migrates between hosts.
 
 ## Live backlog (Jira, read 2026-12-28; all To Do)
 
