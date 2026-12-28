@@ -54,6 +54,7 @@ import {
   summarizeEgress,
   tableOf,
 } from "./lib.mjs";
+import { PLANNED as OPTIONS_PLANNED } from "./optionsJourney.mjs";
 import { judgePartialStore, summarizeTimes } from "./partialFixture.mjs";
 import { flushPythonEvidence, pythonNotRun, runPythonPhase } from "./pyPhase.mjs";
 
@@ -81,7 +82,8 @@ const TIER_A_CHILD = process.env.CBX_TIER_A_CHILD === "1";
 const PY_VERIFY = process.env.PY_VERIFY === "1";
 const started = Date.now();
 // CIB-103: 14 minutes (was 12): the Tier A child run carries one more index flow (a 61 s call-budget wait plus a real job).
-const DEADLINE_MS = (PY_VERIFY ? 30 : 14) * 60 * 1000;
+// CIB-226: 17 minutes for the top-level run, which also spawns the options-page journey (up to 3 minutes) before the Tier A child.
+const DEADLINE_MS = (PY_VERIFY ? 30 : TIER_A_CHILD ? 14 : 17) * 60 * 1000;
 const tally = (items, key) => {
   const out = {};
   for (const i of items) out[key(i)] = (out[key(i)] ?? 0) + 1;
@@ -1256,7 +1258,47 @@ async function run() {
   }));
   report.informational.sessions = [...sessions.values()].map((s) => ({ type: s.type, url: s.url, domains: s.domains }));
 
-  if (!TIER_A_CHILD && !PY_VERIFY) await tierAOnRun();
+  if (!TIER_A_CHILD && !PY_VERIFY) {
+    await optionsJourneyRun();
+    await tierAOnRun();
+  }
+}
+
+/**
+ * CIB-226: the options page in a real installed Chrome (its own browser and profile, so a restart cannot disturb this run). The child's rows
+ * are copied in as `options-<id>`; `options-journey-ran` fails when the child did not finish, left no report, or skipped a planned row.
+ */
+async function optionsJourneyRun() {
+  const childOut = path.join(OUT_DIR, "options-journey");
+  const child = spawn(
+    process.execPath,
+    [path.join(path.dirname(fileURLToPath(import.meta.url)), "optionsJourneyRun.mjs")],
+    {
+      env: { ...process.env, OUT_DIR: childOut },
+      stdio: ["ignore", "inherit", "inherit"],
+    },
+  );
+  // SIGTERM first: the driver's handler ends its own Chrome; SIGKILL only if it does not leave.
+  const term = setTimeout(() => child.kill("SIGTERM"), 180_000);
+  const kill = setTimeout(() => child.kill("SIGKILL"), 190_000);
+  const code = await new Promise((resolve) => child.on("exit", (c) => resolve(c)));
+  clearTimeout(term);
+  clearTimeout(kill);
+  let childReport = null;
+  try {
+    childReport = JSON.parse(fs.readFileSync(path.join(childOut, "report.json"), "utf8"));
+  } catch {
+    // judged below
+  }
+  const rows = childReport?.rows ?? [];
+  for (const r of rows) assertion(`options-${r.id}`, r.result === "PASS", r.detail);
+  const missing = OPTIONS_PLANNED.filter((id) => !rows.some((r) => r.id === id));
+  assertion("options-journey-ran", code === 0 && childReport !== null && missing.length === 0, {
+    exitCode: code,
+    report: childReport !== null,
+    missing,
+    errors: childReport?.errors ?? null,
+  });
 }
 
 /**

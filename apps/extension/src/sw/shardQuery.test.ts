@@ -8,6 +8,7 @@ import { decodeShardData, MAX_SHARD_BYTES, parseShardReply, type ShardReply } fr
 import type { ApiResult, GithubApi, Head } from "../refResolver";
 import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import { DEFAULT_DB_NAME, openShardStore, type ShardStore } from "../store/shardStore";
+import { createCacheStats } from "./cacheStats";
 import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
@@ -776,5 +777,54 @@ describe("handleShardQuery: the observed SHA must equal the fresh tip", () => {
     r.advance(1);
     expect(await r.ask(SHA_C, href)).toMatchObject({ status: "indexed", sha: SHA_C, path: FILE });
     expect(r.d.api.calls).toBe(4);
+  });
+});
+
+describe("handleShardQuery: cache diagnostics counters (CIB-230)", () => {
+  const counts = (st: ReturnType<typeof createCacheStats>) => {
+    const { hits, misses } = st.snapshot();
+    return { hits, misses };
+  };
+
+  it("counts an indexed answer as a hit and an empty store as a miss", async () => {
+    const stats = createCacheStats();
+    await handleShardQuery(deps(MAIN, { stats }), msg(), sender());
+    expect(counts(stats)).toEqual({ hits: 0, misses: 1 });
+    await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
+    await handleShardQuery(deps(MAIN, { stats }), msg(), sender());
+    expect(counts(stats)).toEqual({ hits: 1, misses: 1 });
+  });
+
+  it("a snapshot of another analyzer version or schema is a miss, never a hit (incompatible key)", async () => {
+    const stats = createCacheStats();
+    const other = { "src/x.ts": shardFor("src/x.ts") };
+    await seed(keyOf({ analyzer: { id: "codebax-ts", version: "0.0.1" } }), other);
+    await seed(keyOf({ schemaVersion: SNAPSHOT_SCHEMA_VERSION + 1, configFingerprint: "fp-3" }), other);
+    expect(await handleShardQuery(deps(MAIN, { stats }), msg(), sender())).toEqual({ ok: true, status: "unindexed" });
+    expect(counts(stats)).toEqual({ hits: 0, misses: 1 });
+  });
+
+  it("a configuration change that leaves two complete snapshots of the commit is ambiguous, so a miss", async () => {
+    const stats = createCacheStats();
+    await seed(keyOf({ configFingerprint: "fp-1" }), { "src/x.ts": shardFor("src/x.ts") });
+    await seed(keyOf({ configFingerprint: "fp-2" }), { "src/x.ts": shardFor("src/x.ts") });
+    expect(await handleShardQuery(deps(MAIN, { stats }), msg(), sender())).toEqual({ ok: true, status: "unindexed" });
+    expect(counts(stats)).toEqual({ hits: 0, misses: 1 });
+  });
+
+  it("a snapshot that lacks this file is a miss", async () => {
+    const stats = createCacheStats();
+    await seed(keyOf(), { "src/y.ts": shardFor("src/y.ts") });
+    await handleShardQuery(deps(MAIN, { stats }), msg(), sender());
+    expect(counts(stats)).toEqual({ hits: 0, misses: 1 });
+  });
+
+  it("a refused request (no hint, forged sender, stale) consulted nothing and is not counted", async () => {
+    const stats = createCacheStats();
+    await seed(keyOf(), { "src/x.ts": shardFor("src/x.ts") });
+    await handleShardQuery(deps(MAIN, { stats }), noHint(), sender());
+    await handleShardQuery(deps(MAIN, { stats }), msg(), { ...sender(), id: "other" });
+    await handleShardQuery(deps(MAIN, { stats }), msg(PAGE, SHA_B), sender());
+    expect(counts(stats)).toEqual({ hits: 0, misses: 0 });
   });
 });
