@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StoreEntry } from "../store/shardStore";
-import { cancelJob, isIndexing, jobLines, progressText, RETRY_TEXT, readJob } from "./jobPanel";
+import { cancelJob, isIndexing, jobLines, jobPanel, progressText, RETRY_TEXT, readJob } from "./jobPanel";
 import type { OptionsJob } from "./jobWire";
 import { type OptionsController, type OptionsStore, renderOptions } from "./view";
 
@@ -161,6 +161,19 @@ describe("the page with the job panel", () => {
     expect(root.querySelector("img")).toBeNull();
     expect(text(root)).not.toContain(hostile);
     expect(text(root)).toContain("State: unknown");
+  });
+  it("failing control for textContent: markup in a reason handed straight to the panel is text, never an element", () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const node = jobPanel(
+      document,
+      { ok: true, job: { state: "failed", unit: "none", reason: hostile } },
+      () => undefined,
+      false,
+    );
+    document.body.replaceChildren(node);
+    expect(node.querySelector("img")).toBeNull();
+    expect(node.children.length).toBe(node.querySelectorAll("h2, p").length);
+    expect(node.textContent).toContain(`Reason: ${hostile}`);
   });
   it("a valid but unlisted reason code is shown as text, with no element created", async () => {
     const { root, c } = page([ok({ state: "failed", unit: "none", reason: "script-alert" })]);
