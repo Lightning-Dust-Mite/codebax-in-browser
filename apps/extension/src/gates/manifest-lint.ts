@@ -553,7 +553,7 @@ export function chunkCallCounts(src: string): ChunkCallAllowance {
 }
 
 /** `src` with its first `allowed` matches of `re` replaced by `void 0`; later matches stay and are judged by the general rules. */
-function withoutAllowed(src: string, re: RegExp, allowed: number): string {
+export function withoutAllowed(src: string, re: RegExp, allowed: number): string {
   let left = allowed;
   return src.replace(re, (m) => (left-- > 0 ? "void 0" : m));
 }

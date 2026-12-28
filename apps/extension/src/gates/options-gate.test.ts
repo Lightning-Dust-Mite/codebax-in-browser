@@ -2,9 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CHUNK_SEND, chunkCallCounts, withoutAllowed } from "./manifest-lint.ts";
 import {
   lintOptionsBundle,
   OPTIONS_BUDGET_GZ_BYTES,
+  OPTIONS_SEND_ALLOWANCE,
   type OptionsBuild,
   optionsBuildProblems,
   optionsHtmlProblems,
@@ -110,6 +112,42 @@ describe("lintOptionsBundle", () => {
   });
 });
 
+describe("lintOptionsBundle: the one approved send (CIB-227)", () => {
+  const SEND = "const s=e=>chrome.runtime.sendMessage(e);";
+  it("accepts exactly one chrome.runtime.sendMessage(<identifier>)", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}${SEND}`)).toEqual([]);
+  });
+  it("still accepts the bundle with zero calls", () => {
+    expect(lintOptionsBundle(GOOD_JS)).toEqual([]);
+  });
+  it("has an allowance of one", () => {
+    expect(OPTIONS_SEND_ALLOWANCE).toBe(1);
+  });
+  it("negative control: with the allowance reverted to zero the same bundle fails", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}${SEND}`, 0).join("\n")).toContain("extension APIs");
+  });
+  it.each([
+    ["two calls", `${SEND}const t=e=>chrome.runtime.sendMessage(e);`, "at most 1 allowed"],
+    ["a window.chrome call", `${SEND}window.chrome.runtime.sendMessage(x);`, "extension APIs"],
+    ["a window.chrome call alone", "window.chrome.runtime.sendMessage(x);", "extension APIs"],
+    ["an object argument", "chrome.runtime.sendMessage({a:1});", "extension APIs"],
+    ["a spaced receiver", "chrome . runtime.sendMessage(x);", "extension APIs"],
+    ["a literal argument", 'chrome.runtime.sendMessage("x");', "extension APIs"],
+    ["an extra argument", "chrome.runtime.sendMessage(x,y);", "extension APIs"],
+    ["an alias", "const c=chrome;c.runtime.sendMessage(x);", "extension APIs"],
+    ["chrome.storage", `${SEND}chrome.storage.local.get(1);`, "extension APIs"],
+    ["chrome.runtime.connect", `${SEND}chrome.runtime.connect();`, "extension APIs"],
+    ["an onMessage receiver", `${SEND}chrome.runtime.onMessage.addListener(f);`, "extension APIs"],
+    ["browser.runtime.sendMessage", `${SEND}browser.runtime.sendMessage(x);`, "extension APIs"],
+    ["setInterval", `${SEND}setInterval(f,1e3);`, "poll"],
+    ["requestIdleCallback", `${SEND}requestIdleCallback(f);`, "poll"],
+    ["fetch", `${SEND}fetch(x);`, "network"],
+    ["eval", `${SEND}eval(x);`, "eval"],
+  ])("rejects %s", (_name, snippet, fragment) => {
+    expect(lintOptionsBundle(`${GOOD_JS}${snippet}`).join("\n")).toContain(fragment);
+  });
+});
+
 describe("optionsBuildProblems", () => {
   it("accepts a complete, clean build", () => {
     expect(optionsBuildProblems(manifest, build(good))).toEqual([]);
@@ -132,6 +170,14 @@ describe("optionsBuildProblems", () => {
     expect(optionsBuildProblems(manifest, build({ "options.html": GOOD_HTML })).join("\n")).toContain(
       `${SCRIPT}: options script is missing`,
     );
+  });
+  it("accepts a build whose script carries the one approved send", () => {
+    expect(
+      optionsBuildProblems(
+        manifest,
+        build({ ...good, [SCRIPT]: `${GOOD_JS}const s=e=>chrome.runtime.sendMessage(e);` }),
+      ),
+    ).toEqual([]);
   });
   it("propagates document and script lint failures with their file", () => {
     const html = optionsBuildProblems(
@@ -162,8 +208,16 @@ describe("the options sources in the tree", () => {
   const FORBIDDEN =
     /\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\s*\.\s*write|\b(?:confirm|alert|prompt)\s*\(|\bsetInterval\b|\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|\bsendMessage\b|\b(?:chrome|browser)\s*\.|\bpostMessage\b|\beval\b/;
 
-  it.each(["src/options/view.ts", "entrypoints/options/main.ts"])("%s uses no forbidden API", (rel) => {
-    expect(FORBIDDEN.exec(read(rel))).toBeNull();
+  it.each(["src/options/view.ts", "src/options/jobPanel.ts", "src/options/jobWire.ts"])(
+    "%s uses no forbidden API",
+    (rel) => {
+      expect(FORBIDDEN.exec(read(rel))).toBeNull();
+    },
+  );
+  it("entrypoints/options/main.ts uses no forbidden API besides the one approved send (CIB-227)", () => {
+    const src = read("entrypoints/options/main.ts");
+    expect(chunkCallCounts(src).send).toBe(OPTIONS_SEND_ALLOWANCE);
+    expect(FORBIDDEN.exec(withoutAllowed(src, CHUNK_SEND, OPTIONS_SEND_ALLOWANCE))).toBeNull();
   });
   it("the options document is static, with one relative module script", () => {
     const html = read("entrypoints/options/index.html");

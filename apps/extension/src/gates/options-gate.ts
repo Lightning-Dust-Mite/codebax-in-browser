@@ -1,15 +1,31 @@
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
 import { scanImports } from "./import-scan.ts";
-import { contentScriptFiles, OPTIONS_PAGE, offscreenScriptSrcs, optionsUiErrors, urlsIn } from "./manifest-lint.ts";
+import {
+  CHUNK_SEND,
+  chunkCallCounts,
+  contentScriptFiles,
+  OPTIONS_PAGE,
+  offscreenScriptSrcs,
+  optionsUiErrors,
+  urlsIn,
+  withoutAllowed,
+} from "./manifest-lint.ts";
 
 // Built-output gate for the options page (ADR-0011, CIB-33). Pure: the caller supplies the built manifest and readers, so every rule
 // runs on fixtures in unit tests and on `.output/chrome-mv3` in scripts/check-built.ts. The page is an extension page in the extension
 // origin, never injected into github.com: it must be a static document with exactly one local module script, the script must be
-// self-contained (no import, no shared chunk), have no network or messaging API, build markup only through text nodes, and stay small.
+// self-contained (no import, no shared chunk), have no network or messaging API (one counted `chrome.runtime.sendMessage(<identifier>)` to the service worker is the single exception, CIB-227), build markup only through text nodes, and stay small.
 // Lint on built output, not a security control: obfuscated forms are not detected.
 
 /** Provisional gzip budget for the options page scripts (store + view, measured on the first CI build; raising it needs an ADR-0011 note). */
 export const OPTIONS_BUDGET_GZ_BYTES = 16 * 1024;
+
+/**
+ * CIB-227 (ADR-0011 addendum): the ONE approved extension call of the options bundle, the lazy chunk's shape `chrome.runtime.sendMessage(<identifier>)`
+ * (manifest-lint.ts `CHUNK_SEND`: spaced receivers, aliases, `window.chrome...`, extra arguments and literals do not match). It carries the job
+ * panel's request to the service worker (entrypoints/options/main.ts); the panel module itself never names `chrome`.
+ */
+export const OPTIONS_SEND_ALLOWANCE = 1;
 
 /** Tags the built options document may contain. Anything else (link, img, iframe, form, style, base, object, svg, ...) is an error. */
 const OPTIONS_TAGS = ["html", "head", "meta", "title", "body", "div", "main", "script"];
@@ -43,11 +59,20 @@ export function optionsHtmlProblems(html: string): string[] {
 /**
  * Lint of one script the options page loads. Same residue rules as the shipped bundles, plus: no import, import() or export (it must be
  * self-contained, so it can never share a chunk with the offscreen document), no network or page messaging, no worker, no extension
- * API (the page opens IndexedDB directly: no runtime message), no eval, no dialog (`confirm`/`alert`/`prompt`), no timer-driven polling,
+ * API beyond the one approved `chrome.runtime.sendMessage(<identifier>)` (`allowSend`; the page opens IndexedDB directly), no eval, no dialog (`confirm`/`alert`/`prompt`), no timer-driven polling,
  * no markup injection (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`), no URL and nothing navigating.
  */
-export function lintOptionsBundle(src: string): string[] {
-  const errors = [...bundleResidue(src), ...typescriptResidue(src)];
+export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEND_ALLOWANCE): string[] {
+  const errors: string[] = [];
+  const sends = chunkCallCounts(input).send;
+  if (sends > allowSend)
+    errors.push(
+      `options bundle has ${sends} chrome.runtime.sendMessage(<identifier>) calls; at most ${allowSend} allowed`,
+    );
+  // The allowed calls are removed first; every other rule then runs on the remainder, so a second call, a spaced, aliased,
+  // `window.chrome` or literal-argument form still fails the extension-API rule below.
+  const src = withoutAllowed(input, CHUNK_SEND, allowSend);
+  errors.push(...bundleResidue(src), ...typescriptResidue(src));
   if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("options bundle must not use eval/Function");
   if (
     /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|postMessage|\bimportScripts\b|\bnew\s+Image\b|\bWorker\b|\bSharedWorker\b|\bBroadcastChannel\b/.test(

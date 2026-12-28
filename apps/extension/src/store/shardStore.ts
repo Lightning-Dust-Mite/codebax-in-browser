@@ -106,6 +106,8 @@ export type ShardStoreOptions = {
    * point; the `tx1-writing` and `tx2-publishing` boundaries are inside a transaction, so only a throw is meaningful there.
    */
   onPutPhase?: (phase: PutPhase) => void | Promise<void>;
+  /** CIB-230: called with the number of snapshots a put or `evictTo` just deleted to make room (never with 0). Must not throw. */
+  onEvict?: (count: number) => void;
 };
 
 export type ShardStore = {
@@ -315,6 +317,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
     if (!forceFree && !plan.fits) return { ok: false, reason: "over-budget" };
     await phase("planned");
     await deleteIds(plan.evict);
+    if (plan.evict.length > 0) options.onEvict?.(plan.evict.length);
     await phase("evicted");
     const created = now();
     const completeness: Completeness = rank === 2 ? "complete" : "partial";
@@ -537,6 +540,7 @@ export async function openShardStore(options: ShardStoreOptions = {}): Promise<S
       return exclusive(async () => {
         const plan = evictionPlan(policyEntries(await publishedEntries()), budgetBytes, pinned());
         await deleteIds(plan.evict);
+        if (plan.evict.length > 0) options.onEvict?.(plan.evict.length);
         return plan.evict;
       });
     },
