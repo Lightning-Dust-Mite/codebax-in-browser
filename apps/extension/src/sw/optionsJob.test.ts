@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { isOptionsJobMessage, parseOptionsJob, parseOptionsJobReply, parseOptionsJobRequest } from "../options/jobWire";
+import { createCacheStats } from "./cacheStats";
 import type { JobStatus } from "./indexMessages";
 import type { IndexJobs } from "./indexRegistry";
 import { handleOptionsJob, isOptionsPageSender, toOptionsJob } from "./optionsJob";
@@ -214,5 +215,109 @@ describe("wire parsers (failing controls)", () => {
       { ok: true, v: 1, job: { state: "ready", unit: "none", repo: "o/r" } },
     ])
       expect(parseOptionsJobReply(x)).toBeNull();
+  });
+});
+
+describe("cache diagnostics messages (CIB-230)", () => {
+  const STATS = { kind: "optionsStats", v: 1 };
+  const RESET = { kind: "optionsStatsReset", v: 1 };
+  const withStats = () => {
+    const stats = createCacheStats();
+    stats.hit();
+    stats.hit();
+    stats.miss();
+    stats.evicted(4);
+    return { stats, d: { ...deps(fakeJobs()), stats } };
+  };
+
+  it("the worker routes both new kinds here, even when malformed", () => {
+    expect(isOptionsJobMessage(STATS)).toBe(true);
+    expect(isOptionsJobMessage(RESET)).toBe(true);
+    expect(isOptionsJobMessage({ kind: "optionsStats" })).toBe(true);
+    expect(isOptionsJobMessage({ kind: "optionsStatsX", v: 1 })).toBe(false);
+  });
+
+  it("answers the counters to the options page and nothing else is in the reply", async () => {
+    const { d } = withStats();
+    const reply = await handleOptionsJob(d, STATS, optionsSender);
+    expect(reply).toEqual({
+      ok: true,
+      v: 1,
+      stats: { hits: 2, misses: 1, evictions: 4, lastBuildMs: null, lastFailure: null },
+    });
+    expect(parseOptionsJobReply(reply)).toEqual(reply);
+    expect(JSON.stringify(reply)).not.toMatch(/job|repo|sha|path|https?:|[0-9a-f]{12}/i);
+  });
+
+  it("reset zeroes the counters and replies with the zeroed ones; a read does not reset", async () => {
+    const { stats, d } = withStats();
+    await handleOptionsJob(d, STATS, optionsSender);
+    expect(stats.snapshot().hits).toBe(2);
+    expect(await handleOptionsJob(d, RESET, optionsSender)).toEqual({
+      ok: true,
+      v: 1,
+      stats: { hits: 0, misses: 0, evictions: 0, lastBuildMs: null, lastFailure: null },
+    });
+    expect(stats.snapshot()).toMatchObject({ hits: 0, misses: 0, evictions: 0 });
+  });
+
+  it.each([
+    ["a foreign id", { ...optionsSender, id: "someoneelse" }],
+    ["a github.com content script", { id: ID, url: "https://github.com/a/b", frameId: 0, tab: { id: 1 } }],
+    ["a web page", { id: undefined, url: "https://example.com/options.html", frameId: 0 }],
+    ["a subframe", { ...optionsSender, frameId: 2 }],
+    ["a query string", { ...optionsSender, url: `${OPTIONS}?a=1` }],
+  ])("%s gets forbidden for read and reset, and the counters are untouched", async (_name, sender) => {
+    const { stats, d } = withStats();
+    for (const m of [STATS, RESET, { kind: "optionsStatsReset" }]) {
+      expect(await handleOptionsJob(d, m, sender)).toEqual({ ok: false, reason: "forbidden" });
+    }
+    expect(stats.snapshot()).toMatchObject({ hits: 2, misses: 1, evictions: 4 });
+  });
+
+  it.each([
+    ["an extra key", { ...STATS, repoId: 1 }],
+    ["a job id", { ...RESET, jobId: "x" }],
+    ["another version", { kind: "optionsStats", v: 2 }],
+    ["no version", { kind: "optionsStats" }],
+  ])("%s is bad-request for the options page and resets nothing", async (_name, message) => {
+    const { stats, d } = withStats();
+    expect(parseOptionsJobRequest(message)).toBeNull();
+    expect(await handleOptionsJob(d, message, optionsSender)).toEqual({ ok: false, reason: "bad-request" });
+    expect(stats.snapshot().hits).toBe(2);
+  });
+
+  it("without counters wired the two kinds are bad-request (never a reset of something else)", async () => {
+    const d = deps(fakeJobs());
+    expect(await handleOptionsJob(d, STATS, optionsSender)).toEqual({ ok: false, reason: "bad-request" });
+  });
+});
+
+describe("cache diagnostics reply parser (CIB-230)", () => {
+  const good = { hits: 1, misses: 2, evictions: 3, lastBuildMs: 40, lastFailure: null };
+  const reply = (stats: unknown, extra: Record<string, unknown> = {}) => ({ ok: true, v: 1, stats, ...extra });
+
+  it("accepts the exact shape, with a duration or a failure code", () => {
+    expect(parseOptionsJobReply(reply(good))).toEqual(reply(good));
+    const failed = { ...good, lastBuildMs: null, lastFailure: "rate-limited" };
+    expect(parseOptionsJobReply(reply(failed))).toEqual(reply(failed));
+  });
+
+  it.each([
+    ["an extra key on the reply", reply(good, { jobId: "x" })],
+    ["an extra key in the stats", reply({ ...good, repoId: 42 })],
+    ["a missing key", reply({ hits: 1, misses: 2, evictions: 3, lastBuildMs: null })],
+    ["a negative count", reply({ ...good, hits: -1 })],
+    ["a fractional count", reply({ ...good, misses: 0.5 })],
+    ["NaN", reply({ ...good, evictions: Number.NaN })],
+    ["a count above the bound", reply({ ...good, hits: 2 ** 31 })],
+    ["a string count", reply({ ...good, hits: "1" })],
+    ["a free-text failure", reply({ ...good, lastBuildMs: null, lastFailure: "Error at /Users/x" })],
+    ["a path-like failure", reply({ ...good, lastBuildMs: null, lastFailure: "https://github.com/o/r" })],
+    ["a duration and a failure together", reply({ ...good, lastFailure: "unavailable" })],
+    ["a stats array", reply([1, 2, 3, 4, 5])],
+    ["stats with a job", { ok: true, v: 1, stats: good, job: null }],
+  ])("rejects %s", (_name, x) => {
+    expect(parseOptionsJobReply(x)).toBeNull();
   });
 });
