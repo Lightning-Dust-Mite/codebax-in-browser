@@ -91,7 +91,11 @@ const ofLaunch = (list, launch) => list.filter((r) => r.launch === launch);
  * worker was not running to ask: that launch is then unmeasured, and launch 1 must be measured).
  */
 export function judgeQuiet({ requests, launches, opens }) {
-  const outside = requests.filter((r) => r.local !== true);
+  // The headed browser's own WebUI (omnibox popup, tab strip) loads chrome:// resources on a target that is neither the extension nor a
+  // tab (context "other"); lib.mjs classifyUrl accepts the same on a browser_ui target. A chrome:// request from any other context
+  // (the extension page, a tab, the service worker) still counts as outside.
+  const isBrowserUi = (r) => r.context === "other" && /^chrome(-untrusted)?:\/\//.test(r.url);
+  const outside = requests.filter((r) => r.local !== true && !isBrowserUi(r));
   const vacuous = [];
   for (let l = 1; l <= launches; l++) {
     const seen = ofLaunch(requests, l).some(

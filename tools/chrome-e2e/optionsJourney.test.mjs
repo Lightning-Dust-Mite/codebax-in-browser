@@ -123,6 +123,16 @@ test("judgeQuiet fails a 127.0.0.1 request made by the extension page", () => {
   assert.equal(byId(rows, "open-makes-no-network-request").result, "FAIL");
 });
 
+test("judgeQuiet ignores the browser's own chrome:// WebUI loads but not a chrome:// request from the extension page or a tab", () => {
+  const ui = { local: false, context: "other", type: "Script", url: "chrome://resources/js/load_time_data.js" };
+  const ok = quiet([optionsReq(1), optionsReq(2), ui], [open(1), open(2)]);
+  assert.equal(byId(ok, "open-makes-no-network-request").result, "PASS");
+  for (const context of ["extension_page", "page", "service_worker"]) {
+    const bad = quiet([optionsReq(1), optionsReq(2), { ...ui, context }], [open(1), open(2)]);
+    assert.equal(byId(bad, "open-makes-no-network-request").result, "FAIL", context);
+  }
+});
+
 test("judgeQuiet is vacuous, hence FAIL, when options.html was never seen in a launch", () => {
   assert.equal(byId(quiet([optionsReq(1)], [open(1), open(2)]), "open-makes-no-network-request").result, "FAIL");
   assert.equal(
