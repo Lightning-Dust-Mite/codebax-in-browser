@@ -33,7 +33,7 @@ const FAILURE_LABELS: Readonly<Record<string, string>> = {
 };
 
 export const WINDOW_TEXT =
-  "Counts cover the time since the background worker last started (the browser may restart it at any time, which resets them). Nothing here is stored or sent.";
+  "Counts cover the time since the background worker last started (it can be restarted at any time, which resets them). Nothing here is stored or sent.";
 export const NO_SAMPLES = "no samples";
 
 /** Hits over hits plus misses, or "no samples" when nothing consulted the cache (never 0% or NaN). */
