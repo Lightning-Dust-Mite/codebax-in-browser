@@ -63,3 +63,32 @@ Stays forbidden, each with its existing check: any other extension API (`chrome.
 - REAL (this change, unit level): the tests of section 5 items 1-6 as implemented; the Chrome build with `options gate: ok`; typecheck and lint.
 - NOT_VERIFIED (installed browser; section 5 item 8 NOT_RUN): that `sender.url` for an `open_in_tab` options page in Chrome and Firefox is exactly `runtime.getURL("options.html")` with `frameId` 0 (the predicate is unit-tested on that shape only); wake-up cost against the CIB-226 quiet judge; Firefox behaviour of `chrome.runtime.sendMessage` promises (the lazy chunk already relies on it) and a Firefox options bundle build (not built here).
 - The measured options chunk and the other build figures are reported with the change (options chunk 18,751 B raw, 6,868 B gzip against the 16 KiB gzip budget; bootstrap 2,130 B gzip against 5,120 B).
+
+## 8. CIB-230 first cut: cache diagnostics on the same channel
+Status: IMPLEMENTED at unit level; read-only counters plus one reset, nothing persisted. Level 1: the same channel, the same sender predicate and handler (`handleOptionsJob`), the same single counted `chrome.runtime.sendMessage` in `entrypoints/options/main.ts` (the new requests reuse `deps.job.send`; the gate still allows exactly one call). No manifest, permission or storage change.
+
+**Wire.** Two more versioned requests, `{kind:"optionsStats",v:1}` and `{kind:"optionsStatsReset",v:1}` (exact key set, no ids), answered `{ok:true,v:1,stats:{hits,misses,evictions,lastBuildMs,lastFailure}}`; reset answers the zeroed counters. `jobWire.ts` parses strictly: five keys, counts are integers 0..2^31-1, `lastFailure` is a short machine code (`^[a-z][a-z0-9-]{0,39}$`), and `lastBuildMs` and `lastFailure` are never both set. A foreign sender gets `forbidden` before the body is read and a reset from it changes nothing.
+
+**Where the events are.** Counted in `src/sw/cacheStats.ts` (a fixed set of integers, no list, no ids):
+- *Hit / miss* (the "cache" is the on-device index store, what a page lookup consults): `sw/shardQuery.ts` after the exact-snapshot lookup (no snapshot for the displayed commit and analyzer, an ambiguous match, or no shard for the file: miss; shard read: hit) and `sw/usagesQuery.ts` (no snapshot or no reference shard: miss; shard read: hit). A snapshot of another analyzer version, schema version or an ambiguous second configuration fingerprint is a miss. A request refused before the store (no hint, forged sender, stale, rate-limited) and a partial entry (never served) are neither.
+- *Evictions*: `ShardStoreOptions.onEvict`, called where a put (`putOnce`) or `evictTo` deletes snapshots; the worker's two analyzer store opens in `background.ts` pass it. A lowered limit therefore shows up on the next put that has to make room.
+- *Last build*: `sw/indexJobs.ts` brackets the job body; a complete or partial build records its duration, a failed one its existing sanitised reason code (and clears the duration), a cancelled or never-finished (worker killed) one records nothing, and a built-but-not-stored build is `not-stored`, never a success.
+- *Storage use* is not a worker counter: the page already reads the store itself (`view.ts` total over its budget) and the section repeats that line.
+- The decoded-shard cache (`sw/decodedCache.ts`) is not wired into the shipped worker (no `decoded` in `background.ts`), so it has no events to count; it was left alone.
+
+**Window.** Since the service worker started. The counters live in worker memory only; an MV3 worker restart resets them (the panel says so), as does the explicit action below. Nothing is written to IndexedDB or storage and nothing is sent anywhere.
+
+**Hit denominator.** hits + misses of the reads above. Zero samples shows `Hit rate: no samples`, never `0%` or `NaN`.
+
+**Reset.** The user's explicit "Reset counters" button zeroes the counters and the last build, nothing else; stored snapshots, the limit and the job are untouched.
+
+**Invalidation by fingerprint (verified, not rebuilt).** The snapshot key includes the configuration fingerprint, analyzer id and version and schema version (`store/shardStore.test.ts` "never answers a key that differs in configFingerprint / analyzer id / analyzer version / schemaVersion"), and the decoded-cache key includes the same parts (`sw/decodedCache.ts` `cacheKey`).
+
+**Deferred (each stays PENDING with its trigger; none blocks this cut).**
+- *Per-repository disable*: needs a persisted setting. `chrome.storage` would add the `storage` permission (a manifest/trust change, Founder packet); a setting held in IndexedDB would be new persisted state needing its own review. Trigger: an owner decision on where a per-repository setting may live.
+- *Editable cache limit UI*: the limit already exists (CIB-42, `store/budgetSetting.ts`, the Options form); nothing new is needed until a requirement names a gap.
+- *Analyzer preferences*: Python analysis is a build flag (`PYTHON_ANALYSIS_ENABLED`), not a runtime preference; a runtime toggle is a persisted setting and carries the same trigger as the per-repository disable.
+- *Evictions caused by the Options page* (its own `enforce` after a lowered limit runs in the page's context): not seen by the worker counters, so they are not counted until the next worker-side put. Counting them would need a second message or persisted state.
+
+**NOT_VERIFIED.** Real Chrome and Firefox behaviour of the new requests (the `index-stats-panel-reads-the-worker` row exists in `tools/chrome-e2e/optionsJourneyRun.mjs` but was NOT_RUN here), that the options-page sender check accepts the two new kinds in an installed browser, worker-restart reset in a real browser, and a Firefox options bundle build. The counts themselves are asserted at unit level only.
+
