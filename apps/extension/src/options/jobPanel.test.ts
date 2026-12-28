@@ -34,7 +34,13 @@ function entry(): StoreEntry {
 function page(replies: unknown[]) {
   const sent: unknown[] = [];
   let i = 0;
+  const statsSent: unknown[] = [];
   const send = vi.fn(async (m: unknown) => {
+    // CIB-230: the diagnostics requests share the one send function; this file's `sent` lists the job requests only.
+    if ((m as { kind?: string }).kind?.startsWith("optionsStats")) {
+      statsSent.push(m);
+      return { ok: true, v: 1, stats: { hits: 0, misses: 0, evictions: 0, lastBuildMs: null, lastFailure: null } };
+    }
     sent.push(m);
     const r = replies[Math.min(i++, replies.length - 1)];
     if (r instanceof Error) throw r;
@@ -54,7 +60,7 @@ function page(replies: unknown[]) {
     budgetBytes: 1 << 20,
     job: { send },
   });
-  return { root, c, send, sent };
+  return { root, c, send, sent, statsSent };
 }
 const button = (root: HTMLElement, label: string): HTMLButtonElement | undefined =>
   [...root.querySelectorAll("button")].find((b) => b.textContent === label);

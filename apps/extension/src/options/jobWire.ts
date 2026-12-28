@@ -18,9 +18,21 @@ export type JobUnit = "bytes" | "entries" | "files" | "none";
 export type CancelOutcome = "acked" | "not-running" | "ack-timeout";
 
 export type OptionsJob = { state: JobState; unit: JobUnit; done?: number; total?: number; reason?: string };
-export type OptionsJobRequest = { kind: "optionsJob" | "optionsJobCancel"; v: 1 };
+/** Cache diagnostics (CIB-230): fixed counters and the last finished build, either its duration or its failure code, never both. */
+export type CacheStatsView = {
+  hits: number;
+  misses: number;
+  evictions: number;
+  lastBuildMs: number | null;
+  lastFailure: string | null;
+};
+export type OptionsJobRequest = {
+  kind: "optionsJob" | "optionsJobCancel" | "optionsStats" | "optionsStatsReset";
+  v: 1;
+};
 export type OptionsJobReply =
   | { ok: true; v: 1; job: OptionsJob | null }
+  | { ok: true; v: 1; stats: CacheStatsView }
   | { ok: true; v: 1; outcome: CancelOutcome }
   | { ok: false; reason: "forbidden" | "bad-request" };
 
@@ -35,15 +47,30 @@ const isCount = (x: unknown): x is number =>
 const onlyKeys = (o: Record<string, unknown>, allowed: readonly string[]): boolean =>
   Object.keys(o).every((k) => allowed.includes(k));
 
-/** True when the message names one of the two kinds (so the worker routes it here even when it is malformed). */
+const REQUEST_KINDS: readonly string[] = ["optionsJob", "optionsJobCancel", "optionsStats", "optionsStatsReset"];
+
+/** True when the message names one of this channel's kinds (so the worker routes it here even when it is malformed). */
 export const isOptionsJobMessage = (x: unknown): boolean =>
-  isObject(x) && (x["kind"] === "optionsJob" || x["kind"] === "optionsJobCancel");
+  isObject(x) && typeof x["kind"] === "string" && REQUEST_KINDS.includes(x["kind"]);
 
 /** Accept exactly `{kind, v: 1}`; anything else (extra key such as `jobId`, other `v`, other kind) is null. */
 export function parseOptionsJobRequest(x: unknown): OptionsJobRequest | null {
   if (!isObject(x) || Object.keys(x).length !== 2 || x["v"] !== 1) return null;
   const kind = x["kind"];
-  return kind === "optionsJob" || kind === "optionsJobCancel" ? { kind, v: 1 } : null;
+  return kind === "optionsJob" || kind === "optionsJobCancel" || kind === "optionsStats" || kind === "optionsStatsReset"
+    ? { kind, v: 1 }
+    : null;
+}
+
+/** Strict check of the diagnostics object: exact key set, counts are bounded integers, `lastBuildMs` and `lastFailure` are never both set. */
+export function parseCacheStats(x: unknown): CacheStatsView | null {
+  if (!isObject(x) || Object.keys(x).length !== 5) return null;
+  const { hits, misses, evictions, lastBuildMs, lastFailure } = x;
+  if (!isCount(hits) || !isCount(misses) || !isCount(evictions)) return null;
+  if (lastBuildMs !== null && !isCount(lastBuildMs)) return null;
+  if (lastFailure !== null && (typeof lastFailure !== "string" || !REASON.test(lastFailure))) return null;
+  if (lastBuildMs !== null && lastFailure !== null) return null;
+  return { hits, misses, evictions, lastBuildMs, lastFailure };
 }
 
 /** Strict check of a job object: known state, unit, counts only with a measurable unit and `done <= total`, `reason` only when failed. */
@@ -86,6 +113,10 @@ export function parseOptionsJobReply(x: unknown): OptionsJobReply | null {
     return typeof x["outcome"] === "string" && OUTCOMES.includes(x["outcome"])
       ? { ok: true, v: 1, outcome: x["outcome"] as CancelOutcome }
       : null;
+  if ("stats" in x) {
+    const stats = parseCacheStats(x["stats"]);
+    return stats === null ? null : { ok: true, v: 1, stats };
+  }
   if (!("job" in x)) return null;
   if (x["job"] === null) return { ok: true, v: 1, job: null };
   const job = parseOptionsJob(x["job"]);

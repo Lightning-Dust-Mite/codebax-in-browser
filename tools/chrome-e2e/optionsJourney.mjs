@@ -7,6 +7,7 @@ export const PLANNED = [
   "latest-line-per-repository",
   "clear-buttons-named-per-repository",
   "index-job-panel-reads-the-worker",
+  "index-stats-panel-reads-the-worker",
   "open-makes-no-network-request",
   "open-starts-no-indexing",
   "clear-all-asks-in-page-without-dialog",
@@ -101,6 +102,24 @@ export function judgeJobPanel(snap) {
     lines.some((l) => /^State: [a-z]+$/.test(l)) &&
     !lines.some((l) => /could not be read/.test(l));
   return row("index-job-panel-reads-the-worker", ok, { lines });
+}
+
+/**
+ * CIB-230: the page asked the worker for its cache counters and got an answer. A fresh or quiet worker has counted nothing, so the panel
+ * shows the hits, misses and evictions lines and "Hit rate: no samples" (or a real rate after use); a failed read replaces them with
+ * "could not be read". The counts themselves are not asserted: this row proves the sender check accepts the real options page for the
+ * new kinds, not any cache behaviour.
+ */
+export function judgeStatsPanel(snap) {
+  const lines = snap?.stats ?? null;
+  const ok =
+    Array.isArray(lines) &&
+    lines.some((l) => /^Cache hits: \d+$/.test(l)) &&
+    lines.some((l) => /^Cache misses: \d+$/.test(l)) &&
+    lines.some((l) => /^Evictions: \d+$/.test(l)) &&
+    lines.some((l) => /^Hit rate: (?:no samples|\d+(?:\.\d)?%)$/.test(l)) &&
+    !lines.some((l) => /could not be read/.test(l));
+  return row("index-stats-panel-reads-the-worker", ok, { lines });
 }
 
 const ofLaunch = (list, launch) => list.filter((r) => r.launch === launch);
