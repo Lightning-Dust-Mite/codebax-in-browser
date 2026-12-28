@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CHUNK_SEND, chunkCallCounts, withoutAllowed } from "./manifest-lint.ts";
 import {
   lintOptionsBundle,
   OPTIONS_BUDGET_GZ_BYTES,
@@ -207,8 +208,16 @@ describe("the options sources in the tree", () => {
   const FORBIDDEN =
     /\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\s*\.\s*write|\b(?:confirm|alert|prompt)\s*\(|\bsetInterval\b|\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|\bsendMessage\b|\b(?:chrome|browser)\s*\.|\bpostMessage\b|\beval\b/;
 
-  it.each(["src/options/view.ts", "entrypoints/options/main.ts"])("%s uses no forbidden API", (rel) => {
-    expect(FORBIDDEN.exec(read(rel))).toBeNull();
+  it.each(["src/options/view.ts", "src/options/jobPanel.ts", "src/options/jobWire.ts"])(
+    "%s uses no forbidden API",
+    (rel) => {
+      expect(FORBIDDEN.exec(read(rel))).toBeNull();
+    },
+  );
+  it("entrypoints/options/main.ts uses no forbidden API besides the one approved send (CIB-227)", () => {
+    const src = read("entrypoints/options/main.ts");
+    expect(chunkCallCounts(src).send).toBe(OPTIONS_SEND_ALLOWANCE);
+    expect(FORBIDDEN.exec(withoutAllowed(src, CHUNK_SEND, OPTIONS_SEND_ALLOWANCE))).toBeNull();
   });
   it("the options document is static, with one relative module script", () => {
     const html = read("entrypoints/options/index.html");

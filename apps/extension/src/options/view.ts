@@ -1,9 +1,11 @@
 import { MAX_BUDGET_BYTES, MIN_BUDGET_BYTES, parseBudgetMiB } from "../store/budgetSetting";
 import type { StoreEntry } from "../store/shardStore";
+import { cancelJob, isIndexing, type JobRead, type JobSend, jobPanel, readJob } from "./jobPanel";
 
 // Index storage page (ADR-0011, CIB-33): lists the snapshots in the local shard store and lets the user clear one repository or
 // everything. The page runs in the extension origin and opens the store directly (IndexedDB is shared with the service worker): no
-// message, no network, no timer. It lists with `includePartial` (ADR-0007 A3): a partial entry is stored data of the user, so it is shown
+// network, no timer. Its one message (CIB-227, ADR-0011 addendum; supersedes the earlier "no message") is the job panel's read and cancel
+// of the current index job, through the injected `job.send`, read on load and on Refresh only. It lists with `includePartial` (ADR-0007 A3): a partial entry is stored data of the user, so it is shown
 // (labelled `· partial`), counted in the usage total and cleared like any other. Every string is placed with textContent, so a hostile repository, sha or analyzer string in a stored
 // record is only ever text. Destructive "clear all" needs a second, in-page confirmation (no browser dialog).
 
@@ -30,6 +32,8 @@ export type OptionsDeps = {
   budgetBytes: number;
   /** When present, the page shows the limit as an editable setting. */
   limit?: LimitControl;
+  /** When present, the page shows the current index job (jobPanel.ts) and `send` carries its one request to the service worker. */
+  job?: { send: JobSend };
 };
 
 /** Typed failure shown to the user. The raw error is never rendered: only these fixed messages. */
@@ -118,6 +122,8 @@ type State = {
   confirmingAll: boolean;
   busy: boolean;
   budget: number;
+  /** The last read of the index job; advisory, as old as the last load or Refresh. */
+  jobRead: JobRead | undefined;
 };
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; failure: OptionsFailure };
@@ -153,7 +159,14 @@ async function withStore<T>(
 /** Renders the page into `root` and keeps it current. Nothing runs except in response to the first load and to the user's clicks. */
 export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsController {
   const doc = root.ownerDocument;
-  const state: State = { entries: [], failure: null, confirmingAll: false, busy: true, budget: deps.budgetBytes };
+  const state: State = {
+    entries: [],
+    failure: null,
+    confirmingAll: false,
+    busy: true,
+    budget: deps.budgetBytes,
+    jobRead: undefined,
+  };
   let current: Promise<void> = Promise.resolve();
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
@@ -229,16 +242,36 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
         "Indexes are built on this device only and are rebuilt on demand. Clearing them frees disk space and sends nothing anywhere.",
       ),
     );
+    const { job } = deps;
+    if (job !== undefined)
+      children.push(
+        jobPanel(
+          doc,
+          state.jobRead,
+          () => {
+            act(async () => {
+              await cancelJob(job.send);
+              await loadJob();
+            });
+          },
+          state.busy,
+        ),
+      );
     if (deps.limit !== undefined) children.push(limitForm());
     if (state.failure !== null) {
       const alert = el("p", FAILURE_MESSAGES[state.failure]);
       alert.setAttribute("role", "alert");
       children.push(alert);
     }
+    // Advisory (CIB-227): the job carries no repository id, so while one runs a clear could race its write. Bound to the last read.
+    const indexing = isIndexing(state.jobRead);
     const bar = el("p");
     bar.append(
       button("Refresh", () => {
-        act(load);
+        act(async () => {
+          await load();
+          await loadJob();
+        });
       }),
     );
     if (state.confirmingAll) {
@@ -262,7 +295,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
             state.confirmingAll = true;
             render();
           },
-          state.entries.length === 0,
+          state.entries.length === 0 || indexing,
         ),
       );
     }
@@ -283,9 +316,13 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
           ),
         );
       }
-      const clear = button("Clear this repository", () => {
-        act(() => runClear((s) => s.deleteRepository(g.repoId).then(() => undefined)));
-      });
+      const clear = button(
+        "Clear this repository",
+        () => {
+          act(() => runClear((s) => s.deleteRepository(g.repoId).then(() => undefined)));
+        },
+        indexing,
+      );
       clear.setAttribute("aria-label", `Clear ${label}`);
       section.append(clear);
       const list = el("ul");
@@ -311,6 +348,11 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
       state.entries = [];
       state.failure = r.failure;
     }
+  };
+
+  /** Reads the index job once. It never touches `failure`: a failed read is shown by the panel itself. */
+  const loadJob = async (): Promise<void> => {
+    if (deps.job !== undefined) state.jobRead = await readJob(deps.job.send);
   };
 
   const runClear = async (op: (s: OptionsStore) => Promise<void>): Promise<void> => {
@@ -364,6 +406,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
       }
     }
     await load();
+    await loadJob();
     state.busy = false;
     render();
   })();
