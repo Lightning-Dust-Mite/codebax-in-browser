@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   lintOptionsBundle,
   OPTIONS_BUDGET_GZ_BYTES,
+  OPTIONS_SEND_ALLOWANCE,
   type OptionsBuild,
   optionsBuildProblems,
   optionsHtmlProblems,
@@ -110,6 +111,42 @@ describe("lintOptionsBundle", () => {
   });
 });
 
+describe("lintOptionsBundle: the one approved send (CIB-227)", () => {
+  const SEND = "const s=e=>chrome.runtime.sendMessage(e);";
+  it("accepts exactly one chrome.runtime.sendMessage(<identifier>)", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}${SEND}`)).toEqual([]);
+  });
+  it("still accepts the bundle with zero calls", () => {
+    expect(lintOptionsBundle(GOOD_JS)).toEqual([]);
+  });
+  it("has an allowance of one", () => {
+    expect(OPTIONS_SEND_ALLOWANCE).toBe(1);
+  });
+  it("negative control: with the allowance reverted to zero the same bundle fails", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}${SEND}`, 0).join("\n")).toContain("extension APIs");
+  });
+  it.each([
+    ["two calls", `${SEND}const t=e=>chrome.runtime.sendMessage(e);`, "at most 1 allowed"],
+    ["a window.chrome call", `${SEND}window.chrome.runtime.sendMessage(x);`, "extension APIs"],
+    ["a window.chrome call alone", "window.chrome.runtime.sendMessage(x);", "extension APIs"],
+    ["an object argument", "chrome.runtime.sendMessage({a:1});", "extension APIs"],
+    ["a spaced receiver", "chrome . runtime.sendMessage(x);", "extension APIs"],
+    ["a literal argument", 'chrome.runtime.sendMessage("x");', "extension APIs"],
+    ["an extra argument", "chrome.runtime.sendMessage(x,y);", "extension APIs"],
+    ["an alias", "const c=chrome;c.runtime.sendMessage(x);", "extension APIs"],
+    ["chrome.storage", `${SEND}chrome.storage.local.get(1);`, "extension APIs"],
+    ["chrome.runtime.connect", `${SEND}chrome.runtime.connect();`, "extension APIs"],
+    ["an onMessage receiver", `${SEND}chrome.runtime.onMessage.addListener(f);`, "extension APIs"],
+    ["browser.runtime.sendMessage", `${SEND}browser.runtime.sendMessage(x);`, "extension APIs"],
+    ["setInterval", `${SEND}setInterval(f,1e3);`, "poll"],
+    ["requestIdleCallback", `${SEND}requestIdleCallback(f);`, "poll"],
+    ["fetch", `${SEND}fetch(x);`, "network"],
+    ["eval", `${SEND}eval(x);`, "eval"],
+  ])("rejects %s", (_name, snippet, fragment) => {
+    expect(lintOptionsBundle(`${GOOD_JS}${snippet}`).join("\n")).toContain(fragment);
+  });
+});
+
 describe("optionsBuildProblems", () => {
   it("accepts a complete, clean build", () => {
     expect(optionsBuildProblems(manifest, build(good))).toEqual([]);
@@ -132,6 +169,14 @@ describe("optionsBuildProblems", () => {
     expect(optionsBuildProblems(manifest, build({ "options.html": GOOD_HTML })).join("\n")).toContain(
       `${SCRIPT}: options script is missing`,
     );
+  });
+  it("accepts a build whose script carries the one approved send", () => {
+    expect(
+      optionsBuildProblems(
+        manifest,
+        build({ ...good, [SCRIPT]: `${GOOD_JS}const s=e=>chrome.runtime.sendMessage(e);` }),
+      ),
+    ).toEqual([]);
   });
   it("propagates document and script lint failures with their file", () => {
     const html = optionsBuildProblems(
