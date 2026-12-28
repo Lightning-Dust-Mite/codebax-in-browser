@@ -83,6 +83,34 @@ export function groupByRepository(entries: readonly StoreEntry[]): { repoId: num
   return [...groups].map(([repoId, list]) => ({ repoId, entries: list }));
 }
 
+/** The language an analyzer id stands for. Only the ids this build can write are named; anything else reads `unknown`, never the raw string. */
+export function languageOf(analyzerId: string): "TypeScript" | "Python" | "unknown" {
+  if (analyzerId === "codebax-ts") return "TypeScript";
+  if (analyzerId === "pyright-codebax") return "Python";
+  return "unknown";
+}
+
+/** A stored millisecond timestamp as a UTC day (YYYY-MM-DD). A missing, zero or non-finite value reads `unknown`: the page never invents a date. */
+export function formatDay(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "unknown";
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? "unknown" : d.toISOString().slice(0, 10);
+}
+
+/** The snapshot of a repository that was indexed most recently (ties: the one used most recently). Undefined for an empty list. */
+export function latestOf(entries: readonly StoreEntry[]): StoreEntry | undefined {
+  let best: StoreEntry | undefined;
+  for (const e of entries) {
+    if (
+      best === undefined ||
+      e.createdAt > best.createdAt ||
+      (e.createdAt === best.createdAt && e.lastUsed > best.lastUsed)
+    )
+      best = e;
+  }
+  return best;
+}
+
 type State = {
   entries: StoreEntry[];
   failure: OptionsFailure | null;
@@ -244,6 +272,16 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
       const section = el("section");
       const label = `Repository ${g.repoId}`;
       section.append(el("h2", label));
+      const latest = latestOf(g.entries);
+      if (latest !== undefined) {
+        // Freshness against the repository's current tip is not known offline (the page makes no request), so it is not shown.
+        section.append(
+          el(
+            "p",
+            `Latest indexed: ${shortSha(latest.key.sha)} · ${languageOf(latest.key.analyzer.id)} · indexed ${formatDay(latest.createdAt)} · last used ${formatDay(latest.lastUsed)}`,
+          ),
+        );
+      }
       const clear = button("Clear this repository", () => {
         act(() => runClear((s) => s.deleteRepository(g.repoId).then(() => undefined)));
       });
