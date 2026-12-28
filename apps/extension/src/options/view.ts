@@ -92,7 +92,8 @@ export function languageOf(analyzerId: string): "TypeScript" | "Python" | "unkno
 
 /** A stored millisecond timestamp as a UTC day (YYYY-MM-DD). A missing, zero or non-finite value reads `unknown`: the page never invents a date. */
 export function formatDay(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "unknown";
+  // 253402300799999 is 9999-12-31T23:59:59.999Z: a later date would print in the extended-year form, which is not a day.
+  if (!Number.isFinite(ms) || ms <= 0 || ms > 253402300799999) return "unknown";
   const d = new Date(ms);
   return Number.isNaN(d.getTime()) ? "unknown" : d.toISOString().slice(0, 10);
 }

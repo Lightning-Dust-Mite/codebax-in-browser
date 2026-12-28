@@ -71,7 +71,9 @@ describe("formatDay", () => {
     expect(formatDay(DAY)).toBe("2026-12-20");
   });
   it("reads `unknown` for a missing, zero, negative or non-finite value", () => {
-    for (const v of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 8.64e15 + 1]) expect(formatDay(v)).toBe("unknown");
+    for (const v of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 8.64e15, 8.64e15 + 1, 253402300799999 + 1])
+      expect(formatDay(v)).toBe("unknown");
+    expect(formatDay(253402300799999)).toBe("9999-12-31");
   });
 });
 
