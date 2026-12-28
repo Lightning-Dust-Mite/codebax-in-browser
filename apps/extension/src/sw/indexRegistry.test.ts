@@ -235,3 +235,107 @@ describe("registry: memory and restart", () => {
     expect(after.jobs.busy()).toBe(false);
   });
 });
+
+describe("registry: current and cancelCurrent (Options page, CIB-227)", () => {
+  it("knows nothing with no job: current is undefined and cancelCurrent is not-running", async () => {
+    const { jobs } = make();
+    expect(jobs.current()).toBeUndefined();
+    expect(await jobs.cancelCurrent()).toBe("not-running");
+  });
+
+  it("reads the active job whatever tab started it, as a copy", () => {
+    const { jobs } = make();
+    const b = body();
+    jobs.start(7, b.run);
+    b.seen.control?.set({ phase: "indexing", unit: "files", done: 1, total: 3 });
+    expect(jobs.current()).toEqual({ phase: "indexing", unit: "files", done: 1, total: 3 });
+    (jobs.current() as JobStatus).phase = "complete";
+    expect(jobs.current()?.phase).toBe("indexing");
+  });
+
+  it("reads the most recent settled job once nothing is active", async () => {
+    const { jobs } = make();
+    const a = body();
+    jobs.start(1, a.run);
+    a.finish(done("failed"));
+    await flush();
+    const c = body();
+    jobs.start(1, c.run);
+    c.finish(done());
+    await flush();
+    expect(jobs.inFlight()).toBe(0);
+    expect(jobs.current()).toEqual(done());
+  });
+
+  it("forgets a settled job whose tab was removed (the answer is then undefined)", async () => {
+    const { jobs } = make();
+    const b = body();
+    jobs.start(4, b.run);
+    b.finish(done());
+    await flush();
+    jobs.onTabRemoved(4);
+    expect(jobs.current()).toBeUndefined();
+  });
+
+  it("a job whose tab was removed while running leaves no record", async () => {
+    const { jobs } = make();
+    jobs.start(4, body(stops).run);
+    jobs.onTabRemoved(4);
+    await flush();
+    expect(jobs.current()).toBeUndefined();
+  });
+
+  it("cancelCurrent stops the active job of any tab and acks", async () => {
+    const { jobs } = make();
+    const b = body(stops);
+    jobs.start(9, b.run);
+    expect(await jobs.cancelCurrent()).toBe("acked");
+    expect(b.seen.control?.signal.aborted).toBe(true);
+    await flush();
+    expect(jobs.current()?.phase).toBe("cancelled");
+  });
+
+  it("cancelCurrent answers ack-timeout when the job outlives the bound", async () => {
+    const { jobs, timers } = make();
+    const b = body((c) => {
+      c.onCancel(Promise.resolve("acked"));
+      return undefined; // does not end on abort
+    });
+    jobs.start(1, b.run);
+    const pending = jobs.cancelCurrent();
+    await flush();
+    timers[0]?.();
+    expect(await pending).toBe("ack-timeout");
+  });
+
+  it("cancelCurrent after the job ended is not-running and does not touch the record", async () => {
+    const { jobs } = make();
+    const b = body();
+    jobs.start(1, b.run);
+    b.finish(done());
+    await flush();
+    expect(await jobs.cancelCurrent()).toBe("not-running");
+    expect(jobs.current()).toEqual(done());
+  });
+
+  it("the documented race: a job started after the read is the one cancelCurrent stops", async () => {
+    const { jobs } = make();
+    const first = body();
+    jobs.start(1, first.run);
+    first.finish(done());
+    await flush();
+    expect(jobs.current()).toEqual(done()); // what the user was looking at
+    const second = body(stops);
+    jobs.start(2, second.run); // a consent click started a new job meanwhile
+    expect(await jobs.cancelCurrent()).toBe("acked");
+    expect(second.seen.control?.signal.aborted).toBe(true);
+  });
+
+  it("the tab-scoped cancel is unchanged: another tab still cannot cancel", async () => {
+    const { jobs } = make();
+    const b = body(stops);
+    jobs.start(1, b.run);
+    expect(await jobs.cancel(2, uuid(1))).toBe("not-running");
+    expect(b.seen.control?.signal.aborted).toBe(false);
+  });
+});
