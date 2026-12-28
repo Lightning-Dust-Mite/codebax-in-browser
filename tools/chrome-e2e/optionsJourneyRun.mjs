@@ -34,6 +34,7 @@ import {
   judgeOpened,
   judgeQuiet,
   judgeRestart,
+  judgeStatsPanel,
   REPO_A,
   REPO_B,
 } from "./optionsJourney.mjs";
@@ -78,6 +79,7 @@ const FINGERPRINT = `(async () => {
 const SNAPSHOT = `(() => {
   const text = (n) => n.textContent ?? "";
   const a = document.activeElement;
+  const statsPanel = [...document.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === "Cache diagnostics");
   const jobPanel = [...document.querySelectorAll("section")].find((s) => s.querySelector("h2")?.textContent === "Index job");
   return {
     title: document.title,
@@ -87,6 +89,7 @@ const SNAPSHOT = `(() => {
       latest: [...s.querySelectorAll(":scope > p")].map(text).find((t) => t.startsWith("Latest indexed:")) ?? null,
       clearLabel: s.querySelector("button")?.getAttribute("aria-label") ?? null,
     })),
+    stats: statsPanel === undefined ? null : [...statsPanel.querySelectorAll(":scope > p")].map(text),
     job: jobPanel === undefined ? null : [...jobPanel.querySelectorAll(":scope > p")].map(text),
     buttons: [...document.querySelectorAll("button")].map((b) => ({ text: text(b), label: b.getAttribute("aria-label"), disabled: b.disabled })),
     alerts: [...document.querySelectorAll('[role="alert"]')].map(text),
@@ -362,7 +365,7 @@ async function main() {
     const first = await openAndSettle(L, true);
     snaps.push(first.snap);
     opens.push(first.open);
-    rows.push(...judgeInventory(first.snap, [expA, expB]), judgeJobPanel(first.snap));
+    rows.push(...judgeInventory(first.snap, [expA, expB]), judgeJobPanel(first.snap), judgeStatsPanel(first.snap));
 
     // clear-all: ask, then Cancel (never Confirm)
     await click(L, byText("Clear all"));

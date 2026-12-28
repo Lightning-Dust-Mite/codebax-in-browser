@@ -11,6 +11,7 @@ import {
   judgeOpened,
   judgeQuiet,
   judgeRestart,
+  judgeStatsPanel,
   PAGE_TITLE,
   PLANNED,
   parseLatestLine,
@@ -228,4 +229,27 @@ test("judgeJobPanel passes a read job state and fails a failed read, a missing p
   assert.equal(judgeJobPanel(snap(["Index job: reading…"])).result, "FAIL");
   assert.equal(judgeJobPanel(snap(null)).result, "FAIL");
   assert.equal(judgeJobPanel(both()).result, "FAIL");
+});
+
+test("judgeStatsPanel passes the counter lines and fails a failed read, a missing panel and a partial panel", () => {
+  const snap = (stats) => ({ ...both(), stats });
+  const lines = (rate) => [
+    "Cache hits: 0",
+    "Cache misses: 0",
+    rate,
+    "Evictions: 0",
+    "Last build: none since the worker started",
+  ];
+  assert.equal(judgeStatsPanel(snap(lines("Hit rate: no samples"))).result, "PASS");
+  assert.equal(judgeStatsPanel(snap(lines("Hit rate: 62.5%"))).result, "PASS");
+  assert.equal(judgeStatsPanel(snap(lines("Hit rate: NaN%"))).result, "FAIL");
+  assert.equal(
+    judgeStatsPanel(snap(["The counters could not be read from the background worker.", "Storage used: 0 B of 1 GiB"]))
+      .result,
+    "FAIL",
+  );
+  assert.equal(judgeStatsPanel(snap(["Cache diagnostics: reading…"])).result, "FAIL");
+  assert.equal(judgeStatsPanel(snap(["Cache hits: 0", "Cache misses: 0"])).result, "FAIL");
+  assert.equal(judgeStatsPanel(snap(null)).result, "FAIL");
+  assert.equal(judgeStatsPanel(both()).result, "FAIL");
 });
