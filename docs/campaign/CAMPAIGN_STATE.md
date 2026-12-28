@@ -29,8 +29,8 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 ## Gap analysis (code read at mvp-1.1 3524ba98)
 
 - CIB-226: the Options page already shows storage used/budget, snapshot and repo counts, partial flag, refresh, single-repo removal, confirmed clear-all and the cache limit. Open: latest SHA and language per repo (derivable from the stored entry), indexed and last-used dates, freshness and coverage shown as `unknown` when not stored offline (the page must never make a network call), "stale" limited to older analyzer or schema version, accessible labels. No `DB_VERSION` bump, no new permission.
-- CIB-227: job events exist (`src/sw/indexMessages.ts`, `indexJobs.ts`, `indexRegistry.ts`; one job at a time, `busy`, `rate-limited`, `stale`, `failed(not-stored)`). Open and blocked by design: the Options page cannot message the worker (`src/gates/options-gate.ts` fails the build on `chrome.`/`sendMessage`, the worker only accepts status/cancel from a github.com frame-0 tab) and the registry keeps no repo/SHA/path for retry or link-back. Needs an ADR-0011 amendment reviewed independently; a new sender may be a trust-boundary change and would then go to the Founder as one packet.
-- CIB-229: building blocks exist in `tools/chrome-e2e` (net capture, idle cost, shots, a11y, kill/quota/cancel journeys); no installed-browser test opens `options.html` yet. All rows REAL, NOT_RUN.
+- CIB-227 (first cut merged: ADR addendum #980, implementation #981): the Options page shows the current job and Cancel, Refresh-only, answered by the worker only for its own options page; real-Chrome row `options-index-job-panel-reads-the-worker` PASS. Deferred: one-click retry (Level 2), live polling, Firefox, a running-job Cancel click in a real browser.
+- CIB-229: before/after installed-browser comparison recorded in `docs/engineering/evidence/CIB-229/before-after-2026-12-28.md` (88 rows PASS before, 99 PASS after, zip +0.16%); Firefox and the CIB-42 real runs stay NOT_VERIFIED.
 - CIB-230: cache limit exists (CIB-42); incompatible snapshots are already never served (key includes config fingerprint, analyzer and schema version); counters live only in worker memory; no per-repo disable; Python is a build flag, not a runtime preference.
 
 ## Interface note for the Cloud session (CIB-224/225/228/232)
@@ -43,14 +43,14 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 
 ## Next actions (in order)
 
-1. CIB-226 PR 1: derive latest SHA, language and dates per repo in `src/options/view.ts` (S), measure the options chunk against the 16 KiB gzip budget.
-2. CIB-226 PR 2: installed-browser options journey (seed, clear A, restart, B remains; zero network on open) (M).
-3. CIB-227: ADR-0011 amendment (docs), then worker accessor and Options sender, then the job panel. Amendment: `docs/discovery/adr/0011-addendum-options-job-channel.md` (IMPLEMENTED at unit level; real-browser rows NOT_VERIFIED; the job words also include `indexing` and `cancelled`).
-4. CIB-229 proof; CIB-230.
+1. DONE: CIB-226 PR 1 (#978) and PR 2 (#979, real-Chrome journey PASS).
+2. DONE: CIB-227 first cut (#980 ADR addendum, #981 implementation). CIB-229 before/after recorded.
+3. CIB-230: bounded cache diagnostics, limits, analyzer settings (builds on the CIB-227 channel).
+4. CB03-T04 remainder (chrome-e2e aggregate job), ledger batch for #976-#981, CIB-243 prepare only.
 5. Cross-version: keep mvp-2.0/2.1/3.0 synced from mvp-1.1 (next substantive sync after these PRs).
 
 ## Not verified / not run / blocked
 
 - NOT_RUN: every installed-browser row of CIB-226/227/229 (REAL); live canary schedule (needs a workflow file on `main`: Founder decision for that part only); aggregate-on-every-PR job and daily canary workflow (planned, CIB-220).
 - NOT_VERIFIED: size headroom of the options chunk against the provisional 16 KiB gzip budget; post-merge CI on mvp-2.x/3.0.
-- Blocked: nothing external for CIB-226; CIB-227 waits on its own ADR review; Cloud-side items wait on Cloud contracts and Founder decisions (credentials, spend, production).
+- Blocked: nothing external for CIB-226/227/229; CIB-230 is next; Cloud-side items wait on Cloud contracts and Founder decisions (credentials, spend, production).
