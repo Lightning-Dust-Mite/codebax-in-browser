@@ -7,6 +7,7 @@ import {
   judgeClearOne,
   judgeConfirmAll,
   judgeInventory,
+  judgeJobPanel,
   judgeOpened,
   judgeQuiet,
   judgeRestart,
@@ -67,6 +68,19 @@ test("judgeInventory passes the seeded page, in any order", () => {
   const snap = both();
   snap.sections.reverse();
   assert.ok(judgeInventory(snap, [expA, expB]).every((r) => r.result === "PASS"));
+});
+
+test("judgeInventory ignores the Index job section but still fails a missing or extra repository", () => {
+  const job = { heading: "Index job", latest: null, clearLabel: null };
+  const withJob = (sections) => ({ ...both(), sections });
+  const ok = judgeInventory(withJob([job, ...both().sections]), [expA, expB]);
+  assert.equal(byId(ok, "lists-both-repositories").result, "PASS");
+  assert.equal(
+    byId(judgeInventory(withJob([job, both().sections[1]]), [expA, expB]), "lists-both-repositories").result,
+    "FAIL",
+  );
+  const extra = withJob([job, ...both().sections, section(7003, "abcdef0")]);
+  assert.equal(byId(judgeInventory(extra, [expA, expB]), "lists-both-repositories").result, "FAIL");
 });
 
 test("judgeInventory fails a missing repository, a wrong sha7, an unknown language, a wrong day and an unnamed clear button", () => {
@@ -201,4 +215,17 @@ test("buildReport: a missing planned id fails the report, and so does a driver e
   assert.deepEqual(short.failed, [PLANNED[0]]);
   assert.equal(buildReport({ rows, errors: ["driver: x"] }).verdict, "FAIL");
   assert.equal(buildReport({ rows: [{ ...rows[0], result: "FAIL" }, ...rows.slice(1)] }).verdict, "FAIL");
+});
+
+test("judgeJobPanel passes a read job state and fails a failed read, a missing panel and a missing state", () => {
+  const snap = (job) => ({ ...both(), job });
+  assert.equal(judgeJobPanel(snap(["State: unknown"])).result, "PASS");
+  assert.equal(judgeJobPanel(snap(["State: ready", "Unit: files"])).result, "PASS");
+  assert.equal(
+    judgeJobPanel(snap(["State: unknown", "The job could not be read from the background worker.", "To retry"])).result,
+    "FAIL",
+  );
+  assert.equal(judgeJobPanel(snap(["Index job: reading…"])).result, "FAIL");
+  assert.equal(judgeJobPanel(snap(null)).result, "FAIL");
+  assert.equal(judgeJobPanel(both()).result, "FAIL");
 });
