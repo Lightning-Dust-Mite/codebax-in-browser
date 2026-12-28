@@ -102,7 +102,7 @@ describe("last build", () => {
 
   it("a reason that is not a short machine code is stored as the generic one, never as free text", () => {
     const s = createCacheStats();
-    s.startBuild()({ phase: "failed", unit: "none", reason: "Error: https://github.com/o/r failed at /Users/x" });
+    s.startBuild()({ phase: "failed", unit: "none", reason: "Error: https://github.com/o/r failed at /srv/x" });
     expect(s.snapshot().lastFailure).toBe("unavailable");
     s.startBuild()({ phase: "failed", unit: "none" });
     expect(s.snapshot().lastFailure).toBe("unavailable");

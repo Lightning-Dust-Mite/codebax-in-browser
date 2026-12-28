@@ -312,7 +312,7 @@ describe("cache diagnostics reply parser (CIB-230)", () => {
     ["NaN", reply({ ...good, evictions: Number.NaN })],
     ["a count above the bound", reply({ ...good, hits: 2 ** 31 })],
     ["a string count", reply({ ...good, hits: "1" })],
-    ["a free-text failure", reply({ ...good, lastBuildMs: null, lastFailure: "Error at /Users/x" })],
+    ["a free-text failure", reply({ ...good, lastBuildMs: null, lastFailure: "Error at /srv/x" })],
     ["a path-like failure", reply({ ...good, lastBuildMs: null, lastFailure: "https://github.com/o/r" })],
     ["a duration and a failure together", reply({ ...good, lastFailure: "unavailable" })],
     ["a stats array", reply([1, 2, 3, 4, 5])],
