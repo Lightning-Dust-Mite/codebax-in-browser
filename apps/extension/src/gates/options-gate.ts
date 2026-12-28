@@ -14,7 +14,7 @@ import {
 // Built-output gate for the options page (ADR-0011, CIB-33). Pure: the caller supplies the built manifest and readers, so every rule
 // runs on fixtures in unit tests and on `.output/chrome-mv3` in scripts/check-built.ts. The page is an extension page in the extension
 // origin, never injected into github.com: it must be a static document with exactly one local module script, the script must be
-// self-contained (no import, no shared chunk), have no network or messaging API, build markup only through text nodes, and stay small.
+// self-contained (no import, no shared chunk), have no network or messaging API (one counted `chrome.runtime.sendMessage(<identifier>)` to the service worker is the single exception, CIB-227), build markup only through text nodes, and stay small.
 // Lint on built output, not a security control: obfuscated forms are not detected.
 
 /** Provisional gzip budget for the options page scripts (store + view, measured on the first CI build; raising it needs an ADR-0011 note). */
