@@ -1,6 +1,7 @@
 import { MAX_BUDGET_BYTES, MIN_BUDGET_BYTES, parseBudgetMiB } from "../store/budgetSetting";
 import type { StoreEntry } from "../store/shardStore";
 import { cancelJob, isIndexing, type JobRead, type JobSend, jobPanel, readJob } from "./jobPanel";
+import { readStats, resetStats, type StatsRead, statsPanel } from "./statsPanel";
 
 // Index storage page (ADR-0011, CIB-33): lists the snapshots in the local shard store and lets the user clear one repository or
 // everything. The page runs in the extension origin and opens the store directly (IndexedDB is shared with the service worker): no
@@ -124,6 +125,8 @@ type State = {
   budget: number;
   /** The last read of the index job; advisory, as old as the last load or Refresh. */
   jobRead: JobRead | undefined;
+  /** The last read of the worker's cache diagnostics (CIB-230); same age as `jobRead`. */
+  statsRead: StatsRead | undefined;
 };
 
 type Outcome<T> = { ok: true; value: T } | { ok: false; failure: OptionsFailure };
@@ -166,6 +169,7 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
     busy: true,
     budget: deps.budgetBytes,
     jobRead: undefined,
+    statsRead: undefined,
   };
   let current: Promise<void> = Promise.resolve();
 
@@ -252,6 +256,20 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
             act(async () => {
               await cancelJob(job.send);
               await loadJob();
+            });
+          },
+          state.busy,
+        ),
+      );
+    if (job !== undefined)
+      children.push(
+        statsPanel(
+          doc,
+          state.statsRead,
+          `${formatBytes(total)} of ${formatBytes(state.budget)}`,
+          () => {
+            act(async () => {
+              state.statsRead = await resetStats(job.send);
             });
           },
           state.busy,
@@ -350,9 +368,11 @@ export function renderOptions(root: HTMLElement, deps: OptionsDeps): OptionsCont
     }
   };
 
-  /** Reads the index job once. It never touches `failure`: a failed read is shown by the panel itself. */
+  /** Reads the index job and the cache diagnostics once. It never touches `failure`: a failed read is shown by the panel itself. */
   const loadJob = async (): Promise<void> => {
-    if (deps.job !== undefined) state.jobRead = await readJob(deps.job.send);
+    if (deps.job === undefined) return;
+    state.jobRead = await readJob(deps.job.send);
+    state.statsRead = await readStats(deps.job.send);
   };
 
   const runClear = async (op: (s: OptionsStore) => Promise<void>): Promise<void> => {
