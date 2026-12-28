@@ -45,7 +45,7 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 
 1. CIB-226 PR 1: derive latest SHA, language and dates per repo in `src/options/view.ts` (S), measure the options chunk against the 16 KiB gzip budget.
 2. CIB-226 PR 2: installed-browser options journey (seed, clear A, restart, B remains; zero network on open) (M).
-3. CIB-227: ADR-0011 amendment (docs), then worker accessor and Options sender, then the job panel. Amendment: `docs/discovery/adr/0011-addendum-options-job-channel.md` (PROPOSED, awaiting independent review).
+3. CIB-227: ADR-0011 amendment (docs), then worker accessor and Options sender, then the job panel. Amendment: `docs/discovery/adr/0011-addendum-options-job-channel.md` (IMPLEMENTED at unit level; real-browser rows NOT_VERIFIED; the job words also include `indexing` and `cancelled`).
 4. CIB-229 proof; CIB-230.
 5. Cross-version: keep mvp-2.0/2.1/3.0 synced from mvp-1.1 (next substantive sync after these PRs).
 
