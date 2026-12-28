@@ -13,6 +13,7 @@ import { createCallBudget, tabBucket } from "../src/sw/callBudget";
 import { handleIndexMessage } from "../src/sw/indexJobs";
 import { isIndexMessage } from "../src/sw/indexMessages";
 import { createIndexJobs } from "../src/sw/indexRegistry";
+import { handleOptionsJob, isOptionsJobMessage } from "../src/sw/optionsJob";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
@@ -65,6 +66,15 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
+    // The Options page's job channel (CIB-227): routed before the index branch, so a foreign sender gets `forbidden` and nothing else.
+    if (isOptionsJobMessage(message)) {
+      void handleOptionsJob(
+        { runtimeId: browser.runtime.id, optionsUrl: browser.runtime.getURL("/options.html"), jobs: indexJobs },
+        message,
+        sender,
+      ).then(sendResponse, () => undefined);
+      return true;
+    }
     // Store-only queries (shard, usages) never load or analyse (their deps have no load or analyze); the index messages are the one
     // branch that does, and only for an `index` request that passed the identity checks (sw/indexJobs.ts).
     if (isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
