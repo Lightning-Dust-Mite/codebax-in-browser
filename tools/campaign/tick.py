@@ -508,6 +508,12 @@ def main(
         "unless --no-counter (which writes nothing).",
     )
     p.add_argument("--no-counter", action="store_true", help="with --stop-check: write nothing (no counter, no log)")
+    p.add_argument(
+        "--hook-input",
+        metavar="PATH",
+        help="with --stop-check: the Stop hook JSON payload (a path, or - for stdin); only the enrolled owner session inside the campaign "
+        "directory is refused or counted, see stop_gate.py",
+    )
     args = p.parse_args(argv)
     if args.stop_check:
         import stop_gate  # lazy: stop_gate imports this module

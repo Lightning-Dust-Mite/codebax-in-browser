@@ -1,6 +1,7 @@
 // Index job registry (CIB-26 P3; service-worker side only, no client yet): a per-worker-lifetime registry of at most MAX_IN_FLIGHT job.
 //
 // Scope. Every job belongs to the tab (frame 0) that started it: status and cancel from another tab answer `undefined` / `not-running`.
+// The one exception is the Options page (CIB-227): `current` / `cancelCurrent` ignore the tab and are reachable only through sw/optionsJob.ts.
 // `onTabRemoved` (called from the `tabs.onRemoved` listener `background.ts` already has) aborts that tab's job and forgets its records.
 // State is in memory for ONE worker lifetime: after Chrome restarts the worker the registry is fresh, so `status` answers `undefined`
 // (`unknown` on the wire) for a job that was running. A UI must show that as "interrupted" (it never means complete); the job's offscreen
@@ -46,6 +47,13 @@ export interface IndexJobs {
   status(tab: number, jobId: string): JobStatus | undefined;
   /** Abort the job `tab` started and report whether it stopped within the ack bound; another tab's job is `not-running`. */
   cancel(tab: number, jobId: string): Promise<CancelResult>;
+  /**
+   * The Options page's read (CIB-227, ADR-0011 addendum): the active job's status, else the most recent settled one. No tab check: the
+   * caller (sw/optionsJob.ts) has already proven the sender is the extension's own options page. `undefined` when nothing is known.
+   */
+  current(): JobStatus | undefined;
+  /** `cancel` for the active job whatever tab started it (Options page only); `not-running` when no job is active. */
+  cancelCurrent(): Promise<CancelResult>;
   /** Abort that tab's job and forget its records. */
   onTabRemoved(tabId: number): void;
   /** Jobs currently holding resources (0 or 1). */
@@ -80,6 +88,26 @@ export function createIndexJobs(options: IndexJobsOptions = {}): IndexJobs {
 
   const mine = (tab: number, id: string): Active | undefined =>
     active !== undefined && active.id === id && active.tab === tab ? active : undefined;
+
+  async function stop(job: Active): Promise<CancelResult> {
+    job.cancelRequested = true;
+    job.controller.abort();
+    // `acked`: the job stopped AND every offscreen cancel it triggered was acknowledged, all within the ack bound.
+    const stopped = (async (): Promise<CancelResult> => {
+      await job.done;
+      const outs = await Promise.all(job.outcomes.map((p) => p.catch(() => "ack-timeout" as const)));
+      return outs.every((o) => o !== "ack-timeout") ? "acked" : "ack-timeout";
+    })();
+    let clear = (): void => undefined;
+    const late = new Promise<CancelResult>((resolve) => {
+      clear = schedule(ackMs, () => resolve("ack-timeout"));
+    });
+    try {
+      return await Promise.race([stopped, late]);
+    } finally {
+      clear();
+    }
+  }
 
   return {
     start(tab, run) {
@@ -134,24 +162,17 @@ export function createIndexJobs(options: IndexJobsOptions = {}): IndexJobs {
     },
     async cancel(tab, jobId) {
       const job = mine(tab, jobId);
-      if (job === undefined) return "not-running";
-      job.cancelRequested = true;
-      job.controller.abort();
-      // `acked`: the job stopped AND every offscreen cancel it triggered was acknowledged, all within the ack bound.
-      const stopped = (async (): Promise<CancelResult> => {
-        await job.done;
-        const outs = await Promise.all(job.outcomes.map((p) => p.catch(() => "ack-timeout" as const)));
-        return outs.every((o) => o !== "ack-timeout") ? "acked" : "ack-timeout";
-      })();
-      let clear = (): void => undefined;
-      const late = new Promise<CancelResult>((resolve) => {
-        clear = schedule(ackMs, () => resolve("ack-timeout"));
-      });
-      try {
-        return await Promise.race([stopped, late]);
-      } finally {
-        clear();
-      }
+      return job === undefined ? "not-running" : stop(job);
+    },
+    current() {
+      if (active !== undefined) return { ...active.status };
+      let last: JobStatus | undefined;
+      for (const s of settled.values()) last = s.status; // insertion order: the last entry is the most recent
+      return last === undefined ? undefined : { ...last };
+    },
+    async cancelCurrent() {
+      // Race, by design (addendum section 1): a job started after the caller's last read is the one stopped. One job at a time.
+      return active === undefined ? "not-running" : stop(active);
     },
     onTabRemoved(tabId) {
       for (const [id, s] of settled) if (s.tab === tabId) settled.delete(id);

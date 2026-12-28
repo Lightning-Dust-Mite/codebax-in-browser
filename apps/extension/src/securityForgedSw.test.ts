@@ -67,6 +67,8 @@ async function installed(): Promise<Listener> {
       tabs: watch("tabs", { onRemoved: noop }),
       runtime: watch("runtime", {
         id: RUNTIME_ID,
+        // Read only by the Options job branch (CIB-227), and only when such a message arrives.
+        getURL: (path: string): string => `chrome-extension://${RUNTIME_ID}${path}`,
         onMessage: {
           addListener: (l: Listener): void => {
             listener = l;
@@ -154,6 +156,50 @@ describe("service worker: every route refuses a forged sender before any network
       expect(fetched).toBe(0);
     },
   );
+
+  // CIB-227: the Options page's job channel is routed before the index branch, so every forged sender gets `forbidden` (not the
+  // `bad-request` an unrouted unknown kind would get) and the registry is not consulted.
+  const OPTIONS_URL = `chrome-extension://${RUNTIME_ID}/options.html`;
+  const OPTIONS_MESSAGES: [string, unknown][] = [
+    ["optionsJob", { kind: "optionsJob", v: 1 }],
+    ["optionsJobCancel", { kind: "optionsJobCancel", v: 1 }],
+  ];
+  const OPTIONS_FORGED: [string, Sender][] = [
+    ...FORGED,
+    ["our content script on a github.com page (with a tab)", GOOD],
+    ["another extension's options page", { id: "p".repeat(32), url: OPTIONS_URL, frameId: 0 }],
+    ["the options url with a query", { id: RUNTIME_ID, url: `${OPTIONS_URL}?x=1`, frameId: 0 }],
+    ["the options page in a subframe", { id: RUNTIME_ID, url: OPTIONS_URL, frameId: 1 }],
+    ["a web page at the same path", { id: RUNTIME_ID, url: "https://example.com/options.html", frameId: 0 }],
+  ];
+  for (const [route, message] of OPTIONS_MESSAGES)
+    it.each(OPTIONS_FORGED)(`${route}: answers %s forbidden, once, with nothing else`, async (_n, sender) => {
+      const listener = await installed();
+      const send = vi.fn();
+      expect(listener(message, sender, send)).toBe(true);
+      await vi.waitFor(() => expect(send).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0]?.[0]).toEqual({ ok: false, reason: "forbidden" });
+      expect(fetched).toBe(0);
+    });
+
+  it("the options page itself is the control: read and cancel are answered, with or without a tab, one reply each", async () => {
+    for (const sender of [
+      { id: RUNTIME_ID, url: OPTIONS_URL, frameId: 0 },
+      { id: RUNTIME_ID, url: `${OPTIONS_URL}#top`, frameId: 0, tab: { id: 9 } },
+    ]) {
+      const listener = await installed();
+      const read = vi.fn();
+      expect(listener({ kind: "optionsJob", v: 1 }, sender, read)).toBe(true);
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      expect(read.mock.calls[0]?.[0]).toEqual({ ok: true, v: 1, job: null });
+      const cancel = vi.fn();
+      expect(listener({ kind: "optionsJobCancel", v: 1 }, sender, cancel)).toBe(true);
+      await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+      expect(cancel.mock.calls[0]?.[0]).toEqual({ ok: true, v: 1, outcome: "not-running" });
+    }
+  });
 
   it("registers no external, connect or other listener: only the one onMessage and tabs.onRemoved are touched", async () => {
     await installed();

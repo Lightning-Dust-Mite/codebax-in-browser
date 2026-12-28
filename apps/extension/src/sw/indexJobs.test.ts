@@ -8,6 +8,7 @@ import type { ApiResult, GithubApi, Head } from "../refResolver";
 import type { SnapshotIdentity } from "../snapshot/identity";
 import type { LoadOptions, LoadOutcome } from "../snapshotLoader";
 import { openShardStore } from "../store/shardStore";
+import { createCacheStats } from "./cacheStats";
 import { createCallBudget } from "./callBudget";
 import { handleIndexMessage, type IndexDeps } from "./indexJobs";
 import { parseCancelReply, parseIndexReply, parseStatusReply } from "./indexMessages";
@@ -581,5 +582,58 @@ describe("index: the index is built but the store does not keep it (CB02-T03)", 
     const job = await start(d);
     ld.finish(LOADED);
     await vi.waitFor(async () => expect(await status(d, job)).toMatchObject({ phase: "complete" }));
+  });
+});
+
+describe("index: build diagnostics (CIB-230)", () => {
+  const clocked = () => {
+    let t = 0;
+    return { stats: createCacheStats(() => t), advance: (ms: number) => (t += ms) };
+  };
+
+  it("a completed build records its duration and no failure", async () => {
+    const c = clocked();
+    const { d, ld, an } = setup({ stats: c.stats });
+    await start(d);
+    c.advance(120);
+    ld.finish(LOADED);
+    await flush();
+    an.finish({ status: "complete", indexed: 2, skipped: 1, cached: true });
+    await flush();
+    expect(c.stats.snapshot()).toMatchObject({ lastBuildMs: 120, lastFailure: null });
+  });
+
+  it("a failed build records its reason code, not a duration", async () => {
+    const c = clocked();
+    const { d, ld } = setup({ stats: c.stats });
+    await start(d);
+    c.advance(50);
+    ld.finish({ ok: false, reason: "rate-limited" } as LoadOutcome);
+    await flush();
+    expect(c.stats.snapshot()).toMatchObject({ lastBuildMs: null, lastFailure: "rate-limited" });
+  });
+
+  it("a build that was cancelled records nothing, and one still running records nothing yet", async () => {
+    const c = clocked();
+    const { d, ld } = setup({ stats: c.stats });
+    const id = await start(d);
+    c.advance(10_000);
+    expect(c.stats.snapshot()).toMatchObject({ lastBuildMs: null, lastFailure: null });
+    await cancel(d, id);
+    await flush();
+    expect(c.stats.snapshot()).toMatchObject({ lastBuildMs: null, lastFailure: null });
+    expect(ld.calls).toHaveLength(1);
+  });
+
+  it("a built-but-not-stored job is a failure (not-stored), never a success duration", async () => {
+    const c = clocked();
+    const { d, ld, an } = setup({ stats: c.stats });
+    await start(d);
+    c.advance(80);
+    ld.finish(LOADED);
+    await flush();
+    an.finish({ status: "complete", indexed: 2, skipped: 0, cached: false });
+    await flush();
+    expect(c.stats.snapshot()).toMatchObject({ lastBuildMs: null, lastFailure: "not-stored" });
   });
 });

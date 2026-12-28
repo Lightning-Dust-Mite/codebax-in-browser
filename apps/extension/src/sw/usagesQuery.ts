@@ -49,7 +49,10 @@ export async function handleUsagesQuery(deps: UsagesQueryDeps, message: unknown,
     const store = await deps.openStore();
     try {
       const entry = await exactSnapshot(store, displayed.repoId, displayed.identity.sha, analyzerFor(language));
-      if (entry === undefined) return { ok: true, status: "unindexed" };
+      if (entry === undefined) {
+        deps.stats?.miss();
+        return { ok: true, status: "unindexed" };
+      }
       if (entry.completeness === "partial") {
         const unknown: UsagesReply = {
           ok: true,
@@ -64,6 +67,8 @@ export async function handleUsagesQuery(deps: UsagesQueryDeps, message: unknown,
         return parseUsagesReply(unknown) ?? fail("unavailable");
       }
       const read = await readRefs(store, entry.key, path, deps.decoded?.decode);
+      if (read.shard === undefined) deps.stats?.miss();
+      else deps.stats?.hit();
       const hit = read.shard === undefined ? null : usagesOf(read.shard, line, start);
       const count = hit === null ? 0 : hit.rows.length / 4;
       const lookup: RefLookup =
