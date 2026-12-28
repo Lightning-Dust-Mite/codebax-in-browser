@@ -9,10 +9,12 @@ import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openConfiguredShardStore } from "../src/store/configuredStore";
+import { createCacheStats } from "../src/sw/cacheStats";
 import { createCallBudget, tabBucket } from "../src/sw/callBudget";
 import { handleIndexMessage } from "../src/sw/indexJobs";
 import { isIndexMessage } from "../src/sw/indexMessages";
 import { createIndexJobs } from "../src/sw/indexRegistry";
+import { handleOptionsJob, isOptionsJobMessage } from "../src/sw/optionsJob";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
@@ -32,18 +34,20 @@ export default defineBackground(() => {
   // not in its bundle); a Firefox build has no offscreen API and runs the analyzer in a dedicated Worker of this event page, kept
   // alive only while a job holds it (src/analyzer/workerLifecycle.ts, ADR-0008 sections 13 and 14).
   const keepAlive = { ping: () => browser.runtime.getPlatformInfo() };
+  // CIB-230: fixed in-memory diagnostic counters, window = this worker's lifetime (src/sw/cacheStats.ts).
+  const stats = createCacheStats();
   const analyzer = import.meta.env.FIREFOX
     ? createWorkerSwAnalyzer({
         runtime: browser.runtime,
         // The Firefox analyzer host: the one literal Worker construction of this background (entrypoints/analyzerWorker.ts).
         spawn: () => new Worker("/analyzerWorker.js") as HostWorker,
         keepAlive,
-        openStore: () => openConfiguredShardStore(),
+        openStore: () => openConfiguredShardStore({ onEvict: stats.evicted }),
       })
     : createSwAnalyzer({
         runtime: browser.runtime as unknown as RuntimeLike,
         host: selectAnalyzerHost(browser),
-        openStore: () => openConfiguredShardStore(),
+        openStore: () => openConfiguredShardStore({ onEvict: stats.evicted }),
       });
   // Firefox only: the event page is also kept alive while a snapshot downloads and is extracted, before the Worker lease exists, and
   // across the whole analysis step (src/analyzer/keepAliveHold.ts). Chromium keeps the plain functions.
@@ -65,6 +69,15 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
+    // The Options page's job channel (CIB-227): routed before the index branch, so a foreign sender gets `forbidden` and nothing else.
+    if (isOptionsJobMessage(message)) {
+      void handleOptionsJob(
+        { runtimeId: browser.runtime.id, optionsUrl: browser.runtime.getURL("/options.html"), jobs: indexJobs, stats },
+        message,
+        sender,
+      ).then(sendResponse, () => undefined);
+      return true;
+    }
     // Store-only queries (shard, usages) never load or analyse (their deps have no load or analyze); the index messages are the one
     // branch that does, and only for an `index` request that passed the identity checks (sw/indexJobs.ts).
     if (isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
@@ -77,6 +90,7 @@ export default defineBackground(() => {
         tips,
         budget,
         pythonEnabled: PYTHON_ANALYSIS_ENABLED,
+        stats,
         // Build-time switch, default off (CIB-97, ADR-0016 section 6.2): only a developer-preview build serves a Tier A hit from a partial index.
         servePartialTierA: SERVE_PARTIAL_TIER_A,
       };

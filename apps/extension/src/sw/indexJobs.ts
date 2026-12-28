@@ -131,7 +131,19 @@ async function handleIndex(deps: IndexDeps, message: unknown, sender: Sender): P
   if (language === null || (language === "python" && deps.pythonEnabled !== true)) return fail("unsupported-language");
   const bound = makeSnapshotIdentity({ repoId, owner: hinted.route.owner, repo: hinted.route.repo, sha: identity.sha });
   if (bound === null) return fail("unavailable");
-  const jobId = deps.jobs.start(tab, (control) => runIndex(deps, bound, language, control));
+  const endBuild = deps.stats?.startBuild();
+  const jobId = deps.jobs.start(tab, (control) =>
+    runIndex(deps, bound, language, control).then(
+      (final) => {
+        endBuild?.(final);
+        return final;
+      },
+      (e: unknown) => {
+        endBuild?.(failed("internal-error"));
+        throw e;
+      },
+    ),
+  );
   if (jobId === undefined) return fail("busy"); // another request won the slot during the commit resolution
   return (
     parseIndexReply({ ok: true, status: "started", jobId, sha: identity.sha, path: identity.path }) ??

@@ -18,6 +18,12 @@ on:
       - "pnpm-workspace.yaml"
       - "package.json"
       - ".github/workflows/chrome-e2e.yml"
+  # CIB-220 CB03-T04: every commit that lands on the integration branch gets its own real-Chrome run and report.json, because a
+  # pull_request run tests the PR head and two PRs that are green on their own can still break the browser once both are merged.
+  # No paths filter: a merged commit is always checked. This signal is not a required check and gates nothing.
+  push:
+    branches:
+      - mvp-1.1
   workflow_dispatch:
     inputs:
       base_ref:
@@ -34,7 +40,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A push run is keyed by its commit: merges land in bursts, and a shared group would let GitHub drop the waiting run of a commit
+  # that is not the newest, leaving that commit without a report.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

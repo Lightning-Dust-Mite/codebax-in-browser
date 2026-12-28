@@ -10,6 +10,7 @@ import { SNAPSHOT_SCHEMA_VERSION, type SnapshotKey } from "../snapshot";
 import { encodeCoverage, REF_COVERAGE_NAME, refShardName } from "../store/refBundle";
 import { openShardStore } from "../store/shardStore";
 import { parseUsagesReply, USAGES_PAGE_SIZE } from "../usagesMessages";
+import { createCacheStats } from "./cacheStats";
 import { createCallBudget } from "./callBudget";
 import { createRefMemo } from "./refMemo";
 import { createRouteBound } from "./routeBound";
@@ -364,5 +365,23 @@ describe("handleUsagesQuery: refusals", () => {
       },
     });
     expect(await ask(d)).toEqual({ ok: false, reason: "unavailable" });
+  });
+});
+
+describe("handleUsagesQuery: cache diagnostics counters (CIB-230)", () => {
+  it("counts a served reference shard as a hit and an empty store as a miss", async () => {
+    const stats = createCacheStats();
+    await ask(deps(MAIN, { stats }));
+    expect(stats.snapshot()).toMatchObject({ hits: 0, misses: 1 });
+    await seed({ n: 3 });
+    await ask(deps(MAIN, { stats }));
+    expect(stats.snapshot()).toMatchObject({ hits: 1, misses: 1 });
+  });
+
+  it("a snapshot without a reference shard for the file is a miss", async () => {
+    const stats = createCacheStats();
+    await seed({ refs: false });
+    await ask(deps(MAIN, { stats }));
+    expect(stats.snapshot()).toMatchObject({ hits: 0, misses: 1 });
   });
 });
