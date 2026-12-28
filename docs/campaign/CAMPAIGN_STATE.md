@@ -46,7 +46,7 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 
 1. DONE: CIB-226 PR 1 (#978) and PR 2 (#979, real-Chrome journey PASS).
 2. DONE: CIB-227 first cut (#980 ADR addendum, #981 implementation). CIB-229 before/after recorded.
-3. CIB-230: bounded cache diagnostics, limits, analyzer settings (builds on the CIB-227 channel).
+3. DONE (first cut): CIB-230 cache diagnostics (#983). Deferred: per-repo disable and analyzer preferences (need a persisted setting; `chrome.storage` adds a permission, a Founder packet). Downstream: #984 to #986 carried CIB-226/227/229/230 to mvp-2.0, mvp-2.1 and mvp-3.0.
 4. CB03-T04 remainder (chrome-e2e aggregate job): DEFERRED, not built. (a) The push-triggered real-Chrome run on every mvp-1.1 merge (#976) already gives post-merge evidence (runs 52221263132 and 52238599887 succeeded). (b) An always-reporting PR aggregate only matters if it becomes a required check, which is a branch-protection/admin change outside this session. (c) Removing the PR path filter would add a ~14 min real-Chrome run to docs-only PRs for no stated problem (no speculative engineering). Trigger to revisit: a required-check decision from the owner, or a missed post-merge failure. Ledger batch for #964-#986 is PL-0508 to PL-0520. CIB-243 prepare only.
 5. Cross-version: keep mvp-2.0/2.1/3.0 synced from mvp-1.1 (next substantive sync after these PRs).
 
