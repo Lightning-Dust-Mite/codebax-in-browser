@@ -6,6 +6,7 @@ export const PLANNED = [
   "lists-both-repositories",
   "latest-line-per-repository",
   "clear-buttons-named-per-repository",
+  "index-job-panel-reads-the-worker",
   "open-makes-no-network-request",
   "open-starts-no-indexing",
   "clear-all-asks-in-page-without-dialog",
@@ -21,7 +22,12 @@ const row = (id, ok, detail) => ({ id, result: ok ? "PASS" : "FAIL", detail });
 const heading = (repoId) => `Repository ${repoId}`;
 const clearLabel = (repoId) => `Clear Repository ${repoId}`;
 const sectionOf = (snap, repoId) => snap?.sections?.find((s) => s.heading === heading(repoId));
-const headings = (snap) => (snap?.sections ?? []).map((s) => s.heading).sort();
+// Only repository sections count: the page also has the "Index job" section (CIB-227).
+const headings = (snap) =>
+  (snap?.sections ?? [])
+    .map((s) => s.heading)
+    .filter((h) => /^Repository \d+$/.test(h ?? ""))
+    .sort();
 
 /** A stored millisecond timestamp as the UTC day the page prints, taken from the stored record (never from the runner's clock). */
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -81,6 +87,20 @@ export function judgeInventory(snap, expected) {
     ),
     row("clear-buttons-named-per-repository", unnamed.length === 0, { unnamed }),
   ];
+}
+
+/**
+ * CIB-227: the page asked the worker for the current job and got an answer. With nothing indexing the worker answers "no job" and the
+ * panel says `State: unknown` without the read-failure line; a failed read (the worker refused the page as a sender, or did not answer)
+ * adds "could not be read". This is the installed-browser proof that the sender check accepts the real options page.
+ */
+export function judgeJobPanel(snap) {
+  const lines = snap?.job ?? null;
+  const ok =
+    Array.isArray(lines) &&
+    lines.some((l) => /^State: [a-z]+$/.test(l)) &&
+    !lines.some((l) => /could not be read/.test(l));
+  return row("index-job-panel-reads-the-worker", ok, { lines });
 }
 
 const ofLaunch = (list, launch) => list.filter((r) => r.launch === launch);
