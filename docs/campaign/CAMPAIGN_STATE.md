@@ -51,6 +51,6 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 
 ## Not verified / not run / blocked
 
-- NOT_RUN: every installed-browser row of CIB-226/227/229 (REAL); live canary schedule (needs a workflow file on `main`: Founder decision for that part only); aggregate-on-every-PR job and daily canary workflow (planned, CIB-220).
-- NOT_VERIFIED: size headroom of the options chunk against the provisional 16 KiB gzip budget; post-merge CI on mvp-2.x/3.0.
+- NOT_RUN: Firefox for the Options page and job read; a running index job with a Cancel click in a real browser; the CIB-42 real runs (100 navigations, cancel timing); live canary schedule (needs a workflow file on `main`: Founder decision for that part only); aggregate-on-every-PR job and daily canary workflow (planned, CIB-220).
+- Measured (PR #981 build gate, not a repo file): options chunk 6,868 B gzip of the provisional 16 KiB budget; bootstrap 2,130 B of 5,120 B. NOT_VERIFIED: post-merge CI on mvp-2.x/3.0.
 - Blocked: nothing external for CIB-226/227/229; CIB-230 is next; Cloud-side items wait on Cloud contracts and Founder decisions (credentials, spend, production).

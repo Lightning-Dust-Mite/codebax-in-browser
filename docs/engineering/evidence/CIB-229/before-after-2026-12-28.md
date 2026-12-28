@@ -2,7 +2,7 @@
 
 Status: REAL, hosted `real-chrome` on push runs of `mvp-1.1`; one comparison, not a new harness. Release GO is not implied.
 
-| | Before (last commit before CIB-226) | After (CIB-226 + CIB-227 merged) |
+| | Before (last code commit before the CIB-226 PRs; #977, docs only, sits between) | After (CIB-226 + CIB-227 merged) |
 |---|---|---|
 | Commit | `a9f79735` (run 52221263132) | `4ac626dd` (run 52238599887) |
 | Verdict / failed assertions | PASS / 0 | PASS / 0 |
