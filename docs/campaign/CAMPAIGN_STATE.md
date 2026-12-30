@@ -42,6 +42,14 @@ Other epics (CIB-222 Cloud deployment, CIB-223 Enterprise) and their tasks belon
 - Ownership: OSS = extension UI, the local contract, extension-side handoff for CIB-228 (browser-native flow, no credential in URL/DOM/logs); Cloud = backend, identity, entitlement, hosted renderer, deployment. No duplicate implementation; changes to the contract go through a short comment on CIB-225 plus this file.
 - The Cloud campaign state lists "extension and device E2E" as owned by this session; it stays NOT_RUN until CIB-229 runs on an installed browser.
 
+### CIB-228 proof key v1: client half (module only, not integrated)
+
+- `apps/extension/src/cloud/proofKey.ts` implements the OSS side of the "proof key v1" wire contract: one non-extractable ECDSA P-256 key per install in its own IndexedDB database (`cbx-proof`, race-safe get-or-create), the raw public key export (87 base64url chars), the clock offset and strict `X-Cbx-Time` parsing, the `X-Cbx-Proof: v1.<ts>.<jti>.<sig>` signer and a forbidden-header check. Tests verify every signature with an independent WebCrypto verifier.
+- It is imported by no entrypoint, so the default OSS bundle and manifest are unchanged (a test enforces the absence of importers). It makes no network call, holds no origin, and neither stores nor handles the session token.
+- NOT done and founder-held (the CIB-228 integration, which needs the manifest/host-permission decision): token storage, offset persistence, the calls themselves, the 401 resync-and-retry-once wrapper, the sign-in UI, manifest and host permission.
+- For the integration: after an MV3 service-worker restart the in-memory clock offset is gone and must be re-read; whether to persist it with the token is the integration's decision, not made here. The per-process jti guard is likewise lost on restart (the server accepts each jti once).
+- Platform evidence: the installed-Chrome options journey has a row `proof-key-persists-across-restart` (a non-extractable key in IndexedDB is usable with the same public key from the options page and the service worker after a graceful restart). It runs only hosted; locally it is NOT_RUN.
+
 ## Next actions (in order)
 
 1. DONE: CIB-226 PR 1 (#978) and PR 2 (#979, real-Chrome journey PASS).
