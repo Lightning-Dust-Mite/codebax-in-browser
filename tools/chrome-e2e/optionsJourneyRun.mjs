@@ -92,7 +92,7 @@ const PROOF_PROBE_PRELUDE = `
     o.onerror = () => rej(o.error);
   });
   const done = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
-  const dropDb = () => new Promise((res, rej) => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = () => res(true); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked")); });
+  const dropDb = () => new Promise((res, rej) => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = () => res(true); r.onerror = () => rej(r.error); r.onblocked = () => { /* another context still closing its connection: the delete proceeds when it does */ }; setTimeout(() => rej(new Error("delete timed out")), 10000); });
 `;
 const PROOF_MSG_1 = "cbx-proof-e2e before restart";
 const PROOF_MSG_2 = "cbx-proof-e2e after restart";
