@@ -32,6 +32,7 @@ import {
   judgeInventory,
   judgeJobPanel,
   judgeOpened,
+  judgeProofKeyPersists,
   judgeQuiet,
   judgeRestart,
   judgeStatsPanel,
@@ -74,6 +75,65 @@ const FINGERPRINT = `(async () => {
     sha256: [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join(""),
     records: all.map((m) => ({ repoId: m.repoId, sha: m.key?.sha, createdAt: m.createdAt, lastUsed: m.lastUsed, state: m.state })),
   };
+})()`;
+
+// CIB-228 platform probe. TEST-ONLY and self-contained: it checks what the BROWSER does with a non-extractable ECDSA P-256 key kept in
+// IndexedDB (clone, persistence across a graceful restart, same key from the options page and the service worker), not the proofKey module
+// (which is deliberately not in the built extension). It uses its own database, "cbx-proof-e2e", and deletes it at the end.
+const PROOF_PROBE_PRELUDE = `
+  const DB = "cbx-proof-e2e";
+  const b64u = (u8) => btoa(String.fromCharCode(...u8)).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "");
+  const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const ALG = { name: "ECDSA", hash: "SHA-256" };
+  const openDb = (create) => new Promise((res, rej) => {
+    const o = indexedDB.open(DB, 1);
+    o.onupgradeneeded = () => { if (create) o.result.createObjectStore("keys"); };
+    o.onsuccess = () => res(o.result);
+    o.onerror = () => rej(o.error);
+  });
+  const done = (tx) => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  const dropDb = () => new Promise((res, rej) => { const r = indexedDB.deleteDatabase(DB); r.onsuccess = () => res(true); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked")); });
+`;
+const PROOF_MSG_1 = "cbx-proof-e2e before restart";
+const PROOF_MSG_2 = "cbx-proof-e2e after restart";
+
+/** Before the restart, in the options page: generate, store (one record, add) and sign. */
+const PROOF_PROBE_STORE = `(async () => {
+  ${PROOF_PROBE_PRELUDE}
+  await dropDb();
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const db = await openDb(true);
+  const tx = db.transaction("keys", "readwrite");
+  tx.objectStore("keys").add({ privateKey: pair.privateKey, publicKey: pair.publicKey }, "install");
+  await done(tx);
+  db.close();
+  const sig = await crypto.subtle.sign(ALG, pair.privateKey, new TextEncoder().encode(${JSON.stringify(PROOF_MSG_1)}));
+  return {
+    stored: true,
+    privateExtractable: pair.privateKey.extractable,
+    pub: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey))),
+    sig: b64u(new Uint8Array(sig)),
+  };
+})()`;
+
+/** After the restart, in the page and in the service worker: read the pair, sign anew, verify the new and the old signature. */
+const proofProbeRead = (pre, remove) => `(async () => {
+  ${PROOF_PROBE_PRELUDE}
+  const pre = ${JSON.stringify({ pub: pre.pub, sig: pre.sig })};
+  const db = await openDb(false);
+  const rec = await new Promise((res, rej) => { const r = db.transaction("keys").objectStore("keys").get("install"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  db.close();
+  const out = { found: rec !== undefined && rec.privateKey !== undefined };
+  if (out.found) {
+    out.privateExtractable = rec.privateKey.extractable;
+    out.pub = b64u(new Uint8Array(await crypto.subtle.exportKey("raw", rec.publicKey)));
+    const sig = await crypto.subtle.sign(ALG, rec.privateKey, new TextEncoder().encode(${JSON.stringify(PROOF_MSG_2)}));
+    const imported = await crypto.subtle.importKey("raw", unb64u(pre.pub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    out.newSigVerifies = await crypto.subtle.verify(ALG, imported, sig, new TextEncoder().encode(${JSON.stringify(PROOF_MSG_2)}));
+    out.oldSigVerifies = await crypto.subtle.verify(ALG, imported, unb64u(pre.sig), new TextEncoder().encode(${JSON.stringify(PROOF_MSG_1)}));
+  }
+  ${remove ? "out.deleted = await dropDb();" : ""}
+  return out;
 })()`;
 
 const SNAPSHOT = `(() => {
@@ -386,6 +446,14 @@ async function main() {
     const afterClear = await snapshot(L, "cleared-one");
     rows.push(judgeClearOne({ after: afterClear, expectedB: expB }));
 
+    // CIB-228: store a non-extractable key before the restart (null evidence is judged FAIL, never skipped)
+    let proofPre = null;
+    try {
+      proofPre = await pg(L, PROOF_PROBE_STORE);
+    } catch (e) {
+      errors.push(`proof probe store: ${String(e?.message ?? e).slice(0, 200)}`);
+    }
+
     requests.push(...collect(L));
     await closeBrowser(L);
     L = null;
@@ -406,6 +474,19 @@ async function main() {
     snaps.push(second.snap);
     opens.push(second.open);
     rows.push(judgeRestart({ after: second.snap, expectedB: expB }));
+
+    // CIB-228: the same key, read after the restart from the options page and from the service worker (woken by the page's own requests)
+    let proofPage = null;
+    let proofSw = null;
+    if (proofPre !== null) {
+      try {
+        proofPage = await pg(L, proofProbeRead(proofPre, false));
+        proofSw = await evalSw(L, proofProbeRead(proofPre, true));
+      } catch (e) {
+        errors.push(`proof probe read: ${String(e?.message ?? e).slice(0, 200)}`);
+      }
+    }
+    rows.push(judgeProofKeyPersists({ pre: proofPre, page: proofPage, sw: proofSw }));
     requests.push(...collect(L));
 
     rows.push(judgeOpened(snaps));
