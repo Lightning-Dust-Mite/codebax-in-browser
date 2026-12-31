@@ -68,6 +68,18 @@ describe("cloudPanel", () => {
     expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
   });
 
+  it("leaves the button enabled after every transition so Cloud can be turned off again", async () => {
+    const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
+    await panel.ready;
+    panel.node.querySelector("button")?.click();
+    await flush();
+    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+    panel.node.querySelector("button")?.click();
+    await flush();
+    expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
+    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+  });
+
   it("renders only through textContent", async () => {
     const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
     await panel.ready;
