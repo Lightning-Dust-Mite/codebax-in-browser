@@ -113,7 +113,7 @@ function fakeServer(initialSkewSec = 0) {
       state.rejections.push(why);
       return json(401, {});
     }
-    if (isPoll) return json(200, { token: TOKEN });
+    if (isPoll) return json(200, { status: "approved", sessionToken: TOKEN });
     if (s.target === "/auth/device/revoke") {
       state.revokes++;
       return json(200, {});
@@ -156,7 +156,7 @@ describe("device start", () => {
     expect(body.publicKey).toHaveLength(87);
     expect(body).toMatchObject({ challenge: "chal", clientLabel: "Chrome on Mac" });
     // The skewed clock only works afterwards because start synced the offset: the poll is accepted first try.
-    expect((await client.pollDeviceToken("dev-code")).kind).toBe("ok");
+    expect((await client.pollDeviceToken("dev-code", "v".repeat(43))).kind).toBe("ok");
     expect(server.seen).toHaveLength(2);
   });
 });
@@ -165,7 +165,7 @@ describe("poll and bearer requests", () => {
   it("poll is signed with no token hash and stores the returned token", async () => {
     const { server, client, tokenStore } = setup();
     await client.startDeviceLogin("c", "l");
-    const r = await client.pollDeviceToken("dev-code");
+    const r = await client.pollDeviceToken("dev-code", "v".repeat(43));
     expect(r.kind).toBe("ok");
     expect(server.state.rejections).toEqual([]);
     const poll = server.seen[1];
@@ -194,7 +194,7 @@ describe("poll and bearer requests", () => {
   it("never sends forwarding headers, cookies, or the token/proof in a URL", async () => {
     const { server, client } = setup({ token: TOKEN });
     await client.startDeviceLogin("c", "l");
-    await client.pollDeviceToken("dev-code");
+    await client.pollDeviceToken("dev-code", "v".repeat(43));
     await client.request("GET", "/w/ws/query?q=1");
     await client.request("POST", "/w/ws/thing", { a: 1 });
     await client.signOut();

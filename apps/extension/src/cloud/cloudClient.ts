@@ -102,8 +102,8 @@ export interface CloudClientOptions {
 
 export interface CloudClient {
   startDeviceLogin(challenge: string, clientLabel: string): Promise<CloudResult>;
-  /** Polls with the device code; a 200 reply carrying a `cbxs_` `token` field stores it. */
-  pollDeviceToken(deviceCode: string): Promise<CloudResult>;
+  /** Polls with the device code and the PKCE verifier whose challenge went to start; an `approved` reply carrying a `cbxs_` `sessionToken` stores it. */
+  pollDeviceToken(deviceCode: string, verifier: string): Promise<CloudResult>;
   /** A bearer call (body, when given, is JSON). Signed out when no token is stored. */
   request(method: string, target: string, body?: unknown): Promise<CloudResult>;
   /** Best-effort revoke, then the token is dropped whatever the server said. The key is kept. */
@@ -211,11 +211,11 @@ export function createCloudClient(opts: CloudClientOptions): CloudClient {
       return result;
     },
 
-    async pollDeviceToken(deviceCode) {
-      const result = await signed("POST", "/auth/device/token", JSON.stringify({ deviceCode }), undefined);
+    async pollDeviceToken(deviceCode, verifier) {
+      const result = await signed("POST", "/auth/device/token", JSON.stringify({ deviceCode, verifier }), undefined);
       if (result.kind === "ok" && typeof result.body === "object" && result.body !== null) {
-        const t = (result.body as { token?: unknown }).token;
-        if (typeof t === "string" && TOKEN_PATTERN.test(t)) await opts.tokenStore.set(t);
+        const b = result.body as { status?: unknown; sessionToken?: unknown };
+        if (b.status === "approved" && typeof b.sessionToken === "string" && TOKEN_PATTERN.test(b.sessionToken)) await opts.tokenStore.set(b.sessionToken);
       }
       return result;
     },
