@@ -35,6 +35,9 @@ export function parseCloudApiOrigin(raw: string | undefined): CloudApiOriginResu
   const tld = labels[labels.length - 1] as string;
   if (/^[0-9]+$/.test(tld) || /^0x/.test(tld)) return refuse("host must not be an IP literal");
   if (labels.some((l) => l.startsWith("xn--"))) return refuse("punycode labels are not allowed");
+  // Names that resolve to this machine or a private network are not a public API origin: a browser treats *.localhost as loopback.
+  if (["localhost", "local", "localdomain", "internal", "lan", "home", "corp", "invalid"].includes(tld))
+    return refuse("host must not use a reserved or local-only top-level label");
   return { ok: true, origin: raw };
 }
 
