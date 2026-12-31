@@ -14,7 +14,8 @@ import {
 } from "./cloudProbeLocalLib.mjs";
 
 // A fixed public key (SPKI DER, base64) and its id computed independently with: openssl dgst -sha256 | first 32 hex | tr 0-9a-f a-p.
-const KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoRdk03EZnkjqojKUMKYnmMvq4mTsRK+fkPeL7x9vIqOnUJVV+2547z8cKb6JGmCLSCWHbCN2phGb9Dqz19XcTCgwPi9izwworN/+XIMMR3z3wsNrQcgm9EOKANjs9JoRbiM6gjnTMWkGa3R/3JJGk/+wnMjzzYc3zCFtefxdO+jAkMa0JXCU9fKuD35B2N2GrJVxps/Qhr/rUKiegzOq5t0H7zGlMCw2qG2p72p8pys0hM7KKOVD1Kbgx/3kwUagyYnE83nkRoIzzIsyUtOH7jqVifDyE1a9zbf1rb0ysgKK5FxtlgB4fPA16F0xid40xw+Dm/HZ28Yb3TYX4t+gWQIDAQAB";
+const KEY =
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoRdk03EZnkjqojKUMKYnmMvq4mTsRK+fkPeL7x9vIqOnUJVV+2547z8cKb6JGmCLSCWHbCN2phGb9Dqz19XcTCgwPi9izwworN/+XIMMR3z3wsNrQcgm9EOKANjs9JoRbiM6gjnTMWkGa3R/3JJGk/+wnMjzzYc3zCFtefxdO+jAkMa0JXCU9fKuD35B2N2GrJVxps/Qhr/rUKiegzOq5t0H7zGlMCw2qG2p72p8pys0hM7KKOVD1Kbgx/3kwUagyYnE83nkRoIzzIsyUtOH7jqVifDyE1a9zbf1rb0ysgKK5FxtlgB4fPA16F0xid40xw+Dm/HZ28Yb3TYX4t+gWQIDAQAB";
 const KEY_ID = "lcekkgmfmmjgomhgapcfdpgnomfglbkg";
 const ORIGIN = "http://127.0.0.1:8787";
 const MANIFEST = {
@@ -46,7 +47,11 @@ test("mode A changes exactly key and the CSP connect-src, by one token", () => {
 
 test("mode B additionally appends the loopback host permission, nothing else", () => {
   const out = patchManifest(MANIFEST, { origin: ORIGIN, mode: "B", keyB64: KEY });
-  assert.deepEqual(Object.keys(manifestDiff(MANIFEST, out)).sort(), ["content_security_policy", "host_permissions", "key"]);
+  assert.deepEqual(Object.keys(manifestDiff(MANIFEST, out)).sort(), [
+    "content_security_policy",
+    "host_permissions",
+    "key",
+  ]);
   assert.deepEqual(out.host_permissions, ["https://codeload.github.com/*", HOST_PERMISSION]);
 });
 
@@ -72,7 +77,11 @@ test("origins that are not http://127.0.0.1:<digits> are refused", () => {
     "",
     undefined,
   ])
-    assert.throws(() => patchManifest(MANIFEST, { origin: bad, mode: "A", keyB64: KEY }), /refusing origin/, String(bad));
+    assert.throws(
+      () => patchManifest(MANIFEST, { origin: bad, mode: "A", keyB64: KEY }),
+      /refusing origin/,
+      String(bad),
+    );
   assert.equal(assertLoopbackOrigin("http://127.0.0.1:65535"), "http://127.0.0.1:65535");
 });
 
