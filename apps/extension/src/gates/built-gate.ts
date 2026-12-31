@@ -50,6 +50,7 @@ export function evaluateBuilt(
   manifest: unknown,
   files: BuiltFiles,
   profile: TargetProfileId = "chromium",
+  cloudOrigin: string | null = null,
 ): BuiltReport {
   const errors: string[] = [];
   const lines: string[] = [];
@@ -66,6 +67,7 @@ export function evaluateBuilt(
         return src;
       },
       profile,
+      cloudOrigin,
     ),
   );
 
