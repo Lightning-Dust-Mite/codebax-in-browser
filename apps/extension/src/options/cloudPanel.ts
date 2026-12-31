@@ -1,0 +1,74 @@
+// Options-page Cloud opt-in panel (CIB-228, FLEET-RFR-01): local by default; Cloud is on only after an explicit click that is granted the
+// optional host permission. This module never names an extension global and performs no network request: the opt-in object and the
+// sign-out are injected. It renders every field with textContent only. NOT yet mounted by entrypoints/options/main.ts: mounting needs
+// an options-gate allowance and a deployment-confirmed origin, both still open.
+
+import type { CloudOptIn } from "../cloud/cloudOptIn";
+
+export const CLOUD_OFF_TEXT = "Cloud is off. Everything stays on this device.";
+export const CLOUD_ON_TEXT = "Cloud is on. You can turn it off at any time.";
+const DENIED_TEXT = "Permission was not granted, so Cloud stays off.";
+const FAILED_TEXT = "Cloud could not be changed. It stays as it was.";
+
+export interface CloudPanelDeps {
+  optIn: CloudOptIn;
+  /** Drops the stored session token; called by "Turn off Cloud" after the permission is removed. */
+  signOut: () => Promise<void>;
+}
+
+export interface CloudPanel {
+  node: HTMLElement;
+  /** Settles once the first state has been read and rendered. */
+  ready: Promise<void>;
+}
+
+export function cloudPanel(doc: Document, deps: CloudPanelDeps): CloudPanel {
+  const node = doc.createElement("section");
+  let busy = false;
+
+  const render = (enabled: boolean, note?: string): void => {
+    const status = doc.createElement("p");
+    status.textContent = enabled ? CLOUD_ON_TEXT : CLOUD_OFF_TEXT;
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.disabled = busy;
+    button.textContent = enabled ? "Turn off Cloud" : "Turn on Cloud";
+    button.addEventListener("click", () => void change(enabled));
+    const children: HTMLElement[] = [status];
+    if (note !== undefined) {
+      const p = doc.createElement("p");
+      p.textContent = note;
+      children.push(p);
+    }
+    children.push(button);
+    node.replaceChildren(...children);
+  };
+
+  const change = async (wasEnabled: boolean): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (wasEnabled) {
+        await deps.optIn.disable(deps.signOut);
+        render(await deps.optIn.isEnabled());
+        return;
+      }
+      const result = await deps.optIn.enable();
+      if (!result.ok) {
+        render(false, result.reason === "denied" ? DENIED_TEXT : FAILED_TEXT);
+        return;
+      }
+      render(await deps.optIn.isEnabled());
+    } catch {
+      render(await deps.optIn.isEnabled().catch(() => false), FAILED_TEXT);
+    } finally {
+      busy = false;
+    }
+  };
+
+  const ready = deps.optIn
+    .isEnabled()
+    .catch(() => false)
+    .then((enabled) => render(enabled));
+  return { node, ready };
+}
