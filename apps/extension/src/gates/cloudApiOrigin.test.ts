@@ -50,6 +50,11 @@ describe("parseCloudApiOrigin", () => {
     ["trailing dot", "https://api.example.test."],
     ["scheme only", "https://"],
     ["punycode label", "https://xn--abc.example.com"],
+    ["loopback-resolving localhost name", "https://foo.localhost"],
+    ["local-only .local", "https://api.local"],
+    ["local-only .internal", "https://api.internal"],
+    ["local-only .localdomain", "https://host.localdomain"],
+    ["local-only .lan", "https://api.lan"],
     ["ftp", "ftp://api.example.test"],
   ])("refuses %s", (_name, raw) => {
     refused(raw);
