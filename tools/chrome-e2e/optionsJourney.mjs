@@ -13,6 +13,7 @@ export const PLANNED = [
   "clear-all-asks-in-page-without-dialog",
   "clear-one-keeps-the-other",
   "restart-keeps-b-and-not-a",
+  "proof-key-persists-across-restart",
 ];
 
 export const PAGE_TITLE = "RefWing index storage";
@@ -199,6 +200,36 @@ export function judgeRestart({ after, expectedB }) {
   const b = latestProblem(after, expectedB);
   if (b !== null) problems.push(b);
   return row("restart-keeps-b-and-not-a", problems.length === 0, { problems, listed: headings(after) });
+}
+
+/**
+ * CIB-228 platform check: a non-extractable ECDSA P-256 key stored in IndexedDB survives a graceful browser restart and is usable, with the
+ * same public key, from BOTH the options page and the extension service worker. `pre` is the evidence taken before the restart; `page` and
+ * `sw` after it (null = the context could not be evaluated). Every field must be exactly `true` / the same string: missing data is a FAIL.
+ */
+export function judgeProofKeyPersists({ pre, page, sw }) {
+  const problems = [];
+  const b64u = (v, n) => typeof v === "string" && new RegExp(`^[A-Za-z0-9_-]{${n}}$`).test(v);
+  if (pre?.stored !== true) problems.push("pre-restart: the key pair was not stored");
+  if (pre?.privateExtractable !== false) problems.push("pre-restart: the private key was extractable or unreported");
+  if (!b64u(pre?.pub, 87)) problems.push("pre-restart: no 87-char public key");
+  if (!b64u(pre?.sig, 86)) problems.push("pre-restart: no 86-char signature");
+  for (const [name, ctx] of [
+    ["options page", page],
+    ["service worker", sw],
+  ]) {
+    if (ctx === null || ctx === undefined) {
+      problems.push(`${name}: could not be evaluated`);
+      continue;
+    }
+    if (ctx.found !== true) problems.push(`${name}: the stored key pair was not found`);
+    if (ctx.privateExtractable !== false) problems.push(`${name}: the private key is extractable or unreported`);
+    if (!b64u(ctx.pub, 87) || ctx.pub !== pre?.pub) problems.push(`${name}: not the same public key`);
+    if (ctx.newSigVerifies !== true) problems.push(`${name}: a new signature does not verify`);
+    if (ctx.oldSigVerifies !== true) problems.push(`${name}: the pre-restart signature does not verify`);
+  }
+  if (sw?.deleted !== true) problems.push("the test database was not deleted");
+  return row("proof-key-persists-across-restart", problems.length === 0, { problems });
 }
 
 /** The verdict is PASS only when every planned id has a PASS row and the driver met no error; a missing planned id is a FAIL row. */
