@@ -57,7 +57,7 @@ Sources: the live test report of 2026-12-07 (kept by the project team), and [CI 
 | A script's click never navigates | PASS (fixture) | Same run |
 | Same-file jump from a usages row | NOT_VERIFIED | Not seen in a real browser |
 | Touch Navigate toggle and bottom sheet | NOT_VERIFIED | Unit tests only; no touch or device run |
-| Index storage settings page | NOT_VERIFIED | Unit tests only |
+| Index storage settings page | PARTLY VERIFIED | Listing, clearing and restart ran in an installed Chrome (hosted, 2026-12-28); Firefox, a running job with Cancel, the cache limit field and the counters in use are NOT_VERIFIED |
 | Phone and tablet windows | NOT_VERIFIED | Only checked that the note is inside the window |
 | Windows, Linux, your own Chrome profile | NOT_VERIFIED | The live test used a fresh profile on a Mac |
 | Memory budget (30 MiB), speed, real-device performance | NOT_VERIFIED | Not measured on real devices |

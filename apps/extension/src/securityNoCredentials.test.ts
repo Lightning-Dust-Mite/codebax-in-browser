@@ -34,7 +34,10 @@ describe("no token, credential storage or logging in shipped sources", () => {
   });
 
   it("holds no credential header, secret identifier or credential storage API", () => {
-    expect(shipped.filter((f) => CREDENTIAL_SURFACE.test(code(f)))).toEqual([]);
+    // The unwired cloud client (CIB-228) is the one allowed holder of a bearer header; cloudClient.imports.test.ts proves nothing
+    // shipped imports it. Wiring it in must remove this exemption and replace this guard with the real isolation criterion.
+    const unwired = new Set(["src/cloud/cloudClient.ts"]);
+    expect(shipped.filter((f) => !unwired.has(f) && CREDENTIAL_SURFACE.test(code(f)))).toEqual([]);
   });
 
   it("has no console logging sink", () => {
