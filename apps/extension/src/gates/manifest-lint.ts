@@ -1,6 +1,7 @@
 import { PY_ENGINE_FILES, PY_WORKER_FILE } from "../indexer/py/pyWorkerFiles.ts";
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
-import { EXPECTED_CONTENT_SECURITY_POLICY } from "./extensionPagesCsp.ts";
+import { cloudOptionalHostPattern } from "./cloudApiOrigin.ts";
+import { expectedContentSecurityPolicyFor } from "./extensionPagesCsp.ts";
 import { scanImports } from "./import-scan.ts";
 
 // Manifest/bundle lint (threat model T6, T11): the built extension must request exactly what ADR-0002 allows.
@@ -26,6 +27,7 @@ export const ALLOWED_TOP_LEVEL_KEYS: readonly string[] = [
   "content_scripts",
   "permissions",
   "host_permissions",
+  "optional_host_permissions",
   "content_security_policy",
   "web_accessible_resources",
   "options_ui",
@@ -345,6 +347,7 @@ export function lintManifest(
   manifest: unknown,
   readBundle: (rel: string) => string,
   profile: TargetProfileId = "chromium",
+  cloudOrigin: string | null = null,
 ): string[] {
   if (!isObj(manifest)) return ["manifest is not an object"];
   const target = TARGET_PROFILES[profile];
@@ -359,7 +362,13 @@ export function lintManifest(
       `host_permissions must be exactly ${JSON.stringify(ALLOWED_HOST_PERMISSIONS)}, got ${JSON.stringify(manifest["host_permissions"])}`,
     );
   if (manifest["optional_permissions"] !== undefined) errors.push("optional_permissions not allowed (any value)");
-  if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
+  // Cloud is off unless the deployment supplied one origin: then exactly its `<origin>/*` pattern is allowed here, nothing else.
+  if (cloudOrigin === null) {
+    if (manifest["optional_host_permissions"] !== undefined) errors.push("optional_host_permissions not allowed yet");
+  } else if (!sameJson(manifest["optional_host_permissions"], [cloudOptionalHostPattern(cloudOrigin)]))
+    errors.push(
+      `optional_host_permissions must be exactly ${JSON.stringify([cloudOptionalHostPattern(cloudOrigin)])}, got ${JSON.stringify(manifest["optional_host_permissions"])}`,
+    );
   for (const key of Object.keys(manifest))
     if (
       !ALLOWED_TOP_LEVEL_KEYS.includes(key) &&
@@ -369,9 +378,10 @@ export function lintManifest(
   if (target.browserSpecificSettings) errors.push(...browserSpecificSettingsErrors(manifest));
   // Exact JSON equality: one key (`extension_pages`), the exact string. No normalisation, so whitespace, ordering and case variants, an
   // added `sandbox` key and a string-form policy all fail. This is a static check of the manifest text; the browser enforces the policy.
-  if (!sameJson(manifest["content_security_policy"], EXPECTED_CONTENT_SECURITY_POLICY))
+  const expectedCsp = expectedContentSecurityPolicyFor(cloudOrigin);
+  if (!sameJson(manifest["content_security_policy"], expectedCsp))
     errors.push(
-      `content_security_policy must be exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}, got ${JSON.stringify(manifest["content_security_policy"])}`,
+      `content_security_policy must be exactly ${JSON.stringify(expectedCsp)}, got ${JSON.stringify(manifest["content_security_policy"])}`,
     );
   errors.push(...warErrors(manifest, profile));
   errors.push(...optionsUiErrors(manifest));

@@ -103,6 +103,7 @@ function fakeServer(initialSkewSec = 0) {
     }
     const auth = s.headers.get("Authorization");
     const bearer = auth?.startsWith("Bearer ") ? auth.slice(7) : undefined;
+    if (state.forceStatus === 414) return new Response("URI too long", { status: 414, headers: time });
     if (state.forceStatus !== undefined) {
       return json(state.forceStatus, {}, state.forceStatus === 429 ? { "Retry-After": "7" } : {});
     }
@@ -277,6 +278,19 @@ describe("try-later", () => {
     const before = server.seen.length;
     expect(await client.request("GET", "/w/ws/query")).toEqual({ kind: "try-later", retryAfterSec });
     expect(server.seen.length - before).toBe(1);
+  });
+});
+
+describe("HTTP 414 (target over the server limit)", () => {
+  it("is an error with the status, one request, no sign-out and the token kept", async () => {
+    const { server, client, tokenStore } = setup({ token: TOKEN });
+    await client.startDeviceLogin("c", "l");
+    server.state.forceStatus = 414;
+    const before = server.seen.length;
+    expect(await client.request("GET", "/w/ws/query")).toEqual({ kind: "error", status: 414, message: "HTTP 414" });
+    expect(server.seen.length - before).toBe(1);
+    expect(await tokenStore.get()).toBe(TOKEN);
+    expect(server.state.revokes).toBe(0);
   });
 });
 
