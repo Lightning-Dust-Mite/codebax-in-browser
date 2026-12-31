@@ -215,7 +215,8 @@ export function createCloudClient(opts: CloudClientOptions): CloudClient {
       const result = await signed("POST", "/auth/device/token", JSON.stringify({ deviceCode, verifier }), undefined);
       if (result.kind === "ok" && typeof result.body === "object" && result.body !== null) {
         const b = result.body as { status?: unknown; sessionToken?: unknown };
-        if (b.status === "approved" && typeof b.sessionToken === "string" && TOKEN_PATTERN.test(b.sessionToken)) await opts.tokenStore.set(b.sessionToken);
+        if (b.status === "approved" && typeof b.sessionToken === "string" && TOKEN_PATTERN.test(b.sessionToken))
+          await opts.tokenStore.set(b.sessionToken);
       }
       return result;
     },
