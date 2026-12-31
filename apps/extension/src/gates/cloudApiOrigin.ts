@@ -50,3 +50,13 @@ export function cloudConnectSrc(origin: string): string {
 export function cloudOptionalHostPattern(origin: string): string {
   return `${origin}/*`;
 }
+
+/** The environment variable carrying the deployment's Cloud API origin at build time. Read by wxt.config.ts and by check-built. */
+export const CLOUD_API_ORIGIN_ENV = "CBX_CLOUD_API_ORIGIN";
+
+/** The parsed origin from the build environment, or null (Cloud off). Throws on an invalid value so the build fails; the origin is not a secret. */
+export function cloudApiOriginFromEnv(env: Readonly<Record<string, string | undefined>>): string | null {
+  const parsed = parseCloudApiOrigin(env[CLOUD_API_ORIGIN_ENV]);
+  if (!parsed.ok) throw new Error(`${CLOUD_API_ORIGIN_ENV} is invalid: ${parsed.reason}`);
+  return parsed.origin;
+}

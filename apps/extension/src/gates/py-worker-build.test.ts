@@ -111,7 +111,7 @@ describe("the entrypoint source and the check-built wiring", () => {
     const config = read("wxt.config.ts");
     expect(config).not.toContain("pyWorker");
     expect(config).not.toContain("pyright");
-    expect(config).toContain("content_security_policy: { extension_pages: EXTENSION_PAGES_CSP }");
+    expect(config).toContain("content_security_policy: { extension_pages: extensionPagesCspFor(CLOUD_ORIGIN) }");
     expect(config).toContain('resources: ["lazy.js"]');
   });
   it("check-built.ts delegates the Python checks to pyBuildProblems", () => {

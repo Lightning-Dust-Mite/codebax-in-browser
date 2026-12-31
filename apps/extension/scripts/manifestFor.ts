@@ -25,6 +25,10 @@ export function manifestFor(browser: string, chromium: Record<string, unknown>):
         // no permission is needed for it.
         permissions: [],
         host_permissions: chromium["host_permissions"],
+        // Present only when the build supplied a Cloud API origin; absent otherwise, so Firefox with Cloud off is unchanged.
+        ...(chromium["optional_host_permissions"] === undefined
+          ? {}
+          : { optional_host_permissions: chromium["optional_host_permissions"] }),
         content_security_policy: chromium["content_security_policy"],
         // `use_dynamic_url` is a Chromium feature (ADR-0008 F7): Firefox WAR URLs are already per-install random UUIDs.
         web_accessible_resources: [{ resources: ["lazy.js"], matches: ["https://github.com/*"] }],
