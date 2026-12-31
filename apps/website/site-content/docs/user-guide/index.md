@@ -35,7 +35,7 @@ Every feature carries one of these labels. They mean exactly this:
 | Back note | [Back and out-of-date notes](./back-and-out-of-date.md) | Seen once on the live site (same-file jump) |
 | Out-of-date note and Refresh | [Back and out-of-date notes](./back-and-out-of-date.md) | Partly seen on the live site (once, one path; Refresh reloads the whole page) |
 | Touch "Navigate" toggle and bottom sheet | [Touch Navigate toggle](./touch-navigate.md) | Available, NOT_VERIFIED |
-| Index storage settings page | [Index storage](./index-storage.md) | Available, NOT_VERIFIED |
+| Index storage settings page | [Index storage](./index-storage.md) | Available; listing, clearing and restart seen in an installed Chrome; Firefox NOT_VERIFIED |
 | Does nothing off file pages | [When it stays quiet](./when-it-stays-quiet.md) | Checked on a fixture |
 | Python navigation | [Limitations](../limitations.md) | **Not yet available** |
 | Firefox, Safari, Chrome Web Store | [Limitations](../limitations.md) | **Not yet available** |

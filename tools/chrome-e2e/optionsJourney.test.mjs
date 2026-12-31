@@ -9,6 +9,7 @@ import {
   judgeInventory,
   judgeJobPanel,
   judgeOpened,
+  judgeProofKeyPersists,
   judgeQuiet,
   judgeRestart,
   judgeStatsPanel,
@@ -252,4 +253,44 @@ test("judgeStatsPanel passes the counter lines and fails a failed read, a missin
   assert.equal(judgeStatsPanel(snap(["Cache hits: 0", "Cache misses: 0"])).result, "FAIL");
   assert.equal(judgeStatsPanel(snap(null)).result, "FAIL");
   assert.equal(judgeStatsPanel(both()).result, "FAIL");
+});
+
+const PUB = "B".repeat(87);
+const goodPre = () => ({ stored: true, privateExtractable: false, pub: PUB, sig: "s".repeat(86) });
+const goodCtx = () => ({
+  found: true,
+  privateExtractable: false,
+  pub: PUB,
+  newSigVerifies: true,
+  oldSigVerifies: true,
+});
+const proof = (over = {}) => ({ pre: goodPre(), page: goodCtx(), sw: { ...goodCtx(), deleted: true }, ...over });
+
+test("judgeProofKeyPersists passes when every check holds in both contexts", () => {
+  assert.equal(judgeProofKeyPersists(proof()).result, "PASS");
+  assert.ok(PLANNED.includes("proof-key-persists-across-restart"));
+});
+
+test("judgeProofKeyPersists fails each broken check, a different key, a missing context and missing data", () => {
+  const sw = (o) => ({ ...goodCtx(), deleted: true, ...o });
+  const cases = {
+    "extractable page key": proof({ page: { ...goodCtx(), privateExtractable: true } }),
+    "extractable sw key": proof({ sw: sw({ privateExtractable: true }) }),
+    "page key not found": proof({ page: { ...goodCtx(), found: false } }),
+    "sw key not found": proof({ sw: sw({ found: false }) }),
+    "page other public key": proof({ page: { ...goodCtx(), pub: "C".repeat(87) } }),
+    "sw other public key": proof({ sw: sw({ pub: "C".repeat(87) }) }),
+    "page new signature": proof({ page: { ...goodCtx(), newSigVerifies: false } }),
+    "sw old signature": proof({ sw: sw({ oldSigVerifies: false }) }),
+    "database not deleted": proof({ sw: { ...goodCtx(), deleted: false } }),
+    "service worker not running": proof({ sw: null }),
+    "page not evaluated": proof({ page: null }),
+    "nothing stored before": proof({ pre: { ...goodPre(), stored: false } }),
+    "no pre data": proof({ pre: null }),
+    "pre key extractable": proof({ pre: { ...goodPre(), privateExtractable: true } }),
+    "empty pre object": proof({ pre: {} }),
+    "all missing": { pre: null, page: null, sw: null },
+    "unreported fields": proof({ page: { found: true }, sw: { found: true, deleted: true } }),
+  };
+  for (const [name, input] of Object.entries(cases)) assert.equal(judgeProofKeyPersists(input).result, "FAIL", name);
 });
