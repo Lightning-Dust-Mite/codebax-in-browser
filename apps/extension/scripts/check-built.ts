@@ -4,7 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { evaluateBuilt } from "../src/gates/built-gate.ts";
-import { EXPECTED_CONTENT_SECURITY_POLICY } from "../src/gates/extensionPagesCsp.ts";
+import { cloudApiOriginFromEnv } from "../src/gates/cloudApiOrigin.ts";
+import { expectedContentSecurityPolicyFor } from "../src/gates/extensionPagesCsp.ts";
 import {
   buildEntryProblems,
   lintOffscreenDocument,
@@ -121,10 +122,11 @@ offscreenErrors.push(...binding.problems);
 // what the browser enforces: the hosted chrome-e2e job observes that.
 const builtCsp = (manifest as { content_security_policy?: unknown } | null)?.content_security_policy;
 console.log(`built manifest CSP: ${JSON.stringify(builtCsp)}`);
-if (JSON.stringify(builtCsp) !== JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY))
-  offscreenErrors.push(
-    `built manifest content_security_policy is not exactly ${JSON.stringify(EXPECTED_CONTENT_SECURITY_POLICY)}`,
-  );
+// The Cloud API origin is read from the same build-time variable wxt.config.ts reads; an invalid value throws here too.
+const cloudOrigin = cloudApiOriginFromEnv(process.env);
+const expectedCsp = expectedContentSecurityPolicyFor(cloudOrigin);
+if (JSON.stringify(builtCsp) !== JSON.stringify(expectedCsp))
+  offscreenErrors.push(`built manifest content_security_policy is not exactly ${JSON.stringify(expectedCsp)}`);
 // Every script in the build is covered by a lint (the offscreen chunk is self-contained: any import is an error in the AST lint).
 // The options page (ADR-0011) is covered by its own gate below; its scripts are passed here so only a shared or stray file is reported.
 const optionsFile = path.join(outDir, "options.html");
@@ -297,7 +299,7 @@ const optionsErrors = optionsBuildProblems(manifest, { read: readOf, gzip: gzipO
 for (const e of optionsErrors) console.error(`options gate: ${e}`);
 if (optionsErrors.length === 0) console.log("options gate: ok");
 offscreenErrors.push(...optionsErrors);
-const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf }, profile);
+const built = evaluateBuilt(manifest, { read: readOf, gzip: gzipOf }, profile, cloudOrigin);
 for (const l of built.lines) console.log(`size gate: ${l}`);
 for (const e of built.errors) console.error(`built gate: ${e}`);
 if (built.ok) console.log(`built gate: ok (bootstrap ${built.bootstrapGz} B gzip, lazy chunk ${built.lazyGz} B gzip)`);
