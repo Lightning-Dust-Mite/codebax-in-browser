@@ -43,7 +43,9 @@ const origin = assertLoopbackOrigin(baseArg.replace(/\/+$/, ""));
 const mode = modeArg;
 const CHROME_BIN = process.env.CHROME_BIN;
 if (!CHROME_BIN) throw new Error("missing env CHROME_BIN");
-const SRC = path.resolve(process.env.EXT_SRC || path.join(here, "..", "..", "apps", "extension", ".output", "chrome-mv3"));
+const SRC = path.resolve(
+  process.env.EXT_SRC || path.join(here, "..", "..", "apps", "extension", ".output", "chrome-mv3"),
+);
 
 const children = new Set();
 const profiles = new Set();
@@ -95,7 +97,10 @@ try {
   let sw = null;
   for (let i = 0; i < 80 && sw === null; i++) {
     const { targetInfos } = await cdp.send("Target.getTargets");
-    sw = targetInfos.find((t) => t.type === "service_worker" && t.url === `chrome-extension://${extensionId}/background.js`) ?? null;
+    sw =
+      targetInfos.find(
+        (t) => t.type === "service_worker" && t.url === `chrome-extension://${extensionId}/background.js`,
+      ) ?? null;
     if (sw === null) await sleep(250);
   }
   if (sw === null) throw new Error(`no service worker target for ${extensionId}: the extension did not load`);
