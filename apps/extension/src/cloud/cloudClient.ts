@@ -87,7 +87,7 @@ export function idbTokenStore(factory: IDBFactory = indexedDB): TokenStore {
 export type CloudResult =
   | { readonly kind: "ok"; readonly status: number; readonly body: unknown }
   | { readonly kind: "signed-out" }
-  | { readonly kind: "try-later"; readonly retryAfterSec?: number }
+  | { readonly kind: "try-later"; readonly retryAfterSec?: number | undefined }
   | { readonly kind: "error"; readonly status?: number; readonly message: string };
 
 export interface CloudClientOptions {
@@ -136,10 +136,23 @@ export function createCloudClient(opts: CloudClientOptions): CloudClient {
     if (token !== undefined) headers.Authorization = `Bearer ${token}`;
     if (proof) {
       const pair = await getOrCreateProofKey(keyStore);
-      headers["X-Cbx-Proof"] = await signProof({ pair, method, target, token, body, nowSec: nowSec(), offsetSec });
+      headers["X-Cbx-Proof"] = await signProof({
+        pair,
+        method,
+        target,
+        ...(token === undefined ? {} : { token }),
+        ...(body === undefined ? {} : { body }),
+        nowSec: nowSec(),
+        offsetSec,
+      });
     }
     assertNoForbiddenHeaders(headers);
-    return opts.fetch(`${origin.origin}${target}`, { method, headers, body, credentials: "omit" });
+    return opts.fetch(`${origin.origin}${target}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body }),
+      credentials: "omit",
+    });
   }
 
   async function finish(res: Response): Promise<CloudResult> {
