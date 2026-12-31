@@ -131,6 +131,9 @@ export function createCloudClient(opts: CloudClientOptions): CloudClient {
   ) {
     if (target.length > MAX_TARGET_CHARS)
       throw new Error(`cloud: the request target exceeds ${MAX_TARGET_CHARS} characters`);
+    // The token and proof go only to the configured origin: a target such as "@evil.com/x" would otherwise change the URL's host.
+    if (!/^\/(?!\/)[^\s#\\]*$/.test(target))
+      throw new Error("cloud: the request target must be a path and query starting with a single /");
     const headers: Record<string, string> = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (token !== undefined) headers.Authorization = `Bearer ${token}`;
@@ -217,6 +220,8 @@ export function createCloudClient(opts: CloudClientOptions): CloudClient {
         const b = result.body as { status?: unknown; sessionToken?: unknown };
         if (b.status === "approved" && typeof b.sessionToken === "string" && TOKEN_PATTERN.test(b.sessionToken))
           await opts.tokenStore.set(b.sessionToken);
+        // The token now lives only in the store: a caller that logs the result cannot leak it.
+        return { ...result, body: { status: b.status } };
       }
       return result;
     },

@@ -169,6 +169,8 @@ describe("poll and bearer requests", () => {
     expect(r.kind).toBe("ok");
     expect(server.state.rejections).toEqual([]);
     const poll = server.seen[1];
+    expect(JSON.stringify(r)).not.toContain(TOKEN);
+    expect(JSON.parse(poll?.body ?? "{}")).toEqual({ deviceCode: "dev-code", verifier: "v".repeat(43) });
     expect(poll?.headers.get("X-Cbx-Proof")).toMatch(/^v1\./);
     expect(poll?.headers.get("Authorization")).toBeNull();
     expect(await tokenStore.get()).toBe(TOKEN);
@@ -213,6 +215,27 @@ describe("poll and bearer requests", () => {
     await expect(client.request("GET", `/q?${"a".repeat(8192)}`)).rejects.toThrow(/8192/);
     expect(server.seen).toHaveLength(0);
     await expect(client.request("GET", `/${"a".repeat(8191)}`)).resolves.toMatchObject({ kind: "ok" });
+  });
+});
+
+describe("request target", () => {
+  it("refuses a target that could leave the configured origin, before any request", async () => {
+    const { server, client } = setup({ token: TOKEN });
+    await client.startDeviceLogin("c", "l");
+    server.seen.length = 0;
+    for (const bad of [
+      "@evil.example/x",
+      ".evil.example/x",
+      "//evil.example/x",
+      "https://evil.example/x",
+      "/a#b",
+      "/a b",
+      "/a\\b",
+      "",
+    ]) {
+      await expect(client.request("GET", bad)).rejects.toThrow(/single \//);
+    }
+    expect(server.seen).toHaveLength(0);
   });
 });
 
