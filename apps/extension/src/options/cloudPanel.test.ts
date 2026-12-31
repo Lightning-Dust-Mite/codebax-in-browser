@@ -79,6 +79,53 @@ describe("cloudPanel", () => {
     expect(panel.node.querySelector("button")?.disabled).toBe(false);
   });
 
+  it("stays off, shows a failure note and keeps the button usable when enable throws", async () => {
+    const api = optIn(false);
+    api.enable = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    await panel.ready;
+    panel.node.querySelector("button")?.click();
+    await flush();
+    expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
+    expect(panel.node.textContent).not.toContain("boom");
+    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+  });
+
+  it("re-reads the real state and keeps the button usable when signOut throws on turn-off", async () => {
+    const panel = cloudPanel(document, {
+      optIn: optIn(true),
+      signOut: async () => {
+        throw new Error("boom");
+      },
+    });
+    await panel.ready;
+    panel.node.querySelector("button")?.click();
+    await flush();
+    expect(panel.node.textContent).not.toContain("boom");
+    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+  });
+
+  it("ignores a second click while a change is in flight", async () => {
+    let release: (r: { ok: true }) => void = () => {};
+    const api = optIn(false);
+    api.enable = vi.fn(
+      () =>
+        new Promise<{ ok: true }>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    await panel.ready;
+    const button = panel.node.querySelector("button");
+    button?.click();
+    button?.click();
+    expect(api.enable).toHaveBeenCalledTimes(1);
+    release({ ok: true });
+    await flush();
+  });
+
   it("renders only through textContent", async () => {
     const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
     await panel.ready;
