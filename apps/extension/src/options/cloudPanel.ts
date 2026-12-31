@@ -3,7 +3,13 @@
 // sign-out are injected. It renders every field with textContent only. NOT yet mounted by entrypoints/options/main.ts: mounting needs
 // an options-gate allowance and a deployment-confirmed origin, both still open.
 
-import type { CloudOptIn } from "../cloud/cloudOptIn";
+// The opt-in object is typed structurally on purpose: src/cloud/cloudOptIn.imports.test.ts bans every import of that module from shipped
+// files until the wiring decision, and createCloudOptIn() satisfies this shape.
+export interface CloudOptInPort {
+  isEnabled(): Promise<boolean>;
+  enable(): Promise<{ ok: true } | { ok: false; reason: "denied" | "error" }>;
+  disable(onSignedOut: () => Promise<void>): Promise<void>;
+}
 
 export const CLOUD_OFF_TEXT = "Cloud is off. Everything stays on this device.";
 export const CLOUD_ON_TEXT = "Cloud is on. You can turn it off at any time.";
@@ -11,7 +17,7 @@ const DENIED_TEXT = "Permission was not granted, so Cloud stays off.";
 const FAILED_TEXT = "Cloud could not be changed. It stays as it was.";
 
 export interface CloudPanelDeps {
-  optIn: CloudOptIn;
+  optIn: CloudOptInPort;
   /** Drops the stored session token; called by "Turn off Cloud" after the permission is removed. */
   signOut: () => Promise<void>;
 }

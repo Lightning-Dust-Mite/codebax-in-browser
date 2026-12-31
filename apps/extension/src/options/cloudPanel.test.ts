@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import type { CloudOptIn } from "../cloud/cloudOptIn";
-import { CLOUD_OFF_TEXT, CLOUD_ON_TEXT, cloudPanel } from "./cloudPanel";
+import { CLOUD_OFF_TEXT, CLOUD_ON_TEXT, type CloudOptInPort, cloudPanel } from "./cloudPanel";
 
-function optIn(initial: boolean, enableResult: Awaited<ReturnType<CloudOptIn["enable"]>> = { ok: true }) {
+function optIn(initial: boolean, enableResult: Awaited<ReturnType<CloudOptInPort["enable"]>> = { ok: true }) {
   let on = initial;
-  const api: CloudOptIn = {
+  const api: CloudOptInPort = {
     isEnabled: async () => on,
     enable: vi.fn(async () => {
       if (enableResult.ok) on = true;
