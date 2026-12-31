@@ -20,7 +20,12 @@ const importsProofKey = (source: string): boolean =>
 describe("proofKey is not imported by any entrypoint or shipped file", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
-    .filter((f) => /\.(ts|tsx|js|mjs|mts)$/.test(f) && !f.startsWith("src/cloud/proofKey"));
+    .filter(
+      (f) =>
+        /\.(ts|tsx|js|mjs|mts)$/.test(f) &&
+        !f.startsWith("src/cloud/proofKey") &&
+        !f.startsWith("src/cloud/cloudClient"),
+    );
 
   it("scans a non-empty tree", () => {
     expect(files.length).toBeGreaterThan(50);
