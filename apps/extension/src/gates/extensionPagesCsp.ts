@@ -14,3 +14,16 @@ export const EXTENSION_PAGES_CSP =
 
 /** The only `content_security_policy` value the manifest may carry: exactly one key, `extension_pages`. A `sandbox` key is rejected. */
 export const EXPECTED_CONTENT_SECURITY_POLICY = { extension_pages: EXTENSION_PAGES_CSP } as const;
+
+/**
+ * The extension_pages CSP for a deployment: the base string, plus (only when a Cloud API origin is supplied) that one origin appended to
+ * connect-src, which is the last directive. Nothing else changes. `null` returns the base string unchanged.
+ */
+export function extensionPagesCspFor(cloudOrigin: string | null): string {
+  return cloudOrigin === null ? EXTENSION_PAGES_CSP : `${EXTENSION_PAGES_CSP} ${cloudOrigin}`;
+}
+
+/** The only `content_security_policy` value the manifest may carry for a deployment. */
+export function expectedContentSecurityPolicyFor(cloudOrigin: string | null): { readonly extension_pages: string } {
+  return { extension_pages: extensionPagesCspFor(cloudOrigin) };
+}
