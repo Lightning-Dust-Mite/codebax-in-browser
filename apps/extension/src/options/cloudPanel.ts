@@ -44,26 +44,27 @@ export function cloudPanel(doc: Document, deps: CloudPanelDeps): CloudPanel {
     node.replaceChildren(...children);
   };
 
-  const change = async (wasEnabled: boolean): Promise<void> => {
-    if (busy) return;
-    busy = true;
+  const next = async (wasEnabled: boolean): Promise<{ enabled: boolean; note?: string }> => {
     try {
       if (wasEnabled) {
         await deps.optIn.disable(deps.signOut);
-        render(await deps.optIn.isEnabled());
-        return;
+        return { enabled: await deps.optIn.isEnabled() };
       }
       const result = await deps.optIn.enable();
-      if (!result.ok) {
-        render(false, result.reason === "denied" ? DENIED_TEXT : FAILED_TEXT);
-        return;
-      }
-      render(await deps.optIn.isEnabled());
+      if (!result.ok) return { enabled: false, note: result.reason === "denied" ? DENIED_TEXT : FAILED_TEXT };
+      return { enabled: await deps.optIn.isEnabled() };
     } catch {
-      render(await deps.optIn.isEnabled().catch(() => false), FAILED_TEXT);
-    } finally {
-      busy = false;
+      return { enabled: await deps.optIn.isEnabled().catch(() => false), note: FAILED_TEXT };
     }
+  };
+
+  // `busy` is cleared before the final render: render reads it, and a button built while busy would stay disabled for good.
+  const change = async (wasEnabled: boolean): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    const state = await next(wasEnabled);
+    busy = false;
+    render(state.enabled, state.note);
   };
 
   const ready = deps.optIn
