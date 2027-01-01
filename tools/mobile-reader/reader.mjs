@@ -2,11 +2,23 @@
 // REAL RefWing shard decoders (CBXS lookup, CBXR usagesOf) over shards the real indexer wrote at build time.
 import { decodeShard, lookup } from "../../apps/extension/src/defShard.ts";
 import { decodeRefShard, usagesOf } from "../../apps/extension/src/refShard.ts";
-import { acceptResult, NavStack, orderUsages, segmentLine } from "./logic.mjs";
+import {
+  acceptResult,
+  EXPERIMENTAL_NOTICE,
+  NavStack,
+  orderUsages,
+  pickSet,
+  segmentLine,
+  setHref,
+  usagesLabel,
+} from "./logic.mjs";
 
 const $ = (id) => document.getElementById(id);
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-const shown = document.querySelector('meta[name="refwing-revision"]').content; // the revision this page displays (pinned at build)
+const sets = JSON.parse(document.querySelector('meta[name="refwing-sets"]').content); // pinned at build: id, repo, full revision, data file
+const set = pickSet(location.search, sets);
+const shown = set.revision; // the revision this page displays; every answer must carry the same one
+const experimental = set.language === "python";
 const nav = new NavStack();
 const defs = new Map();
 const refs = new Map();
@@ -163,8 +175,14 @@ function openSheet(tok) {
     note(`${self ? "Declaration" : "Definition"}: ${where}`);
     if (!self) sheet.append(button("Go to definition", () => goTo(hit.path, hit.line, hit.start), "go-def"));
     const list = orderUsages(u.rows, u.paths, file);
-    const label = u.known ? `Usages (${list.length}${u.partial ? "+" : ""})` : "Usages (unknown)";
+    const label = usagesLabel(list.length, { known: u.known, partial: u.partial, experimental });
     sheet.append(button(label, () => showUsages(list), "show-usages"));
+  }
+  if (experimental) {
+    const exp = document.createElement("p");
+    exp.id = "sheet-experimental";
+    exp.textContent = "Experimental: may be incomplete.";
+    sheet.append(exp);
   }
   sheet.hidden = false;
 }
@@ -184,7 +202,19 @@ function showUsages(list) {
 }
 
 async function main() {
-  data = await (await fetch("data.json", { cache: "no-store" })).json();
+  $("set").replaceChildren(
+    ...sets.map((s) =>
+      Object.assign(document.createElement("option"), { value: s.id, textContent: s.label, selected: s === set }),
+    ),
+  );
+  $("set").addEventListener("change", () => {
+    location.href = setHref(location.pathname, sets.find((s) => s.id === $("set").value) ?? sets[0], sets);
+  });
+  if (experimental) {
+    $("notice").textContent = EXPERIMENTAL_NOTICE;
+    $("notice").hidden = false;
+  }
+  data = await (await fetch(set.dataFile, { cache: "no-store" })).json();
   const files = Object.keys(data.files);
   $("repo").textContent = `${data.repo} @ ${shown.slice(0, 12)}`;
   $("file").replaceChildren(
@@ -202,9 +232,10 @@ async function main() {
     if (!window.getSelection()?.isCollapsed) return; // a text selection is never turned into a tap
     openSheet(tok);
   });
-  showFile(files.find((f) => f.startsWith("src/")) ?? files[0]);
+  showFile(files.find((f) => f.startsWith("src/") && !f.endsWith("__init__.py")) ?? files[0]);
   const whole = acceptResult(shown, { revision: data.revision });
   if (!whole.ok) refuse(whole.message);
+  else if (data.repo !== set.repo) refuse(`Refused: data is for ${data.repo}, this view shows ${set.repo}.`);
   document.body.dataset.ready = "1";
 }
 main().catch((e) => refuse(`Could not load the index: ${e.message}`));
