@@ -27,11 +27,11 @@ import { CaptureSession } from "./netCaptureSession.mjs";
 import {
   buildReport,
   expectedLatest,
+  judgeBuildRevision,
   judgeClearOne,
   judgeConfirmAll,
   judgeInventory,
   judgeJobPanel,
-  judgeBuildRevision,
   judgeOpened,
   judgeProofKeyPersists,
   judgeQuiet,

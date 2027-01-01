@@ -21,8 +21,8 @@ import {
   parseNetlog,
   readStamp,
   readZipEntries,
-  shortRevision,
   requestsFromNetlog,
+  shortRevision,
   summarizeManifest,
   treeSha256,
   verify,
@@ -265,7 +265,12 @@ test("buildEnv sets CBX_BUILD_REVISION to the first 12 digits of the sha and kee
   const sha = "4ca19efb4dcc0123456789abcdef0123456789ab";
   assert.equal(shortRevision(sha), "4ca19efb4dcc");
   const env = buildEnv(
-    { PATH: "/bin", CBX_CLOUD_API_ORIGIN: "https://x.example", CBX_BUILD_REVISION: "stale", CODEBAX_REQUIRE_PY_ENGINE: "1" },
+    {
+      PATH: "/bin",
+      CBX_CLOUD_API_ORIGIN: "https://x.example",
+      CBX_BUILD_REVISION: "stale",
+      CODEBAX_REQUIRE_PY_ENGINE: "1",
+    },
     { sha },
   );
   assert.equal(env.CBX_BUILD_REVISION, "4ca19efb4dcc");
@@ -280,7 +285,10 @@ test("packageBuild records the build revision in eval-manifest.json and INSTALL.
   const f = fakeBuild(STAMP);
   const m = packageBuild({ ...f, rev: revOf() });
   assert.equal(m.buildRevision, "a".repeat(12));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildRevision, "a".repeat(12));
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildRevision,
+    "a".repeat(12),
+  );
   const text = fs.readFileSync(path.join(f.out, "INSTALL.md"), "utf8");
   assert.match(text, /Extension options/);
   assert.ok(text.includes(`Build ${"a".repeat(12)}`));
