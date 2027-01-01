@@ -154,3 +154,16 @@ test("judgeRequests cannot verify without any extension-initiated request", () =
   assert.equal(judgeRequests([]).verdict, "NOT_VERIFIED");
   assert.equal(judgeRequests([req("github.com", "https://github.com")]).verdict, "NOT_VERIFIED");
 });
+
+test("judgeRequests fails a violation even when no extension request was seen", () => {
+  assert.equal(judgeRequests([req("cloud.example", "https://github.com")]).verdict, "FAIL");
+  assert.equal(judgeRequests([req("cloud.example", "")]).verdict, "FAIL");
+});
+
+test("judgeRequests fails an unattributed browser request to a host outside the known browser-infrastructure and GitHub hosts", () => {
+  const j = judgeRequests([req("api.github.com", EXT), req("api.cloud.example", "not an origin")]);
+  assert.equal(j.verdict, "FAIL");
+  assert.deepEqual(j.unexpected, ["api.cloud.example (browser process)"]);
+  for (const host of ["accounts.google.com", "update.googleapis.com", "clients2.google.com", "github.com"])
+    assert.equal(judgeRequests([req("api.github.com", EXT), req(host, "")]).verdict, "PASS", host);
+});
