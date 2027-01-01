@@ -57,7 +57,7 @@ Usages recall by where the reference is (`agreed`): same file 0.986 (207/0/3), o
 
 ## Findings
 
-1. **Definitions are right whenever the extension answers.** 456 of 456 in the population are answered and correct (wrong: 0, abstained: 0,
+1. **Definitions are right whenever the extension answers.** 393 of 393 in the strict population (456 of 456 under the loose one) are answered and correct (wrong: 0, abstained: 0,
    not listed: 0). The first run scored 34 attribute definitions wrong; reading the examples showed the oracle was missing Pyright's
    `__slots__` declaration sites (`pluggy/_hooks.py` `HookImpl`), a ground-truth bug fixed in `ground_truth.py` with a test, not an extension error.
 2. **Usages precision is high, recall is not.** Precision 0.998 (strict) and 0.988; recall 0.708 and 0.518.
@@ -68,7 +68,7 @@ Usages recall by where the reference is (`agreed`): same file 0.986 (207/0/3), o
    Consequence: a class or method used mostly from tests looks almost unused (class recall 0.49, method recall 0.17 under `agreed+single`).
 4. **Remaining FNs (3 strict, 4 loose): "definition is right, usage row missing"**, e.g. `EscapeFormatter.escape` at
    `src/markupsafe/__init__.py:336:14` (`self.escape: _TPEscape = escape`): the extension treats a second binding site of an attribute as a
-   declaration, which is never a row.
+   declaration, which is never a row (inferred from 3 to 4 examples, NOT_VERIFIED as the general cause).
 5. **False positives: 1 strict, 7 loose.** `src/markupsafe/_native.py#_escape_inner` gets a row at `src/markupsafe/__init__.py:8:28`, the name
    in `from ._speedups import _escape_inner` where `_speedups` (a C extension) is not in the snapshot; ground truth says outside the
    snapshot (`try`/`except ImportError` fallback bound to one name). 6 more (loose) are rows on untyped-value attributes such as
@@ -107,3 +107,4 @@ Hosted CI was not consulted (organization directive: hosted CI unavailable); the
 - The per-occurrence cause of the abstentions (inferred, see finding 3). The FP rows marked "ground truth: unresolved".
 - Python on other browsers, performance, and the live panel (this measures the index and the panel's state rule, not a browser run).
 - Ground-truth exactness: Jedi and a small AST resolver were compared to each other, not to a human-labelled corpus.
+- Oracle errors were hunted only where they counted against the extension: the `__slots__` fix came from reading the extension's wrong-answer examples, and no equivalent search looked for oracle errors that flatter the extension. The measured numbers may therefore be optimistic for the extension.

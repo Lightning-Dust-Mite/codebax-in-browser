@@ -65,8 +65,8 @@ Not covered by this seed: ambiguity, stale and unresolved scenarios, performance
 
 One local run on three files of three pinned public repositories (pallets/markupsafe 3.0.2, pytest-dev/pluggy 1.5.0, kjd/idna v3.10),
 against a ground truth built from Jedi 0.19.2 and an AST resolver (not from Pyright). This is a measurement, not a support claim, and it
-changes no row above; Python stays EXPERIMENTAL and `partial`. Definitions: 456 of 456 tappable user-defined occurrences answered and correct
-(precision 1.0, recall 1.0). Usages: precision 0.998 and recall 0.708 (strict ground truth, 455 TP, 1 FP, 188 FN) or 0.988 and 0.518 (Jedi-only
+changes no row above; Python stays EXPERIMENTAL and `partial`. Definitions: 393 of 393 tappable user-defined occurrences answered and correct under the strict policy (456 of 456 under the looser policy)
+(precision 1.0, recall 1.0 in both). Usages: precision 0.998 and recall 0.708 (strict ground truth, 455 TP, 1 FP, 188 FN) or 0.988 and 0.518 (Jedi-only
 references included, 572 TP, 7 FP, 532 FN); nearly all misses are references in test files the extension abstains on (`src/` layout packages
 imported from `tests/`; the cause per occurrence is inferred, not verified). No symbol was ever in a complete state (every snapshot has
 abstentions), so whether a `complete` claim is right is NOT_VERIFIED. Small sample, oracle with known blind spots: see
