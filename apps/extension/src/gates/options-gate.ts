@@ -1,6 +1,8 @@
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
 import { scanImports } from "./import-scan.ts";
 import {
+  CHUNK_EXTENSION_API,
+  CHUNK_EXTENSION_GLOBAL,
   CHUNK_SEND,
   chunkCallCounts,
   contentScriptFiles,
@@ -80,7 +82,13 @@ export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEN
     )
   )
     errors.push("options bundle must not use network, messaging or worker APIs");
-  if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b|\bsendMessage\b/.test(src))
+  // Also catches what the plain `chrome.` test misses: the global used at all (`const c = chrome`), `chrome?.x`, `globalThis["chrome"]`
+  // and any `.permissions` property. The allowed calls were removed above, so only a second or differently shaped use remains.
+  if (
+    /\b(?:chrome|browser)\s*[.[]|\.runtime\b|\bsendMessage\b|\.permissions\b/.test(src) ||
+    CHUNK_EXTENSION_API.test(src) ||
+    CHUNK_EXTENSION_GLOBAL.test(src)
+  )
     errors.push("options bundle must not use extension APIs (chrome./browser./.runtime/sendMessage)");
   if (
     /\.(?:innerHTML|outerHTML)\b|\binsertAdjacentHTML\b|\bdocument\s*\.\s*write(?:ln)?\b|\bDOMParser\b|\bcreateContextualFragment\b/.test(
