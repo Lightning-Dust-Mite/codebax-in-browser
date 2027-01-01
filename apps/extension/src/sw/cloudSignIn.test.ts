@@ -187,6 +187,7 @@ describe("handleCloudSignIn: the sign-in flow", () => {
     s.deps.signIn = {
       start: () => Promise.reject(new Error("boom")),
       check: () => Promise.reject(new Error("boom")),
+      session: () => Promise.reject(new Error("boom")),
       signOut: () => Promise.reject(new Error("boom")),
     };
     expect(await handleCloudSignIn(s.deps, SIGN_IN, SENDER)).toEqual({ ok: true, v: 1, state: "error" });
