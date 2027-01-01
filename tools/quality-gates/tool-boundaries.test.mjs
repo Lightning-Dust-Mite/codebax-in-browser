@@ -210,6 +210,16 @@ test("real tree: every allow-list file exists and the exceptions are the documen
   ]);
 });
 
+test("real tree: the mobile-reader build entry may reach exactly the reviewed TS and Python indexer modules", () => {
+  const entry = ALLOW.find((a) => a.from === "tools/mobile-reader/indexerEntry.ts");
+  assert.deepEqual(entry.to, [
+    "apps/extension/src/defShard",
+    "apps/extension/src/indexer/ts/analyzerHost",
+    "apps/extension/src/indexer/py/workerSide",
+    "apps/extension/src/indexer/refsOf",
+  ]);
+});
+
 test("importProblem direct: in-zone relative import is allowed", () => {
   assert.equal(importProblem("tools/bench/src/a.ts", "./b.js", []), null);
   assert.equal(importProblem("tools/bench/test/a.test.ts", "../src/a.js", []), null);
