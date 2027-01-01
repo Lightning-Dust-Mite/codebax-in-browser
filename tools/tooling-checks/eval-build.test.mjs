@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
   assertCloudOff,
+  checkZip,
   dirtyFromPorcelain,
   egressPart,
   hostsFromNetlog,
@@ -13,9 +15,11 @@ import {
   packageBuild,
   parseNetlog,
   readStamp,
+  readZipEntries,
   requestsFromNetlog,
   summarizeManifest,
   treeSha256,
+  verify,
   zipDirectory,
 } from "./eval-build.mjs";
 
@@ -179,7 +183,7 @@ const netlogText = (events, cut = false) => {
 const startJob = (url, initiator) => ({ type: 7, params: { url, initiator } });
 const egressOf = (...texts) => {
   const dir = tmp();
-  texts.forEach((t, i) => fs.writeFileSync(path.join(dir, `n${i}.json`), t));
+  for (const [i, t] of texts.entries()) fs.writeFileSync(path.join(dir, `n${i}.json`), t);
   return egressPart(dir);
 };
 
@@ -230,7 +234,10 @@ test("packageBuild refuses a missing build stamp", () => {
 test("packageBuild refuses a stamp whose revision or dirty flag differs from the current tree", () => {
   const f = fakeBuild(STAMP);
   assert.throws(() => packageBuild({ ...f, rev: revOf({ sha: "b".repeat(40) }) }), /stamp.*revision|revision.*stamp/i);
-  assert.throws(() => packageBuild({ ...f, rev: revOf({ dirty: true }), allowDirty: true }), /stamp.*dirty|dirty.*stamp/i);
+  assert.throws(
+    () => packageBuild({ ...f, rev: revOf({ dirty: true }), allowDirty: true }),
+    /stamp.*dirty|dirty.*stamp/i,
+  );
   assert.equal(fs.existsSync(f.out), false);
 });
 
@@ -244,4 +251,58 @@ test("packageBuild with a matching stamp records the stamp values in eval-manife
   const m = packageBuild({ ...f, rev: revOf() });
   assert.deepEqual(m.buildStamp, STAMP);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildStamp, STAMP);
+});
+
+const shipped = () => {
+  const dir = tmp();
+  seed(dir, { "manifest.json": "{}", "a/b.js": "hello hello hello" });
+  const out = tmp();
+  const zip = path.join(out, "x.zip");
+  zipDirectory(dir, zip);
+  const m = {
+    unpacked: dir,
+    treeSha256: treeSha256(dir),
+    zip,
+    zipSha256: createHash("sha256").update(fs.readFileSync(zip)).digest("hex"),
+  };
+  return { dir, out, zip, m };
+};
+
+test("readZipEntries returns the path and bytes of every entry of a zip this tool wrote", () => {
+  const { zip } = shipped();
+  const e = readZipEntries(zip);
+  assert.deepEqual([...e.keys()], ["a/b.js", "manifest.json"]);
+  assert.equal(e.get("a/b.js").toString(), "hello hello hello");
+});
+
+test("checkZip passes when the zip re-read matches the recorded tree and zip hashes", () => {
+  assert.deepEqual(checkZip(shipped().m), { status: "PASS" });
+});
+
+test("checkZip fails a zip whose entries differ from the recorded tree, or whose bytes differ, or that is missing", () => {
+  const a = shipped();
+  const other = tmp();
+  seed(other, { "manifest.json": "{}", "a/b.js": "changed" });
+  zipDirectory(other, a.zip);
+  assert.equal(
+    checkZip({ ...a.m, zipSha256: createHash("sha256").update(fs.readFileSync(a.zip)).digest("hex") }).status,
+    "FAIL",
+  );
+  const b = shipped();
+  const bytes = fs.readFileSync(b.zip);
+  bytes[12] ^= 1; // a header timestamp: same entries, different zip bytes
+  fs.writeFileSync(b.zip, bytes);
+  assert.equal(checkZip(b.m).status, "FAIL");
+  fs.rmSync(b.zip);
+  assert.equal(checkZip(b.m).status, "FAIL");
+});
+
+test("verify makes the overall result FAIL when the shipped zip does not match the manifest, even without a browser", () => {
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  const ok = verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  assert.equal(ok.parts.find((p) => p.id === "zip-matches-manifest").status, "PASS");
+  assert.notEqual(ok.overall, "FAIL");
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, zipSha256: "0".repeat(64) }));
+  assert.equal(verify({ out: a.out, chrome: path.join(a.out, "no-chrome") }).overall, "FAIL");
 });
