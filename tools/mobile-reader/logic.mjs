@@ -61,7 +61,7 @@ export function segmentLine(text, occs) {
  * Two independent layers over one line: the tappable symbol occurrences (`occs`, as for segmentLine) and the syntax classes
  * (`spans`: sorted, non-overlapping { start, end, cls } from tokenize.lineSpans). Returns display nodes in order:
  * `{ pieces }` for plain text and `{ symStart, pieces }` for a symbol; `pieces` are { text, cls } runs (cls "plain" when no class
- * applies). The text of all pieces joined is exactly `text`; a symbol keeps its own column (`symStart`) whatever the classes do.
+ * applies). The text of all pieces joined is exactly `text`; a symbol keeps its own columns (`symStart`, `symEnd`: the recorded occurrence) whatever the classes do.
  */
 export function layerLine(text, occs, spans) {
   let k = 0;
@@ -82,7 +82,9 @@ export function layerLine(text, occs, spans) {
   return segmentLine(text, occs).map((seg) => {
     const from = at;
     at += seg.text.length;
-    return seg.start === undefined ? { pieces: pieces(from, at) } : { symStart: seg.start, pieces: pieces(from, at) };
+    return seg.start === undefined
+      ? { pieces: pieces(from, at) }
+      : { symStart: seg.start, symEnd: seg.end, pieces: pieces(from, at) };
   });
 }
 

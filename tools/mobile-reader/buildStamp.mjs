@@ -24,7 +24,8 @@ export function shortRevision(raw) {
 /** The string stored in index.html: `<12hex>` or `<12hex>+dirty`. Throws on an invalid revision. */
 export function encodeStamp(revision, dirty) {
   const short = shortRevision(revision);
-  if (short === null) throw new Error("build revision must be 12 lower-case hex digits or a 40-digit lower-case git sha");
+  if (short === null)
+    throw new Error("build revision must be 12 lower-case hex digits or a 40-digit lower-case git sha");
   return dirty ? `${short}+dirty` : short;
 }
 
@@ -43,7 +44,9 @@ export function resolveStamp({ env, git }) {
   if (override !== undefined && override !== "") {
     const short = shortRevision(override);
     if (short === null) {
-      throw new Error(`${BUILD_REVISION_ENV} is invalid: must be 12 lower-case hex digits or a 40-digit lower-case git sha`);
+      throw new Error(
+        `${BUILD_REVISION_ENV} is invalid: must be 12 lower-case hex digits or a 40-digit lower-case git sha`,
+      );
     }
     return short;
   }
@@ -59,6 +62,7 @@ export function resolveStamp({ env, git }) {
 /** The one footer line: `Reader build <12hex>[ +dirty] · <set> <12hex> · ...`. A bad stamp or set revision reads `unknown`. */
 export function footerText(stampContent, sets) {
   const stamp = decodeStamp(stampContent);
-  const head = stamp === null ? "Reader build unknown" : `Reader build ${stamp.revision}${stamp.dirty ? " +dirty" : ""}`;
+  const head =
+    stamp === null ? "Reader build unknown" : `Reader build ${stamp.revision}${stamp.dirty ? " +dirty" : ""}`;
   return [head, ...sets.map((s) => `${s.id} ${shortRevision(s.revision) ?? "unknown"}`)].join(" · ");
 }
