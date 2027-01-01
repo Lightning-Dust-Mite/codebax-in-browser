@@ -165,3 +165,18 @@ describe("partial-index notice (Tier A hit)", () => {
     expect(rootOf(document.body.lastElementChild)?.querySelector("span")?.textContent).toBe(LABEL);
   });
 });
+
+describe("cloud notice", () => {
+  it("shows Open and Dismiss; a trusted click on Open runs follow once with ITS event and the notice goes away", () => {
+    const follow = vi.fn();
+    showNotice(document.body, { kind: "cloud", text: "Cloud answer, not checked on this device: src/b.ts, line 7.", follow });
+    const host = document.body.lastElementChild as Element;
+    const labels = [...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    expect(labels).toEqual(["Open", NOTICE_DISMISS]);
+    (host.shadowRoot?.querySelector("button") as HTMLButtonElement).click();
+    expect(follow).not.toHaveBeenCalled();
+    userClick(host.shadowRoot?.querySelector("button") as HTMLButtonElement);
+    expect(follow).toHaveBeenCalledTimes(1);
+    expect(document.body.children).toHaveLength(0);
+  });
+});
