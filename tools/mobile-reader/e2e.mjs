@@ -131,15 +131,18 @@ async function scenario(d, base, results) {
   }
   await ev("window.scrollTo(0, 150)");
   const y0 = await scrollY();
-  const p = await tap(
+  await tap(
     '.tok[data-line="12"][data-start="' +
       (await ev(
         `[...document.querySelectorAll('.tok[data-line="12"]')].find(t => t.textContent === 'Handler').dataset.start`,
       )) +
       '"]',
   );
-  const lineH = await ev("Math.round(document.querySelector('#L12').getBoundingClientRect().height)");
-  check("tap-row-height>=40px", lineH >= 40, `code line box ${lineH}px, token ${Math.round(p.h)}px`);
+  // CIB-260: code lines are compact (line-height ~1.4); a tap still lands on the symbol itself, which is what opens the sheet.
+  const ratio = await ev(
+    "(() => { const s = getComputedStyle(document.querySelector('#L12')); return parseFloat(s.lineHeight) / parseFloat(s.fontSize); })()",
+  );
+  check("compact-line-height-1.35-1.45", ratio >= 1.35 && ratio <= 1.45, `line-height/font-size ${ratio.toFixed(2)}`);
   check(
     "definition-of-Handler",
     (await text("#sheet-note")) === "Definition: src/index.ts:5",

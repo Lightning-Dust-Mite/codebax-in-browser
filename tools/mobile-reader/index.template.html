@@ -7,40 +7,74 @@
 <meta name="refwing-sets" content='__SETS__'>
 <title>RefWing mobile reader</title>
 <style>
-  :root { color-scheme: light dark; --tap: 48px; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; padding-bottom: 55vh; }
-  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: Canvas; border-bottom: 1px solid #8884; flex-wrap: wrap; }
-  #repo { font-weight: 600; flex: 1 1 100%; }
-  header select, header button { min-height: var(--tap); font-size: 16px; }
-  header select { flex: 1; min-width: 0; }
-  #notice { margin: 8px 10px; padding: 10px 12px; border-radius: 8px; background: #ffd54a55; border: 1px solid #b38600; font-size: 14px; }
-  #sheet-experimental { margin: 4px 0; font-size: 13px; opacity: .8; }
+  /* Palette: every text colour is >= 4.5:1 (WCAG AA) on the page, the target-line and the symbol backgrounds, light and dark (checked in e2e). */
+  :root {
+    color-scheme: light dark; --tap: 48px;
+    --bg: #fff; --fg: #1f2328; --muted: #59636e; --line: #d0d7de; --ctl: #f3f4f6; --accent: #0969da;
+    --tgt: #fff1b8; --tgt-bar: #bf8700; --sym: #eef4fc; --sel: #d6e6fc; --sel-ring: #0969da;
+    --kw: #b3202c; --str: #0a3069; --com: #59636e; --num: #0550ae; --typ: #8a3a00; --fn: #6b3fb8; --deco: #8a3a00; --lit: #0550ae;
+    --warn-bg: #fff4d1; --warn-line: #bf8700;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #9aa4af; --line: #30363d; --ctl: #161b22; --accent: #58a6ff;
+      --tgt: #3d3400; --tgt-bar: #e3b341; --sym: #18263b; --sel: #1a3560; --sel-ring: #58a6ff;
+      --kw: #ff8a80; --str: #a5d6ff; --com: #9aa4af; --num: #79c0ff; --typ: #ffb366; --fn: #d2a8ff; --deco: #ffb366; --lit: #79c0ff;
+      --warn-bg: #2b2300; --warn-line: #e3b341;
+    }
+  }
+  html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; color: var(--fg); background: var(--bg); padding-bottom: 55vh; }
+  button, select { font: inherit; font-size: 16px; color: var(--fg); background: var(--ctl); border: 1px solid var(--line); border-radius: 10px; }
+  button { min-height: var(--tap); padding: 0 14px; }
+  button:disabled { opacity: .5; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  #pick { display: grid; gap: 8px; padding: 8px 10px 4px; }
+  #repo { font-weight: 600; overflow-wrap: anywhere; }
+  #pick select { width: 100%; min-height: 44px; padding: 0 10px; text-overflow: ellipsis; }
+  #notice { margin: 6px 10px; padding: 0 10px; border-left: 3px solid var(--warn-line); background: var(--warn-bg); border-radius: 4px; font-size: 13px; }
+  #notice summary { padding: 8px 0; cursor: pointer; }
+  #notice p { margin: 0 0 8px; }
   #status { margin: 8px 10px; padding: 12px; border-radius: 8px; background: #b3261e; color: #fff; font-weight: 600; }
-  #code { font: 14px/2.9 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
-  .ln { display: flex; padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .ln.target { background: #ffd54a55; }
-  .no { flex: none; width: 3.2em; text-align: right; padding-right: 8px; opacity: .5; -webkit-user-select: none; user-select: none; }
-  .src { flex: 1; min-width: 0; }
-  .tok { text-decoration: underline dotted #8888; text-underline-offset: 4px; cursor: pointer; }
-  .tok.sel { background: #4aa3ff66; border-radius: 3px; }
-  #sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 50vh; overflow: auto; z-index: 3; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: Canvas; border-top: 2px solid #4aa3ff; box-shadow: 0 -4px 16px #0004; }
-  #sheet-title { font: 600 17px ui-monospace, Menlo, monospace; }
-  #sheet button { display: block; width: 100%; min-height: var(--tap); margin: 6px 0; font-size: 16px; text-align: left; }
-  #sheet .usage { font: 13px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+  #code { font: 13.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; tab-size: 4; overflow-x: auto; -webkit-user-select: text; user-select: text; }
+  #lines { width: max-content; min-width: 100%; }
+  .wrap #lines { width: auto; }
+  .ln { display: flex; white-space: pre; padding-right: 12px; }
+  .wrap .ln { white-space: pre-wrap; overflow-wrap: break-word; }
+  .no { flex: none; box-sizing: border-box; width: 3.6em; position: sticky; left: 0; padding-right: 8px; margin-right: 8px; text-align: right; color: var(--muted); background: var(--bg); border-right: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
+  .src { flex: 1 0 auto; }
+  .wrap .src { flex: 1 1 0; min-width: 0; padding-left: calc((var(--ind, 0) + 2) * 1ch); text-indent: calc((var(--ind, 0) + 2) * -1ch); }
+  .ln.target, .ln.target .no { background: var(--tgt); }
+  .ln.target .no { box-shadow: inset 4px 0 0 var(--tgt-bar); }
+  .t-kw { color: var(--kw); } .t-str { color: var(--str); } .t-com { color: var(--com); font-style: italic; } .t-num { color: var(--num); }
+  .t-typ { color: var(--typ); } .t-fn { color: var(--fn); } .t-deco { color: var(--deco); } .t-lit { color: var(--lit); }
+  .tok { background: var(--sym); border-radius: 3px; cursor: pointer; }
+  .tok.sel { background: var(--sel); box-shadow: 0 0 0 1.5px var(--sel-ring); }
+  #sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 55vh; overflow: auto; z-index: 3; padding: 0 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 2px solid var(--accent); box-shadow: 0 -4px 16px #0004; }
+  #sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg); padding: 4px 0; }
+  #sheet-title { font: 600 17px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+  #sheet #sheet-close { flex: none; width: var(--tap); height: var(--tap); padding: 0; font-size: 22px; text-align: center; }
+  #sheet-note { margin: 2px 0 6px; }
+  #sheet-experimental { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  #sheet button { display: block; width: 100%; min-height: var(--tap); margin: 6px 0; text-align: left; }
+  #sheet #sheet-close { display: block; margin: 0; }
+  #sheet .usage { font: 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
 <header>
-  <div id="repo">loading…</div>
   <button id="back" type="button" disabled>← Back</button>
+  <button id="wrap" type="button" aria-pressed="true">Wrap: on</button>
+</header>
+<section id="pick">
+  <div id="repo">loading…</div>
   <select id="set" aria-label="Repository"></select>
   <select id="file" aria-label="File"></select>
-</header>
-<div id="notice" hidden></div>
+</section>
+<details id="notice" hidden><summary id="notice-summary"></summary><p id="notice-detail"></p></details>
 <div id="status" role="alert" hidden></div>
-<main id="code"></main>
-<aside id="sheet" hidden></aside>
+<main id="code" class="wrap"></main>
+<aside id="sheet" role="dialog" aria-label="Definition and usages" hidden></aside>
 <script src="reader.js"></script>
 </body>
 </html>
