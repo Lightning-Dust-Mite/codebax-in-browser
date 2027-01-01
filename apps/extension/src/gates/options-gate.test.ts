@@ -10,6 +10,7 @@ import {
   type OptionsBuild,
   optionsBuildProblems,
   optionsHtmlProblems,
+  PERMISSION_CALLS,
 } from "./options-gate.ts";
 
 const SCRIPT = "chunks/options-AbC123.js";
@@ -290,10 +291,16 @@ describe("the options sources in the tree", () => {
       expect(FORBIDDEN.exec(read(rel))).toBeNull();
     },
   );
-  it("entrypoints/options/main.ts uses no forbidden API besides the one approved send (CIB-227)", () => {
+  it("entrypoints/options/main.ts uses no forbidden API besides the one approved send (CIB-227) and the three permission calls (CIB-228)", () => {
     const src = read("entrypoints/options/main.ts");
     expect(chunkCallCounts(src).send).toBe(OPTIONS_SEND_ALLOWANCE);
-    expect(FORBIDDEN.exec(withoutAllowed(src, CHUNK_SEND, OPTIONS_SEND_ALLOWANCE))).toBeNull();
+    // Each of contains/request/remove is named exactly once, as the mount's adapter (ADR-0011 options gate).
+    for (const re of PERMISSION_CALLS) expect(src.match(re)?.length, String(re)).toBe(1);
+    const rest = PERMISSION_CALLS.reduce(
+      (acc, re) => withoutAllowed(acc, re, 1),
+      withoutAllowed(src, CHUNK_SEND, OPTIONS_SEND_ALLOWANCE),
+    );
+    expect(FORBIDDEN.exec(rest)).toBeNull();
   });
   it("the options document is static, with one relative module script", () => {
     const html = read("entrypoints/options/index.html");
