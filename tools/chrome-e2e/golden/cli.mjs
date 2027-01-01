@@ -351,7 +351,7 @@ async function g2(args, outDir, control) {
     language: args.lang ?? undefined,
     expect,
     screenshots: res.screenshots,
-    pythonBuild: py && !noEngine && chromeBin !== null && fs.existsSync(extSrc),
+    pythonBuild: py && !noEngine && fs.existsSync(extSrc),
   });
   return {
     results,
