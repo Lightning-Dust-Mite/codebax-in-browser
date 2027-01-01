@@ -31,7 +31,10 @@
   header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
   #pick { display: grid; gap: 8px; padding: 8px 10px 4px; }
   #repo { font-weight: 600; overflow-wrap: anywhere; }
-  #pick select { width: 100%; min-height: 44px; padding: 0 10px; text-overflow: ellipsis; }
+  /* Own arrow, so WebKit honours the 44px height (its native select ignores it); the picker itself stays the native one. */
+  #pick select { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; padding: 0 36px 0 12px; text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, var(--fg) 50%), linear-gradient(135deg, var(--fg) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
   #notice { margin: 6px 10px; padding: 0 10px; border-left: 3px solid var(--warn-line); background: var(--warn-bg); border-radius: 4px; font-size: 13px; }
   #notice summary { padding: 8px 0; cursor: pointer; }
   #notice p { margin: 0 0 8px; }
