@@ -406,3 +406,13 @@ describe("sign-out between reading the pending record and stamping its poll time
     expect(calls(s, "/auth/device/token")).toBe(0);
   });
 });
+
+describe("concurrent start", () => {
+  it("sends one start request and gives both callers the same view", async () => {
+    const s = setup();
+    const [a, b] = await Promise.all([s.signIn.start(), s.signIn.start()]);
+    expect(calls(s, "/auth/device/start")).toBe(1);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ state: "pending", userCode: "ABCD2345" });
+  });
+});
