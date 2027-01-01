@@ -302,6 +302,9 @@ export function judgeBuildRevisionShown(optionsReport, manifestRevision) {
   const shown = row?.detail?.revisions;
   if (!Array.isArray(shown) || shown.length === 0)
     return { status: "NOT_VERIFIED", reason: "the options journey report has no build-revision-line row", want };
+  const malformed = Number(row?.detail?.malformed ?? 0);
+  if (malformed > 0)
+    return { status: "FAIL", reason: `the options page shows ${malformed} malformed Build line(s)`, want, shown };
   if (shown.every((r) => r === null))
     return { status: "NOT_VERIFIED", reason: "the options page showed no Build line", want, shown };
   if (shown.every((r) => r === want)) return { status: "PASS", want, shown };
