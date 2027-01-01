@@ -18,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
 const EXT = path.join(REPO, "apps", "extension");
 const BUILT = path.join(EXT, ".output", "chrome-mv3");
+const STAMP = path.join(EXT, ".output", "eval-build-stamp.json"); // beside the build output, never inside the shipped folder
 const E2E = path.join(REPO, "tools", "chrome-e2e", "golden");
 const DEFAULT_CHROME = path.join(
   os.homedir(),
@@ -224,7 +225,21 @@ function revision() {
 
 const defaultOut = () => path.join(os.homedir(), ".cache", "codebax-eval", git("rev-parse", "--short", "HEAD"));
 
+export const readStamp = (file) => readJson(file);
+
+/** The stamp written by build() must describe the tree that is being packaged now, or the manifest would label a different revision. */
+export function assertStampMatches(stamp, rev) {
+  if (stamp === null) throw new Error("no build stamp: run build first (package refuses an unstamped build)");
+  if (stamp.cloudOriginUnset !== true) throw new Error("build stamp does not confirm CBX_CLOUD_API_ORIGIN was unset: rebuild");
+  if (stamp.sha !== rev.sha)
+    throw new Error(`build stamp revision ${stamp.sha} differs from the current revision ${rev.sha}: rebuild`);
+  if (stamp.dirty !== rev.dirty)
+    throw new Error(`build stamp dirty=${stamp.dirty} differs from the current tree dirty=${rev.dirty}: rebuild`);
+}
+
 export function build({ pyEngineDir = null } = {}) {
+  const rev = revision();
+  fs.rmSync(STAMP, { force: true }); // a failed build must leave no stamp behind
   const env = { ...process.env, PATH: `${path.join(EXT, "node_modules", ".bin")}${path.delimiter}${process.env.PATH}` };
   delete env.CBX_CLOUD_API_ORIGIN; // cloud off
   delete env.CODEBAX_REQUIRE_PY_ENGINE;
@@ -236,22 +251,34 @@ export function build({ pyEngineDir = null } = {}) {
   if (r.status !== 0) throw new Error(`extension build failed (exit ${r.status}); no package produced`);
   const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(BUILT, "manifest.json"), "utf8")));
   assertCloudOff(summary);
+  fs.writeFileSync(
+    STAMP,
+    `${JSON.stringify({ sha: rev.sha, dirty: rev.dirty, cloudOriginUnset: !("CBX_CLOUD_API_ORIGIN" in env) })}\n`,
+  );
   return summary;
 }
 
-export function packageBuild({ out, allowDirty = false, pyEngine = false }) {
-  const rev = revision();
+export function packageBuild({
+  out,
+  allowDirty = false,
+  pyEngine = false,
+  built = BUILT,
+  stampFile = STAMP,
+  rev = revision(),
+}) {
   if (rev.dirty && !allowDirty)
     throw new Error(
       "working tree is dirty: commit first, or pass --allow-dirty (the manifest then records dirty:true)",
     );
-  const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(BUILT, "manifest.json"), "utf8")));
+  const stamp = readStamp(stampFile);
+  assertStampMatches(stamp, rev);
+  const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(built, "manifest.json"), "utf8")));
   assertCloudOff(summary);
   const short = rev.sha.slice(0, 9);
   const unpacked = path.join(out, "unpacked");
   fs.rmSync(unpacked, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  fs.cpSync(BUILT, unpacked, { recursive: true });
+  fs.cpSync(built, unpacked, { recursive: true });
   const zip = path.join(out, `codebax-eval-${short}.zip`);
   zipDirectory(unpacked, zip);
   const evalManifest = {
@@ -264,6 +291,7 @@ export function packageBuild({ out, allowDirty = false, pyEngine = false }) {
     unpacked,
     treeSha256: treeSha256(unpacked),
     pyEngine,
+    buildStamp: stamp,
     manifest: summary,
     cloudOrigin: null,
   };
