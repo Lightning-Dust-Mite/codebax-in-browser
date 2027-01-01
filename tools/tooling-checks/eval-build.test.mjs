@@ -8,11 +8,13 @@ import test from "node:test";
 import {
   assertCloudOff,
   assertNodeVersion,
+  buildEnv,
   checkZip,
   dirtyFromPorcelain,
   egressPart,
   hostsFromNetlog,
   installText,
+  judgeBuildRevisionShown,
   judgeRequests,
   packageBuild,
   parseArgs,
@@ -20,6 +22,7 @@ import {
   readStamp,
   readZipEntries,
   requestsFromNetlog,
+  shortRevision,
   summarizeManifest,
   treeSha256,
   verify,
@@ -221,7 +224,7 @@ const fakeBuild = (stamp) => {
   if (stamp !== undefined) fs.writeFileSync(stampFile, JSON.stringify(stamp));
   return { built: path.join(root, "chrome-mv3"), stampFile, out: path.join(root, "out") };
 };
-const STAMP = { sha: SHA, dirty: false, cloudOriginUnset: true };
+const STAMP = { sha: SHA, dirty: false, cloudOriginUnset: true, buildRevision: "a".repeat(12) };
 const revOf = (o = {}) => ({ sha: SHA, branch: "b", dirty: false, ...o });
 
 test("readStamp returns null for a missing or unreadable stamp", () => {
@@ -247,6 +250,81 @@ test("packageBuild refuses a stamp whose revision or dirty flag differs from the
 test("packageBuild refuses a stamp that does not confirm the Cloud origin was unset", () => {
   const f = fakeBuild({ ...STAMP, cloudOriginUnset: false });
   assert.throws(() => packageBuild({ ...f, rev: revOf() }), /cloud/i);
+});
+
+test("packageBuild refuses a stamp whose build revision is missing or is not the current revision's first 12 digits", () => {
+  const { buildRevision: _omitted, ...legacy } = STAMP;
+  assert.throws(() => packageBuild({ ...fakeBuild(legacy), rev: revOf() }), /buildRevision/);
+  assert.throws(
+    () => packageBuild({ ...fakeBuild({ ...STAMP, buildRevision: "b".repeat(12) }), rev: revOf() }),
+    /buildRevision/,
+  );
+});
+
+test("buildEnv sets CBX_BUILD_REVISION to the first 12 digits of the sha and keeps the Cloud off", () => {
+  const sha = "4ca19efb4dcc0123456789abcdef0123456789ab";
+  assert.equal(shortRevision(sha), "4ca19efb4dcc");
+  const env = buildEnv(
+    {
+      PATH: "/bin",
+      CBX_CLOUD_API_ORIGIN: "https://x.example",
+      CBX_BUILD_REVISION: "stale",
+      CODEBAX_REQUIRE_PY_ENGINE: "1",
+    },
+    { sha },
+  );
+  assert.equal(env.CBX_BUILD_REVISION, "4ca19efb4dcc");
+  assert.equal("CBX_CLOUD_API_ORIGIN" in env, false);
+  assert.equal("CODEBAX_REQUIRE_PY_ENGINE" in env, false);
+  assert.equal(env.PATH, "/bin");
+  assert.equal(buildEnv({ CODEBAX_PY_ENGINE_DIR: "/x" }, { sha }).CODEBAX_PY_ENGINE_DIR, undefined);
+  assert.equal(buildEnv({}, { sha, pyEngineDir: "/e" }).CODEBAX_PY_ENGINE_DIR, "/e");
+});
+
+test("packageBuild records the build revision in eval-manifest.json and INSTALL.md tells the tester where to compare it", () => {
+  const f = fakeBuild(STAMP);
+  const m = packageBuild({ ...f, rev: revOf() });
+  assert.equal(m.buildRevision, "a".repeat(12));
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildRevision,
+    "a".repeat(12),
+  );
+  const text = fs.readFileSync(path.join(f.out, "INSTALL.md"), "utf8");
+  assert.match(text, /Extension options/);
+  assert.ok(text.includes(`Build ${"a".repeat(12)}`));
+  assert.match(text, /eval-manifest\.json/);
+});
+
+test("judgeBuildRevisionShown passes only the exact revision the manifest records", () => {
+  const rev = "4ca19efb4dcc0123456789abcdef0123456789ab";
+  const report = (revisions) => ({ rows: [{ id: "build-revision-line", result: "PASS", detail: { revisions } }] });
+  assert.equal(judgeBuildRevisionShown(report(["4ca19efb4dcc", "4ca19efb4dcc"]), rev).status, "PASS");
+  assert.equal(judgeBuildRevisionShown(report(["4ca19efb4dcc", "aaaaaaaaaaaa"]), rev).status, "FAIL");
+  assert.equal(judgeBuildRevisionShown(report(["aaaaaaaaaaaa"]), rev).status, "FAIL");
+  assert.equal(judgeBuildRevisionShown(report(["4ca19efb4dcc", null]), rev).status, "FAIL");
+});
+
+test("judgeBuildRevisionShown fails a Build line that is present but malformed (uppercase, longer, prefix, wrong word)", () => {
+  const rev = "4ca19efb4dcc0123456789abcdef0123456789ab";
+  const bad = (malformed) => ({
+    rows: [{ id: "build-revision-line", result: "FAIL", detail: { revisions: [null, null], malformed } }],
+  });
+  assert.equal(judgeBuildRevisionShown(bad(2), rev).status, "FAIL");
+  assert.equal(judgeBuildRevisionShown(bad(1), rev).status, "FAIL");
+  const clean = {
+    rows: [{ id: "build-revision-line", result: "PASS", detail: { revisions: [null, null], malformed: 0 } }],
+  };
+  assert.equal(judgeBuildRevisionShown(clean, rev).status, "NOT_VERIFIED");
+});
+
+test("judgeBuildRevisionShown is NOT_VERIFIED, never PASS, when the page shows no Build line or the report has no row", () => {
+  const rev = "4ca19efb4dcc0123456789abcdef0123456789ab";
+  const none = { rows: [{ id: "build-revision-line", result: "PASS", detail: { revisions: [null, null] } }] };
+  assert.equal(judgeBuildRevisionShown(none, rev).status, "NOT_VERIFIED");
+  assert.equal(judgeBuildRevisionShown({ rows: [] }, rev).status, "NOT_VERIFIED");
+  assert.equal(judgeBuildRevisionShown(null, rev).status, "NOT_VERIFIED");
+  const unjudged = { rows: [{ id: "build-revision-line", result: "FAIL", detail: "never judged" }] };
+  assert.equal(judgeBuildRevisionShown(unjudged, rev).status, "NOT_VERIFIED");
 });
 
 test("packageBuild with a matching stamp records the stamp values in eval-manifest.json", () => {

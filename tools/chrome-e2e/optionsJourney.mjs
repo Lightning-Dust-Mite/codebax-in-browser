@@ -3,6 +3,7 @@
 
 export const PLANNED = [
   "page-opened",
+  "build-revision-line",
   "lists-both-repositories",
   "latest-line-per-repository",
   "clear-buttons-named-per-repository",
@@ -70,6 +71,21 @@ export function judgeOpened(snaps) {
     launches: snaps.length,
     titles: snaps.map((s) => s?.title ?? null),
   });
+}
+
+/**
+ * CIB-45: the page's build line. `snaps[i].build` is the text of the `#build-revision` element, or null when the page has none (the default
+ * build renders nothing). PASS when every launch shows the same well-formed `Build <12 hex>` or every launch shows none; the revisions are
+ * recorded so eval-build's verify can compare them with the revision it stamped (absent there is NOT_VERIFIED, not PASS).
+ */
+export function judgeBuildRevision(snaps) {
+  const revisions = snaps.map((s) => {
+    const m = /^Build ([0-9a-f]{12})$/.exec(String(s?.build ?? ""));
+    return m === null ? null : m[1];
+  });
+  const malformed = snaps.filter((s, i) => s?.build != null && revisions[i] === null).length;
+  const same = revisions.every((r) => r === revisions[0]);
+  return row("build-revision-line", snaps.length > 0 && malformed === 0 && same, { revisions, malformed });
 }
 
 /** First launch, both repositories seeded: both listed, each with its latest line and its own named clear button. */

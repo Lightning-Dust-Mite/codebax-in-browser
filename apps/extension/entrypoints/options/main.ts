@@ -1,4 +1,5 @@
 import { createCloudOptIn, idbOptInStore } from "../../src/cloud/cloudOptIn";
+import { buildRevisionLine } from "../../src/options/buildRevision";
 import { cloudPanel } from "../../src/options/cloudPanel";
 import { renderOptions } from "../../src/options/view";
 import { type BudgetSetting, openBudgetSetting } from "../../src/store/budgetSetting";
@@ -24,6 +25,10 @@ async function withSetting<T>(run: (s: BudgetSetting) => Promise<T>): Promise<T>
 declare const __CODEBAX_CLOUD_HOST_PATTERN__: string | null | undefined;
 const CLOUD_HOST_PATTERN =
   typeof __CODEBAX_CLOUD_HOST_PATTERN__ === "undefined" ? null : __CODEBAX_CLOUD_HOST_PATTERN__;
+
+/** Replaced by the bundler (wxt.config.ts `define`): the 12-hex build revision of an evaluation build, or null. Not defined in unit tests. */
+declare const __CODEBAX_BUILD_REVISION__: string | null | undefined;
+const BUILD_REVISION = typeof __CODEBAX_BUILD_REVISION__ === "undefined" ? null : __CODEBAX_BUILD_REVISION__;
 
 const root = document.getElementById("app");
 if (root !== null) {
@@ -65,4 +70,6 @@ if (root !== null) {
     });
     root.after(cloudPanel(document, { optIn, send }).node);
   }
+  // CIB-45: an evaluation build names its revision in one footer line. With no revision nothing below exists in the built page.
+  if (BUILD_REVISION !== null) document.body.append(buildRevisionLine(document, BUILD_REVISION));
 }

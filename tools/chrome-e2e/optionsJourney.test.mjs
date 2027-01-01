@@ -4,6 +4,7 @@ import {
   buildReport,
   dayOf,
   expectedLatest,
+  judgeBuildRevision,
   judgeClearOne,
   judgeConfirmAll,
   judgeInventory,
@@ -105,6 +106,21 @@ test("judgeOpened fails a wrong title and an empty launch list", () => {
   assert.equal(judgeOpened([both(), both()]).result, "PASS");
   assert.equal(judgeOpened([both(), { ...both(), title: "x" }]).result, "FAIL");
   assert.equal(judgeOpened([]).result, "FAIL");
+});
+
+test("judgeBuildRevision records the build line of each launch and passes only a consistent, well-formed answer", () => {
+  const at = (build) => ({ ...both(), build });
+  const shown = judgeBuildRevision([at("Build 4ca19efb4dcc"), at("Build 4ca19efb4dcc")]);
+  assert.equal(shown.result, "PASS");
+  assert.deepEqual(shown.detail.revisions, ["4ca19efb4dcc", "4ca19efb4dcc"]);
+  const none = judgeBuildRevision([at(null), both()]);
+  assert.equal(none.result, "PASS");
+  assert.deepEqual(none.detail.revisions, [null, null]);
+  assert.equal(judgeBuildRevision([at("Build 4ca19efb4dcc"), at(null)]).result, "FAIL");
+  assert.equal(judgeBuildRevision([at("Build 4ca19efb4dcc"), at("Build aaaaaaaaaaaa")]).result, "FAIL");
+  assert.equal(judgeBuildRevision([at("Build 4ca19efb4d")]).result, "FAIL");
+  assert.equal(judgeBuildRevision([at("build 4ca19efb4dcc")]).result, "FAIL");
+  assert.equal(judgeBuildRevision([]).result, "FAIL");
 });
 
 const optionsReq = (launch, extra = {}) => ({
