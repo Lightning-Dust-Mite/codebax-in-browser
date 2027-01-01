@@ -45,7 +45,7 @@ describe("scrollToLine", () => {
   });
 });
 
-describe("with GitHub's sticky scope header present (live 2026-12-07)", () => {
+describe("with GitHub's sticky scope header present (live 2027-01-02)", () => {
   // Scrolled inside a function, GitHub adds a second `.react-code-lines` (one unnumbered row: the enclosing `def`). The jump Back to
   // line 16 was refused because two regions made the page "ambiguous".
   function withSticky() {
@@ -144,14 +144,50 @@ describe("reachLine (virtualised long file)", () => {
     const env = { raf: vi.fn(), scrollBy: vi.fn(), viewportHeight: () => 600 };
     reachLine(document, 16, d1, env);
     expect(d1).toHaveBeenCalledExactlyOnceWith(false);
-    const second = document.createElement("div");
-    second.className = "react-code-lines";
-    document.body.appendChild(second);
-    const d2 = vi.fn();
-    reachLine(document, 16, d2, env);
-    expect(d2).toHaveBeenCalledExactlyOnceWith(false);
+    empty.remove();
     expect(env.scrollBy).not.toHaveBeenCalled();
     expect(env.raf).not.toHaveBeenCalled();
+  });
+
+  it("two code regions that BOTH hold numbered rows are ambiguous: false, nothing scrolled", () => {
+    const mk = (): Element => {
+      const region = document.createElement("div");
+      region.className = "react-code-lines";
+      const row = document.createElement("div");
+      row.className = "react-file-line";
+      row.id = "LC16";
+      row.setAttribute("data-line-number", "16");
+      row.textContent = "x = 1";
+      region.appendChild(row);
+      document.body.appendChild(region);
+      return region;
+    };
+    const a = mk();
+    const b = mk();
+    const env = { raf: vi.fn(), scrollBy: vi.fn(), viewportHeight: () => 600 };
+    const done = vi.fn();
+    reachLine(document, 16, done, env);
+    expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    expect(env.scrollBy).not.toHaveBeenCalled();
+    expect(env.raf).not.toHaveBeenCalled();
+    a.remove();
+    b.remove();
+  });
+
+  it("an unnumbered decoy region with code-looking text never wins over the numbered one", () => {
+    const file = virtualFile({ from: 626 });
+    const decoy = document.createElement("div");
+    decoy.className = "react-code-lines";
+    const row = document.createElement("div");
+    row.className = "react-file-line";
+    row.textContent = "datetime_obj = match_to_datetime(datetime_match)";
+    decoy.appendChild(row);
+    document.body.appendChild(decoy);
+    const n = Number(file.region.children[3]?.id.slice(2));
+    const done = run(file, n);
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(file.scrolled.length).toBe(1);
+    decoy.remove();
   });
 
   it("invalid lines are refused without touching the page", () => {

@@ -148,7 +148,7 @@ describe("fails closed on an unknown DOM", () => {
     });
   });
   it("GitHub's sticky scope header (an unnumbered one-row copy of the enclosing `def`) is not a second code region", () => {
-    // Observed live 2026-12-07 (tomli _parser.py): scrolled inside a function, GitHub adds `#repos-sticky-header` holding its own
+    // Observed live 2027-01-02 (tomli _parser.py): scrolled inside a function, GitHub adds `#repos-sticky-header` holding its own
     // `.react-code-lines` with a single row that has no `LC<n>` id and no line number. It is a copy of a line, not another file.
     const d = loadFixture("blob-python.html");
     const main = d.querySelector(".react-code-lines") as Element;
