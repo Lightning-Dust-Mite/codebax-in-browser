@@ -1,0 +1,6412 @@
+{
+  "meta": {
+    "engine": {
+      "id": "pyright-codebax",
+      "pyright": "1.1.415"
+    },
+    "groundTruthTool": {
+      "jedi": "0.19.2",
+      "parso": "0.8.8",
+      "python": "3.12.10"
+    },
+    "label": "EXPERIMENTAL / LOCAL measurement, not a gate, not a support claim",
+    "policies": {
+      "agreed": "ground truth = occurrences on which Jedi and the AST resolver name the same symbol",
+      "agreed+single": "agreed, plus occurrences only Jedi resolves (the AST resolver abstains)"
+    },
+    "subjects": [
+      {
+        "groundTruth": {
+          "jediErrors": 0,
+          "labelsInSubjectFile": {
+            "agreed": 420,
+            "ambiguous": 3,
+            "external": 328,
+            "single": 4,
+            "unresolved": 44
+          },
+          "occurrencesInSnapshot": 1382,
+          "symbolsInSnapshot": 328
+        },
+        "id": "markupsafe",
+        "repo": "pallets/markupsafe",
+        "revision": "28ace20b140d15c083e1cbc163ee6b7778ba098c",
+        "shape": "classes, methods, attributes",
+        "snapshot": {
+          "completeClaimPossible": false,
+          "occurrences": {
+            "abstained": 204,
+            "abstainedByReason": {
+              "import-unresolved": 123,
+              "no-declaration": 81
+            },
+            "answered": 694,
+            "constructorToClass": 22,
+            "external": 484,
+            "multiDeclaration": 78,
+            "total": 1382
+          },
+          "pyFilesIndexed": 11,
+          "refCoverage": {
+            "abstained": 204,
+            "multi": 78,
+            "shardsComplete": 10,
+            "shardsOmittedCap": 0,
+            "shardsOmittedCodec": 0,
+            "shardsPartial": 0,
+            "symbols": 329,
+            "symbolsPartial": 0
+          }
+        },
+        "subjectFile": "src/markupsafe/__init__.py",
+        "subjectLines": 396,
+        "tag": "3.0.2"
+      },
+      {
+        "groundTruth": {
+          "jediErrors": 0,
+          "labelsInSubjectFile": {
+            "agreed": 611,
+            "ambiguous": 3,
+            "external": 209,
+            "single": 61,
+            "unresolved": 5
+          },
+          "occurrencesInSnapshot": 6690,
+          "symbolsInSnapshot": 1698
+        },
+        "id": "pluggy",
+        "repo": "pytest-dev/pluggy",
+        "revision": "f8aa4a009716a7994f2f6c1947d9fa69feccbdd5",
+        "shape": "imports from sibling modules, classes",
+        "snapshot": {
+          "completeClaimPossible": false,
+          "occurrences": {
+            "abstained": 1129,
+            "abstainedByReason": {
+              "import-unresolved": 249,
+              "no-declaration": 880
+            },
+            "answered": 4488,
+            "constructorToClass": 118,
+            "external": 1083,
+            "multiDeclaration": 415,
+            "total": 6700
+          },
+          "pyFilesIndexed": 29,
+          "refCoverage": {
+            "abstained": 1129,
+            "multi": 415,
+            "shardsComplete": 27,
+            "shardsOmittedCap": 0,
+            "shardsOmittedCodec": 0,
+            "shardsPartial": 0,
+            "symbols": 1709,
+            "symbolsPartial": 0
+          }
+        },
+        "subjectFile": "src/pluggy/_manager.py",
+        "subjectLines": 529,
+        "tag": "1.5.0"
+      },
+      {
+        "groundTruth": {
+          "jediErrors": 0,
+          "labelsInSubjectFile": {
+            "agreed": 445,
+            "external": 190,
+            "unresolved": 1
+          },
+          "occurrencesInSnapshot": 3172,
+          "symbolsInSnapshot": 430
+        },
+        "id": "idna",
+        "repo": "kjd/idna",
+        "revision": "729225d8b0c58bc66bb38d1d0faf281a757ece59",
+        "shape": "functions and module-level globals",
+        "snapshot": {
+          "completeClaimPossible": false,
+          "occurrences": {
+            "abstained": 18,
+            "abstainedByReason": {
+              "no-declaration": 18
+            },
+            "answered": 1833,
+            "constructorToClass": 36,
+            "external": 1330,
+            "multiDeclaration": 294,
+            "total": 3181
+          },
+          "pyFilesIndexed": 15,
+          "refCoverage": {
+            "abstained": 18,
+            "multi": 294,
+            "shardsComplete": 14,
+            "shardsOmittedCap": 0,
+            "shardsOmittedCodec": 0,
+            "shardsPartial": 0,
+            "symbols": 441,
+            "symbolsPartial": 0
+          }
+        },
+        "subjectFile": "idna/core.py",
+        "subjectLines": 438,
+        "tag": "v3.10"
+      }
+    ],
+    "ticket": "CIB-45"
+  },
+  "policies": {
+    "agreed": {
+      "overall": {
+        "definitions": {
+          "byKind": {
+            "attribute": {
+              "answered": 60,
+              "correct": 60,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 60,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "class": {
+              "answered": 95,
+              "correct": 95,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 95,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "function": {
+              "answered": 76,
+              "correct": 76,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 76,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "imported name": {
+              "answered": 15,
+              "correct": 15,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 15,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "method": {
+              "answered": 109,
+              "correct": 109,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 109,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "variable": {
+              "answered": 38,
+              "correct": 38,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 38,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "byRole": {
+            "decl": {
+              "answered": 139,
+              "correct": 139,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 139,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "import": {
+              "answered": 15,
+              "correct": 15,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 15,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "use": {
+              "answered": 239,
+              "correct": 239,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 239,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "overall": {
+            "answered": 393,
+            "correct": 393,
+            "noAnswer": {
+              "abstain": 0,
+              "external": 0,
+              "notListed": 0
+            },
+            "population": 393,
+            "precision": 1,
+            "recall": 1,
+            "wrong": 0
+          }
+        },
+        "occurrences": {
+          "excluded": {
+            "ambiguous (the two oracles disagree)": 6,
+            "external (builtin, stdlib or third party)": 727,
+            "local variable": 384,
+            "module reference": 25,
+            "parameter or keyword argument": 674,
+            "single oracle only (strict policy)": 65,
+            "unresolved by both oracles": 50
+          },
+          "extensionOnly": 0,
+          "population": 393,
+          "total": 2324
+        },
+        "outsidePopulationAnswers": {
+          "byReason": {
+            "external (builtin, stdlib or third party)": 1
+          },
+          "count": 1
+        },
+        "usages": {
+          "byKind": {
+            "attribute": {
+              "fn": 3,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.9388,
+              "tp": 46
+            },
+            "class": {
+              "fn": 171,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.4911,
+              "tp": 165
+            },
+            "function": {
+              "fn": 13,
+              "fp": 1,
+              "precision": 0.9942,
+              "recall": 0.929,
+              "tp": 170
+            },
+            "method": {
+              "fn": 1,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.9677,
+              "tp": 30
+            },
+            "variable": {
+              "fn": 0,
+              "fp": 0,
+              "precision": 1,
+              "recall": 1,
+              "tp": 44
+            }
+          },
+          "bySplit": {
+            "area": {
+              "other": {
+                "fn": 2,
+                "fp": 0,
+                "precision": null,
+                "recall": 0,
+                "tp": 0
+              },
+              "src": {
+                "fn": 3,
+                "fp": 1,
+                "precision": 0.9971,
+                "recall": 0.9912,
+                "tp": 338
+              },
+              "tests": {
+                "fn": 183,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.39,
+                "tp": 117
+              }
+            },
+            "file": {
+              "crossFile": {
+                "fn": 185,
+                "fp": 1,
+                "precision": 0.996,
+                "recall": 0.5727,
+                "tp": 248
+              },
+              "sameFile": {
+                "fn": 3,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.9857,
+                "tp": 207
+              }
+            }
+          },
+          "complete": {
+            "symbols": 0,
+            "withMissing": 0,
+            "withWrong": 0
+          },
+          "critical": [],
+          "excludedRows": {
+            "ambiguous": 10,
+            "unverified": 4
+          },
+          "fnByCause": {
+            "definition is right, usage row missing": 3,
+            "extension answer is abstain": 185
+          },
+          "fpByReason": {
+            "ground truth: outside the snapshot": 1
+          },
+          "noExtensionEntry": 0,
+          "overall": {
+            "fn": 188,
+            "fp": 1,
+            "precision": 0.9978,
+            "recall": 0.7076,
+            "tp": 455
+          },
+          "perSymbol": [],
+          "rawStates": {
+            "none": 0,
+            "partial": 88,
+            "unknown": 71,
+            "usages": 0
+          },
+          "states": {
+            "complete": 0,
+            "partial": 88,
+            "unknown": 71
+          },
+          "symbols": 159
+        }
+      },
+      "subjects": [
+        {
+          "definitions": {
+            "byKind": {
+              "attribute": {
+                "answered": 15,
+                "correct": 15,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 15,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "class": {
+                "answered": 21,
+                "correct": 21,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 21,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 6,
+                "correct": 6,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 6,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 1,
+                "correct": 1,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 1,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "method": {
+                "answered": 61,
+                "correct": 61,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 61,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 64,
+                "correct": 64,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 64,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 1,
+                "correct": 1,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 1,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 39,
+                "correct": 39,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 39,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 104,
+              "correct": 104,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 104,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [
+              "src/markupsafe/__init__.py#EscapeFormatter.escape: src/markupsafe/__init__.py:336:14 (definition is right, usage row missing)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:8:24 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:34:29 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:55:25 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:68:25 (extension answer is abstain)"
+            ],
+            "usageFp": [
+              "src/markupsafe/_native.py#_escape_inner: src/markupsafe/__init__.py:8:28 (ground truth: outside the snapshot)"
+            ]
+          },
+          "occurrences": {
+            "excluded": {
+              "ambiguous (the two oracles disagree)": 3,
+              "external (builtin, stdlib or third party)": 328,
+              "local variable": 60,
+              "module reference": 1,
+              "parameter or keyword argument": 255,
+              "single oracle only (strict policy)": 4,
+              "unresolved by both oracles": 44
+            },
+            "extensionOnly": 0,
+            "population": 104,
+            "total": 799
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {
+              "external (builtin, stdlib or third party)": 1
+            },
+            "count": 1
+          },
+          "policy": "agreed",
+          "subject": {
+            "file": "src/markupsafe/__init__.py",
+            "id": "markupsafe"
+          },
+          "usages": {
+            "byKind": {
+              "attribute": {
+                "fn": 3,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.75,
+                "tp": 9
+              },
+              "class": {
+                "fn": 65,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.1975,
+                "tp": 16
+              },
+              "function": {
+                "fn": 4,
+                "fp": 1,
+                "precision": 0.75,
+                "recall": 0.4286,
+                "tp": 3
+              },
+              "method": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 12
+              }
+            },
+            "bySplit": {
+              "area": {
+                "src": {
+                  "fn": 3,
+                  "fp": 1,
+                  "precision": 0.9756,
+                  "recall": 0.9302,
+                  "tp": 40
+                },
+                "tests": {
+                  "fn": 69,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 69,
+                  "fp": 1,
+                  "precision": 0.5,
+                  "recall": 0.0143,
+                  "tp": 1
+                },
+                "sameFile": {
+                  "fn": 3,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 0.9286,
+                  "tp": 39
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 3,
+              "unverified": 4
+            },
+            "fnByCause": {
+              "definition is right, usage row missing": 3,
+              "extension answer is abstain": 69
+            },
+            "fpByReason": {
+              "ground truth: outside the snapshot": 1
+            },
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 72,
+              "fp": 1,
+              "precision": 0.9756,
+              "recall": 0.3571,
+              "tp": 40
+            },
+            "perSymbol": [
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.escape",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.format_field",
+                "tp": 0
+              },
+              {
+                "fn": 65,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.058,
+                "refs": 69,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.__add__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__getitem__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__html__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__html_format__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__mod__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__mul__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__new__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__radd__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__repr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__rmul__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.capitalize",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.casefold",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.center",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 12,
+                "rows": 12,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.escape",
+                "tp": 12
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.expandtabs",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.format",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.format_map",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.join",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.ljust",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.lower",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.lstrip",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.partition",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.removeprefix",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.removesuffix",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.replace",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rjust",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rpartition",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rsplit",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rstrip",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.split",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.splitlines",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.strip",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.striptags",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.swapcase",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.title",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.translate",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.unescape",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.upper",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.zfill",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_HasHTML",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_HasHTML.__html__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__float__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__getitem__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__int__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__repr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__str__",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.75,
+                "refs": 4,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.escape",
+                "tp": 3
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.8333,
+                "refs": 6,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.obj",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_TPEscape",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_TPEscape.__call__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#__getattr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#escape",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#escape_silent",
+                "tp": 0
+              },
+              {
+                "fn": 4,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": 0,
+                "refs": 4,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#soft_str",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 1,
+                "kind": "function",
+                "precision": 0.5,
+                "recall": 1,
+                "refs": 1,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/markupsafe/_native.py#_escape_inner",
+                "tp": 1
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 13,
+              "unknown": 52,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 13,
+              "unknown": 52
+            },
+            "symbols": 65
+          }
+        },
+        {
+          "definitions": {
+            "byKind": {
+              "attribute": {
+                "answered": 45,
+                "correct": 45,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 45,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "class": {
+                "answered": 39,
+                "correct": 39,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 39,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 17,
+                "correct": 17,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 17,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 12,
+                "correct": 12,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 12,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "method": {
+                "answered": 48,
+                "correct": 48,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 48,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "variable": {
+                "answered": 20,
+                "correct": 20,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 20,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 50,
+                "correct": 50,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 50,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 12,
+                "correct": 12,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 12,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 119,
+                "correct": 119,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 119,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 181,
+              "correct": 181,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 181,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [
+              "src/pluggy/_callers.py#_multicall: testing/benchmark.py:10:29 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/benchmark.py:49:24 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/test_multicall.py:13:29 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/test_multicall.py:26:14 (extension answer is abstain)",
+              "src/pluggy/_hooks.py#HookCaller: testing/test_hookcaller.py:13:27 (extension answer is abstain)"
+            ],
+            "usageFp": []
+          },
+          "occurrences": {
+            "excluded": {
+              "ambiguous (the two oracles disagree)": 3,
+              "external (builtin, stdlib or third party)": 209,
+              "local variable": 144,
+              "module reference": 15,
+              "parameter or keyword argument": 271,
+              "single oracle only (strict policy)": 61,
+              "unresolved by both oracles": 5
+            },
+            "extensionOnly": 0,
+            "population": 181,
+            "total": 889
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {},
+            "count": 0
+          },
+          "policy": "agreed",
+          "subject": {
+            "file": "src/pluggy/_manager.py",
+            "id": "pluggy"
+          },
+          "usages": {
+            "byKind": {
+              "attribute": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 37
+              },
+              "class": {
+                "fn": 106,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.4392,
+                "tp": 83
+              },
+              "function": {
+                "fn": 9,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.5909,
+                "tp": 13
+              },
+              "method": {
+                "fn": 1,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.9474,
+                "tp": 18
+              },
+              "variable": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 28
+              }
+            },
+            "bySplit": {
+              "area": {
+                "other": {
+                  "fn": 2,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                },
+                "src": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 179
+                },
+                "tests": {
+                  "fn": 114,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 116,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 0.4082,
+                  "tp": 80
+                },
+                "sameFile": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 99
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 7,
+              "unverified": 0
+            },
+            "fnByCause": {
+              "extension answer is abstain": 116
+            },
+            "fpByReason": {},
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 116,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.6068,
+              "tp": 179
+            },
+            "perSymbol": [
+              {
+                "fn": 4,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 0.3333,
+                "refs": 6,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_callers.py#_multicall",
+                "tp": 2
+              },
+              {
+                "fn": 13,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.5185,
+                "refs": 27,
+                "rows": 15,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller",
+                "tp": 14
+              },
+              {
+                "fn": 7,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.6957,
+                "refs": 23,
+                "rows": 20,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl",
+                "tp": 16
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookRelay",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookimplOpts",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookspecOpts",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_HookImplFunction",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 6,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_Namespace",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 17,
+                "rows": 17,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_Plugin",
+                "tp": 17
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_SubsetHookCaller",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#normalize_hookimpl_opts",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#DistFacade",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__dir__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__getattr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#DistFacade._dist",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.project_name",
+                "tp": 0
+              },
+              {
+                "fn": 67,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.0147,
+                "refs": 68,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._hookexec",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._inner_hookexec",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 18,
+                "rows": 18,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._name2plugin",
+                "tp": 18
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._plugin_distinfo",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._verify_hook",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring.traced_hookexec",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring.undo",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookspecs",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.check_pending",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing.after",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing.before",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_canonical_name",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_hookcallers",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_name",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_plugin",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_plugins",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.has_plugin",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.hook",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.is_blocked",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.is_registered",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.list_name_plugin",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.list_plugin_distinfo",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.load_setuptools_entrypoints",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.parse_hookimpl_opts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.parse_hookspec_opts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.project_name",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.register",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.set_blocked",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.subset_hook_caller",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.trace",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.unblock",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.unregister",
+                "tp": 1
+              },
+              {
+                "fn": 12,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.3333,
+                "refs": 18,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError.plugin",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_AfterTrace",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_BeforeTrace",
+                "tp": 1
+              },
+              {
+                "fn": 5,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 0.375,
+                "refs": 8,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_formatdef",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_warn_for_function",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 16,
+                "rows": 16,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result",
+                "tp": 16
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result.from_call",
+                "tp": 1
+              },
+              {
+                "fn": 7,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.2222,
+                "refs": 9,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracer",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracerSub",
+                "tp": 3
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 45,
+              "unknown": 19,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 45,
+              "unknown": 19
+            },
+            "symbols": 64
+          }
+        },
+        {
+          "definitions": {
+            "byKind": {
+              "class": {
+                "answered": 35,
+                "correct": 35,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 35,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 53,
+                "correct": 53,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 53,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 2,
+                "correct": 2,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 2,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "variable": {
+                "answered": 18,
+                "correct": 18,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 18,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 25,
+                "correct": 25,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 25,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 2,
+                "correct": 2,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 2,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 81,
+                "correct": 81,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 81,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 108,
+              "correct": 108,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 108,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [],
+            "usageFp": []
+          },
+          "occurrences": {
+            "excluded": {
+              "external (builtin, stdlib or third party)": 190,
+              "local variable": 180,
+              "module reference": 9,
+              "parameter or keyword argument": 148,
+              "unresolved by both oracles": 1
+            },
+            "extensionOnly": 0,
+            "population": 108,
+            "total": 636
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {},
+            "count": 0
+          },
+          "policy": "agreed",
+          "subject": {
+            "file": "idna/core.py",
+            "id": "idna"
+          },
+          "usages": {
+            "byKind": {
+              "class": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 66
+              },
+              "function": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 154
+              },
+              "variable": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 16
+              }
+            },
+            "bySplit": {
+              "area": {
+                "src": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 119
+                },
+                "tests": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 117
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 167
+                },
+                "sameFile": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 69
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 0,
+              "unverified": 0
+            },
+            "fnByCause": {},
+            "fpByReason": {},
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 0,
+              "fp": 0,
+              "precision": 1,
+              "recall": 1,
+              "tp": 236
+            },
+            "perSymbol": [
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 14,
+                "rows": 14,
+                "state": "partial",
+                "symbol": "idna/core.py#IDNABidiError",
+                "tp": 14
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 44,
+                "rows": 44,
+                "state": "partial",
+                "symbol": "idna/core.py#IDNAError",
+                "tp": 44
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#InvalidCodepoint",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/core.py#InvalidCodepointContext",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/core.py#_alabel_prefix",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_combining_class",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#_is_script",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "idna/core.py#_punycode",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_unicode_dots_re",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#_unot",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_virama_combining_class",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#alabel",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 40,
+                "rows": 40,
+                "state": "partial",
+                "symbol": "idna/core.py#check_bidi",
+                "tp": 40
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 7,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "idna/core.py#check_hyphen_ok",
+                "tp": 7
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#check_initial_combiner",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#check_label",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#check_nfc",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 7,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "idna/core.py#decode",
+                "tp": 7
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 10,
+                "rows": 10,
+                "state": "partial",
+                "symbol": "idna/core.py#encode",
+                "tp": 10
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 6,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "idna/core.py#ulabel",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#uts46_remap",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_contextj",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 25,
+                "rows": 25,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_contexto",
+                "tp": 25
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_label_length",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_string_length",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#codepoint_classes",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#joining_types",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#scripts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 9,
+                "rows": 9,
+                "state": "partial",
+                "symbol": "idna/intranges.py#intranges_contain",
+                "tp": 9
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/uts46data.py#uts46data",
+                "tp": 3
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 30,
+              "unknown": 0,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 30,
+              "unknown": 0
+            },
+            "symbols": 30
+          }
+        }
+      ]
+    },
+    "agreed+single": {
+      "overall": {
+        "definitions": {
+          "byKind": {
+            "attribute": {
+              "answered": 105,
+              "correct": 105,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 105,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "class": {
+              "answered": 95,
+              "correct": 95,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 95,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "function": {
+              "answered": 78,
+              "correct": 78,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 78,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "imported name": {
+              "answered": 15,
+              "correct": 15,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 15,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "method": {
+              "answered": 125,
+              "correct": 125,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 125,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "variable": {
+              "answered": 38,
+              "correct": 38,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 38,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "byRole": {
+            "decl": {
+              "answered": 139,
+              "correct": 139,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 139,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "import": {
+              "answered": 15,
+              "correct": 15,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 15,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            },
+            "use": {
+              "answered": 302,
+              "correct": 302,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 302,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "overall": {
+            "answered": 456,
+            "correct": 456,
+            "noAnswer": {
+              "abstain": 0,
+              "external": 0,
+              "notListed": 0
+            },
+            "population": 456,
+            "precision": 1,
+            "recall": 1,
+            "wrong": 0
+          }
+        },
+        "occurrences": {
+          "excluded": {
+            "ambiguous (the two oracles disagree)": 6,
+            "external (builtin, stdlib or third party)": 727,
+            "local variable": 384,
+            "module reference": 25,
+            "parameter or keyword argument": 676,
+            "unresolved by both oracles": 50
+          },
+          "extensionOnly": 0,
+          "population": 456,
+          "total": 2324
+        },
+        "outsidePopulationAnswers": {
+          "byReason": {
+            "external (builtin, stdlib or third party)": 1
+          },
+          "count": 1
+        },
+        "usages": {
+          "byKind": {
+            "attribute": {
+              "fn": 99,
+              "fp": 6,
+              "precision": 0.9589,
+              "recall": 0.5858,
+              "tp": 140
+            },
+            "class": {
+              "fn": 171,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.4911,
+              "tp": 165
+            },
+            "function": {
+              "fn": 14,
+              "fp": 1,
+              "precision": 0.9942,
+              "recall": 0.9247,
+              "tp": 172
+            },
+            "method": {
+              "fn": 248,
+              "fp": 0,
+              "precision": 1,
+              "recall": 0.1706,
+              "tp": 51
+            },
+            "variable": {
+              "fn": 0,
+              "fp": 0,
+              "precision": 1,
+              "recall": 1,
+              "tp": 44
+            }
+          },
+          "bySplit": {
+            "area": {
+              "other": {
+                "fn": 10,
+                "fp": 0,
+                "precision": null,
+                "recall": 0,
+                "tp": 0
+              },
+              "src": {
+                "fn": 4,
+                "fp": 7,
+                "precision": 0.9848,
+                "recall": 0.9913,
+                "tp": 455
+              },
+              "tests": {
+                "fn": 518,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.1843,
+                "tp": 117
+              }
+            },
+            "file": {
+              "crossFile": {
+                "fn": 528,
+                "fp": 1,
+                "precision": 0.9969,
+                "recall": 0.3759,
+                "tp": 318
+              },
+              "sameFile": {
+                "fn": 4,
+                "fp": 6,
+                "precision": 0.9769,
+                "recall": 0.9845,
+                "tp": 254
+              }
+            }
+          },
+          "complete": {
+            "symbols": 0,
+            "withMissing": 0,
+            "withWrong": 0
+          },
+          "critical": [],
+          "excludedRows": {
+            "ambiguous": 10,
+            "unverified": 0
+          },
+          "fnByCause": {
+            "definition is right, usage row missing": 4,
+            "extension answer is abstain": 528
+          },
+          "fpByReason": {
+            "ground truth: outside the snapshot": 1,
+            "ground truth: unresolved": 6
+          },
+          "noExtensionEntry": 0,
+          "overall": {
+            "fn": 532,
+            "fp": 7,
+            "precision": 0.9879,
+            "recall": 0.5181,
+            "tp": 572
+          },
+          "perSymbol": [],
+          "rawStates": {
+            "none": 0,
+            "partial": 112,
+            "unknown": 71,
+            "usages": 0
+          },
+          "states": {
+            "complete": 0,
+            "partial": 112,
+            "unknown": 71
+          },
+          "symbols": 183
+        }
+      },
+      "subjects": [
+        {
+          "definitions": {
+            "byKind": {
+              "attribute": {
+                "answered": 15,
+                "correct": 15,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 15,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "class": {
+                "answered": 21,
+                "correct": 21,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 21,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 8,
+                "correct": 8,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 8,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 1,
+                "correct": 1,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 1,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "method": {
+                "answered": 63,
+                "correct": 63,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 63,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 64,
+                "correct": 64,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 64,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 1,
+                "correct": 1,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 1,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 43,
+                "correct": 43,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 43,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 108,
+              "correct": 108,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 108,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [
+              "src/markupsafe/__init__.py#EscapeFormatter.escape: src/markupsafe/__init__.py:336:14 (definition is right, usage row missing)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:8:24 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:34:29 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:55:25 (extension answer is abstain)",
+              "src/markupsafe/__init__.py#Markup: tests/test_escape.py:68:25 (extension answer is abstain)"
+            ],
+            "usageFp": [
+              "src/markupsafe/_native.py#_escape_inner: src/markupsafe/__init__.py:8:28 (ground truth: outside the snapshot)"
+            ]
+          },
+          "occurrences": {
+            "excluded": {
+              "ambiguous (the two oracles disagree)": 3,
+              "external (builtin, stdlib or third party)": 328,
+              "local variable": 60,
+              "module reference": 1,
+              "parameter or keyword argument": 255,
+              "unresolved by both oracles": 44
+            },
+            "extensionOnly": 0,
+            "population": 108,
+            "total": 799
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {
+              "external (builtin, stdlib or third party)": 1
+            },
+            "count": 1
+          },
+          "policy": "agreed+single",
+          "subject": {
+            "file": "src/markupsafe/__init__.py",
+            "id": "markupsafe"
+          },
+          "usages": {
+            "byKind": {
+              "attribute": {
+                "fn": 3,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.75,
+                "tp": 9
+              },
+              "class": {
+                "fn": 65,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.1975,
+                "tp": 16
+              },
+              "function": {
+                "fn": 5,
+                "fp": 1,
+                "precision": 0.8333,
+                "recall": 0.5,
+                "tp": 5
+              },
+              "method": {
+                "fn": 20,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.4118,
+                "tp": 14
+              }
+            },
+            "bySplit": {
+              "area": {
+                "src": {
+                  "fn": 3,
+                  "fp": 1,
+                  "precision": 0.9778,
+                  "recall": 0.9362,
+                  "tp": 44
+                },
+                "tests": {
+                  "fn": 90,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 90,
+                  "fp": 1,
+                  "precision": 0.75,
+                  "recall": 0.0323,
+                  "tp": 3
+                },
+                "sameFile": {
+                  "fn": 3,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 0.9318,
+                  "tp": 41
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 3,
+              "unverified": 0
+            },
+            "fnByCause": {
+              "definition is right, usage row missing": 3,
+              "extension answer is abstain": 90
+            },
+            "fpByReason": {
+              "ground truth: outside the snapshot": 1
+            },
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 93,
+              "fp": 1,
+              "precision": 0.9778,
+              "recall": 0.3212,
+              "tp": 44
+            },
+            "perSymbol": [
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.escape",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#EscapeFormatter.format_field",
+                "tp": 0
+              },
+              {
+                "fn": 65,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.058,
+                "refs": 69,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.__add__",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__getitem__",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__html__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__html_format__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__mod__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__mul__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__new__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__radd__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__repr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__rmul__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.capitalize",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.casefold",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.center",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 12,
+                "rows": 12,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.escape",
+                "tp": 12
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.expandtabs",
+                "tp": 0
+              },
+              {
+                "fn": 10,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 10,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.format",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.format_map",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.join",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.ljust",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.lower",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.lstrip",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.partition",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.removeprefix",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.removesuffix",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.replace",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rjust",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rpartition",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rsplit",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.rstrip",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.split",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.splitlines",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.strip",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.striptags",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.swapcase",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.title",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.translate",
+                "tp": 0
+              },
+              {
+                "fn": 4,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.2,
+                "refs": 5,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#Markup.unescape",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.upper",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#Markup.zfill",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_HasHTML",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_HasHTML.__html__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__float__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__getitem__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__int__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__repr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__slots__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.__str__",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.75,
+                "refs": 4,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.escape",
+                "tp": 3
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.8333,
+                "refs": 6,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_MarkupEscapeHelper.obj",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#_TPEscape",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#_TPEscape.__call__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#__getattr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/markupsafe/__init__.py#escape",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#escape_silent",
+                "tp": 0
+              },
+              {
+                "fn": 4,
+                "fp": 0,
+                "kind": "function",
+                "precision": null,
+                "recall": 0,
+                "refs": 4,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/markupsafe/__init__.py#soft_str",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 1,
+                "kind": "function",
+                "precision": 0.75,
+                "recall": 0.75,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/markupsafe/_native.py#_escape_inner",
+                "tp": 3
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 13,
+              "unknown": 52,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 13,
+              "unknown": 52
+            },
+            "symbols": 65
+          }
+        },
+        {
+          "definitions": {
+            "byKind": {
+              "attribute": {
+                "answered": 90,
+                "correct": 90,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 90,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "class": {
+                "answered": 39,
+                "correct": 39,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 39,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 17,
+                "correct": 17,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 17,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 12,
+                "correct": 12,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 12,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "method": {
+                "answered": 62,
+                "correct": 62,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 62,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "variable": {
+                "answered": 20,
+                "correct": 20,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 20,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 50,
+                "correct": 50,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 50,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 12,
+                "correct": 12,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 12,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 178,
+                "correct": 178,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 178,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 240,
+              "correct": 240,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 240,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [
+              "src/pluggy/_callers.py#_multicall: testing/benchmark.py:10:29 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/benchmark.py:49:24 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/test_multicall.py:13:29 (extension answer is abstain)",
+              "src/pluggy/_callers.py#_multicall: testing/test_multicall.py:26:14 (extension answer is abstain)",
+              "src/pluggy/_hooks.py#HookCaller: testing/test_hookcaller.py:13:27 (extension answer is abstain)"
+            ],
+            "usageFp": [
+              "src/pluggy/_hooks.py#HookImpl.hookwrapper: src/pluggy/_hooks.py:456:23 (ground truth: unresolved)",
+              "src/pluggy/_hooks.py#HookImpl.hookwrapper: src/pluggy/_hooks.py:567:31 (ground truth: unresolved)",
+              "src/pluggy/_hooks.py#HookImpl.plugin: src/pluggy/_hooks.py:444:23 (ground truth: unresolved)",
+              "src/pluggy/_hooks.py#HookImpl.plugin: src/pluggy/_hooks.py:622:21 (ground truth: unresolved)",
+              "src/pluggy/_hooks.py#HookImpl.wrapper: src/pluggy/_hooks.py:456:45 (ground truth: unresolved)"
+            ]
+          },
+          "occurrences": {
+            "excluded": {
+              "ambiguous (the two oracles disagree)": 3,
+              "external (builtin, stdlib or third party)": 209,
+              "local variable": 144,
+              "module reference": 15,
+              "parameter or keyword argument": 273,
+              "unresolved by both oracles": 5
+            },
+            "extensionOnly": 0,
+            "population": 240,
+            "total": 889
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {},
+            "count": 0
+          },
+          "policy": "agreed+single",
+          "subject": {
+            "file": "src/pluggy/_manager.py",
+            "id": "pluggy"
+          },
+          "usages": {
+            "byKind": {
+              "attribute": {
+                "fn": 96,
+                "fp": 6,
+                "precision": 0.9562,
+                "recall": 0.5771,
+                "tp": 131
+              },
+              "class": {
+                "fn": 106,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.4392,
+                "tp": 83
+              },
+              "function": {
+                "fn": 9,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.5909,
+                "tp": 13
+              },
+              "method": {
+                "fn": 228,
+                "fp": 0,
+                "precision": 1,
+                "recall": 0.1396,
+                "tp": 37
+              },
+              "variable": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 28
+              }
+            },
+            "bySplit": {
+              "area": {
+                "other": {
+                  "fn": 10,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                },
+                "src": {
+                  "fn": 1,
+                  "fp": 6,
+                  "precision": 0.9799,
+                  "recall": 0.9966,
+                  "tp": 292
+                },
+                "tests": {
+                  "fn": 428,
+                  "fp": 0,
+                  "precision": null,
+                  "recall": 0,
+                  "tp": 0
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 438,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 0.2526,
+                  "tp": 148
+                },
+                "sameFile": {
+                  "fn": 1,
+                  "fp": 6,
+                  "precision": 0.96,
+                  "recall": 0.9931,
+                  "tp": 144
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 7,
+              "unverified": 0
+            },
+            "fnByCause": {
+              "definition is right, usage row missing": 1,
+              "extension answer is abstain": 438
+            },
+            "fpByReason": {
+              "ground truth: unresolved": 6
+            },
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 439,
+              "fp": 6,
+              "precision": 0.9799,
+              "recall": 0.3995,
+              "tp": 292
+            },
+            "perSymbol": [
+              {
+                "fn": 4,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 0.3333,
+                "refs": 6,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_callers.py#_multicall",
+                "tp": 2
+              },
+              {
+                "fn": 13,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.5185,
+                "refs": 27,
+                "rows": 15,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller",
+                "tp": 14
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller._add_hookimpl",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller._maybe_apply_history",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller._remove_plugin",
+                "tp": 1
+              },
+              {
+                "fn": 28,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.0667,
+                "refs": 30,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.get_hookimpls",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.has_spec",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.is_historic",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 12,
+                "rows": 12,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.name",
+                "tp": 12
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.set_specification",
+                "tp": 2
+              },
+              {
+                "fn": 7,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.7308,
+                "refs": 26,
+                "rows": 19,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookCaller.spec",
+                "tp": 19
+              },
+              {
+                "fn": 7,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.6957,
+                "refs": 23,
+                "rows": 20,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl",
+                "tp": 16
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.argnames",
+                "tp": 5
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.9167,
+                "refs": 12,
+                "rows": 11,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.function",
+                "tp": 11
+              },
+              {
+                "fn": 3,
+                "fp": 2,
+                "kind": "attribute",
+                "precision": 0.75,
+                "recall": 0.6667,
+                "refs": 9,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.hookwrapper",
+                "tp": 6
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.6667,
+                "refs": 3,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.optionalhook",
+                "tp": 2
+              },
+              {
+                "fn": 1,
+                "fp": 2,
+                "kind": "attribute",
+                "precision": 0.8,
+                "recall": 0.8889,
+                "refs": 9,
+                "rows": 10,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.plugin",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 7,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.plugin_name",
+                "tp": 7
+              },
+              {
+                "fn": 3,
+                "fp": 2,
+                "kind": "attribute",
+                "precision": 0.75,
+                "recall": 0.6667,
+                "refs": 9,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookImpl.wrapper",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookRelay",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 4,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookSpec.argnames",
+                "tp": 4
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookSpec.warn_on_impl",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookSpec.warn_on_impl_args",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookimplOpts",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#HookspecOpts",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_HookImplFunction",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 6,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_Namespace",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 17,
+                "rows": 17,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_Plugin",
+                "tp": 17
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#_SubsetHookCaller",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_hooks.py#normalize_hookimpl_opts",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#DistFacade",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__dir__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__getattr__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#DistFacade._dist",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#DistFacade.project_name",
+                "tp": 0
+              },
+              {
+                "fn": 67,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.0147,
+                "refs": 68,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._hookexec",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._inner_hookexec",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 18,
+                "rows": 18,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._name2plugin",
+                "tp": 18
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._plugin_distinfo",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager._verify_hook",
+                "tp": 2
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring.traced_hookexec",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookcall_monitoring.undo",
+                "tp": 1
+              },
+              {
+                "fn": 40,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 40,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.add_hookspecs",
+                "tp": 0
+              },
+              {
+                "fn": 2,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 2,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.check_pending",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing.after",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.enable_tracing.before",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_canonical_name",
+                "tp": 1
+              },
+              {
+                "fn": 6,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.1429,
+                "refs": 7,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_hookcallers",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_name",
+                "tp": 2
+              },
+              {
+                "fn": 6,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.3333,
+                "refs": 9,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_plugin",
+                "tp": 3
+              },
+              {
+                "fn": 9,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 9,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.get_plugins",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.has_plugin",
+                "tp": 0
+              },
+              {
+                "fn": 54,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.129,
+                "refs": 62,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.hook",
+                "tp": 8
+              },
+              {
+                "fn": 5,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.1667,
+                "refs": 6,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.is_blocked",
+                "tp": 1
+              },
+              {
+                "fn": 11,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 11,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.is_registered",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.list_name_plugin",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 1,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.list_plugin_distinfo",
+                "tp": 0
+              },
+              {
+                "fn": 3,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 3,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.load_setuptools_entrypoints",
+                "tp": 0
+              },
+              {
+                "fn": 1,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.5,
+                "refs": 2,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.parse_hookimpl_opts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.parse_hookspec_opts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.project_name",
+                "tp": 3
+              },
+              {
+                "fn": 92,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.0108,
+                "refs": 93,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.register",
+                "tp": 1
+              },
+              {
+                "fn": 2,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 2,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.set_blocked",
+                "tp": 0
+              },
+              {
+                "fn": 3,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 3,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.subset_hook_caller",
+                "tp": 0
+              },
+              {
+                "fn": 6,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.1429,
+                "refs": 7,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.trace",
+                "tp": 1
+              },
+              {
+                "fn": 3,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": 0,
+                "refs": 3,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginManager.unblock",
+                "tp": 0
+              },
+              {
+                "fn": 8,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.1111,
+                "refs": 9,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginManager.unregister",
+                "tp": 1
+              },
+              {
+                "fn": 12,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.3333,
+                "refs": 18,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError.__init__",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": null,
+                "recall": null,
+                "refs": 0,
+                "rows": 0,
+                "state": "unknown",
+                "symbol": "src/pluggy/_manager.py#PluginValidationError.plugin",
+                "tp": 0
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_AfterTrace",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_BeforeTrace",
+                "tp": 1
+              },
+              {
+                "fn": 5,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 0.375,
+                "refs": 8,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_formatdef",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_manager.py#_warn_for_function",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 16,
+                "rows": 16,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result",
+                "tp": 16
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result.exception",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result.from_call",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_result.py#Result.get_result",
+                "tp": 3
+              },
+              {
+                "fn": 7,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 0.2222,
+                "refs": 9,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracer",
+                "tp": 2
+              },
+              {
+                "fn": 3,
+                "fp": 0,
+                "kind": "method",
+                "precision": 1,
+                "recall": 0.4,
+                "refs": 5,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracer.get",
+                "tp": 2
+              },
+              {
+                "fn": 9,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.25,
+                "refs": 12,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracer.indent",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 4,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracerSub",
+                "tp": 3
+              },
+              {
+                "fn": 11,
+                "fp": 0,
+                "kind": "attribute",
+                "precision": 1,
+                "recall": 0.3125,
+                "refs": 16,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "src/pluggy/_tracing.py#TagTracerSub.root",
+                "tp": 5
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 69,
+              "unknown": 19,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 69,
+              "unknown": 19
+            },
+            "symbols": 88
+          }
+        },
+        {
+          "definitions": {
+            "byKind": {
+              "class": {
+                "answered": 35,
+                "correct": 35,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 35,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "function": {
+                "answered": 53,
+                "correct": 53,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 53,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "imported name": {
+                "answered": 2,
+                "correct": 2,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 2,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "variable": {
+                "answered": 18,
+                "correct": 18,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 18,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "byRole": {
+              "decl": {
+                "answered": 25,
+                "correct": 25,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 25,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "import": {
+                "answered": 2,
+                "correct": 2,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 2,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              },
+              "use": {
+                "answered": 81,
+                "correct": 81,
+                "noAnswer": {
+                  "abstain": 0,
+                  "external": 0,
+                  "notListed": 0
+                },
+                "population": 81,
+                "precision": 1,
+                "recall": 1,
+                "wrong": 0
+              }
+            },
+            "overall": {
+              "answered": 108,
+              "correct": 108,
+              "noAnswer": {
+                "abstain": 0,
+                "external": 0,
+                "notListed": 0
+              },
+              "population": 108,
+              "precision": 1,
+              "recall": 1,
+              "wrong": 0
+            }
+          },
+          "examples": {
+            "definitionMissed": [],
+            "definitionWrong": [],
+            "usageFn": [],
+            "usageFp": []
+          },
+          "occurrences": {
+            "excluded": {
+              "external (builtin, stdlib or third party)": 190,
+              "local variable": 180,
+              "module reference": 9,
+              "parameter or keyword argument": 148,
+              "unresolved by both oracles": 1
+            },
+            "extensionOnly": 0,
+            "population": 108,
+            "total": 636
+          },
+          "outsidePopulationAnswers": {
+            "byReason": {},
+            "count": 0
+          },
+          "policy": "agreed+single",
+          "subject": {
+            "file": "idna/core.py",
+            "id": "idna"
+          },
+          "usages": {
+            "byKind": {
+              "class": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 66
+              },
+              "function": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 154
+              },
+              "variable": {
+                "fn": 0,
+                "fp": 0,
+                "precision": 1,
+                "recall": 1,
+                "tp": 16
+              }
+            },
+            "bySplit": {
+              "area": {
+                "src": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 119
+                },
+                "tests": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 117
+                }
+              },
+              "file": {
+                "crossFile": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 167
+                },
+                "sameFile": {
+                  "fn": 0,
+                  "fp": 0,
+                  "precision": 1,
+                  "recall": 1,
+                  "tp": 69
+                }
+              }
+            },
+            "complete": {
+              "symbols": 0,
+              "withMissing": 0,
+              "withWrong": 0
+            },
+            "critical": [],
+            "excludedRows": {
+              "ambiguous": 0,
+              "unverified": 0
+            },
+            "fnByCause": {},
+            "fpByReason": {},
+            "noExtensionEntry": 0,
+            "overall": {
+              "fn": 0,
+              "fp": 0,
+              "precision": 1,
+              "recall": 1,
+              "tp": 236
+            },
+            "perSymbol": [
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 14,
+                "rows": 14,
+                "state": "partial",
+                "symbol": "idna/core.py#IDNABidiError",
+                "tp": 14
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 44,
+                "rows": 44,
+                "state": "partial",
+                "symbol": "idna/core.py#IDNAError",
+                "tp": 44
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#InvalidCodepoint",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "class",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/core.py#InvalidCodepointContext",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/core.py#_alabel_prefix",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_combining_class",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#_is_script",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "idna/core.py#_punycode",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_unicode_dots_re",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#_unot",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#_virama_combining_class",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#alabel",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 40,
+                "rows": 40,
+                "state": "partial",
+                "symbol": "idna/core.py#check_bidi",
+                "tp": 40
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 7,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "idna/core.py#check_hyphen_ok",
+                "tp": 7
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#check_initial_combiner",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#check_label",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#check_nfc",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 7,
+                "rows": 7,
+                "state": "partial",
+                "symbol": "idna/core.py#decode",
+                "tp": 7
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 10,
+                "rows": 10,
+                "state": "partial",
+                "symbol": "idna/core.py#encode",
+                "tp": 10
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 6,
+                "rows": 6,
+                "state": "partial",
+                "symbol": "idna/core.py#ulabel",
+                "tp": 6
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#uts46_remap",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 8,
+                "rows": 8,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_contextj",
+                "tp": 8
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 25,
+                "rows": 25,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_contexto",
+                "tp": 25
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 5,
+                "rows": 5,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_label_length",
+                "tp": 5
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/core.py#valid_string_length",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#codepoint_classes",
+                "tp": 3
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 2,
+                "rows": 2,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#joining_types",
+                "tp": 2
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 1,
+                "rows": 1,
+                "state": "partial",
+                "symbol": "idna/idnadata.py#scripts",
+                "tp": 1
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "function",
+                "precision": 1,
+                "recall": 1,
+                "refs": 9,
+                "rows": 9,
+                "state": "partial",
+                "symbol": "idna/intranges.py#intranges_contain",
+                "tp": 9
+              },
+              {
+                "fn": 0,
+                "fp": 0,
+                "kind": "variable",
+                "precision": 1,
+                "recall": 1,
+                "refs": 3,
+                "rows": 3,
+                "state": "partial",
+                "symbol": "idna/uts46data.py#uts46data",
+                "tp": 3
+              }
+            ],
+            "rawStates": {
+              "none": 0,
+              "partial": 30,
+              "unknown": 0,
+              "usages": 0
+            },
+            "states": {
+              "complete": 0,
+              "partial": 30,
+              "unknown": 0
+            },
+            "symbols": 30
+          }
+        }
+      ]
+    }
+  }
+}
