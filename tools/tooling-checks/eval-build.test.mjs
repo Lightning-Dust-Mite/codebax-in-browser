@@ -304,6 +304,19 @@ test("judgeBuildRevisionShown passes only the exact revision the manifest record
   assert.equal(judgeBuildRevisionShown(report(["4ca19efb4dcc", null]), rev).status, "FAIL");
 });
 
+test("judgeBuildRevisionShown fails a Build line that is present but malformed (uppercase, longer, prefix, wrong word)", () => {
+  const rev = "4ca19efb4dcc0123456789abcdef0123456789ab";
+  const bad = (malformed) => ({
+    rows: [{ id: "build-revision-line", result: "FAIL", detail: { revisions: [null, null], malformed } }],
+  });
+  assert.equal(judgeBuildRevisionShown(bad(2), rev).status, "FAIL");
+  assert.equal(judgeBuildRevisionShown(bad(1), rev).status, "FAIL");
+  const clean = {
+    rows: [{ id: "build-revision-line", result: "PASS", detail: { revisions: [null, null], malformed: 0 } }],
+  };
+  assert.equal(judgeBuildRevisionShown(clean, rev).status, "NOT_VERIFIED");
+});
+
 test("judgeBuildRevisionShown is NOT_VERIFIED, never PASS, when the page shows no Build line or the report has no row", () => {
   const rev = "4ca19efb4dcc0123456789abcdef0123456789ab";
   const none = { rows: [{ id: "build-revision-line", result: "PASS", detail: { revisions: [null, null] } }] };
