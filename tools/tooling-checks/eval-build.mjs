@@ -277,11 +277,46 @@ const defaultOut = () => path.join(os.homedir(), ".cache", "codebax-eval", git("
 
 export const readStamp = (file) => readJson(file);
 
+/** The 12-hex revision an eval build shows on its options page: the first 12 digits of the git sha it stamps (CIB-45). */
+export const shortRevision = (sha) => sha.slice(0, 12);
+
+/** The environment of the production build: Cloud unset, the optional engine inputs set or cleared, and the revision the page will show. */
+export function buildEnv(base, { sha, pyEngineDir = null }) {
+  const env = { ...base };
+  delete env.CBX_CLOUD_API_ORIGIN; // cloud off
+  delete env.CODEBAX_REQUIRE_PY_ENGINE;
+  if (pyEngineDir) env.CODEBAX_PY_ENGINE_DIR = pyEngineDir;
+  else delete env.CODEBAX_PY_ENGINE_DIR;
+  env.CBX_BUILD_REVISION = shortRevision(sha);
+  return env;
+}
+
+/**
+ * Judges the options page's build line from the options-journey report of a verify run. The row `build-revision-line` carries one shown
+ * revision (or null) per launch; PASS only when every launch shows exactly the revision the manifest records, FAIL on any other value,
+ * NOT_VERIFIED when the page showed none or the report has no such row (an older harness).
+ */
+export function judgeBuildRevisionShown(optionsReport, manifestRevision) {
+  const want = shortRevision(String(manifestRevision ?? ""));
+  const row = (optionsReport?.rows ?? []).find((r) => r.id === "build-revision-line");
+  const shown = row?.detail?.revisions;
+  if (!Array.isArray(shown) || shown.length === 0)
+    return { status: "NOT_VERIFIED", reason: "the options journey report has no build-revision-line row", want };
+  if (shown.every((r) => r === null))
+    return { status: "NOT_VERIFIED", reason: "the options page showed no Build line", want, shown };
+  if (shown.every((r) => r === want)) return { status: "PASS", want, shown };
+  return { status: "FAIL", reason: `the options page shows ${JSON.stringify(shown)}, expected ${want}`, want, shown };
+}
+
 /** The stamp written by build() must describe the tree that is being packaged now, or the manifest would label a different revision. */
 export function assertStampMatches(stamp, rev) {
   if (stamp === null) throw new Error("no build stamp: run build first (package refuses an unstamped build)");
   if (stamp.cloudOriginUnset !== true)
     throw new Error("build stamp does not confirm CBX_CLOUD_API_ORIGIN was unset: rebuild");
+  if (stamp.buildRevision !== shortRevision(rev.sha))
+    throw new Error(
+      `build stamp buildRevision ${stamp.buildRevision} differs from the current revision ${shortRevision(rev.sha)}: rebuild`,
+    );
   if (stamp.sha !== rev.sha)
     throw new Error(`build stamp revision ${stamp.sha} differs from the current revision ${rev.sha}: rebuild`);
   if (stamp.dirty !== rev.dirty)
@@ -291,11 +326,10 @@ export function assertStampMatches(stamp, rev) {
 export function build({ pyEngineDir = null } = {}) {
   const rev = revision();
   fs.rmSync(STAMP, { force: true }); // a failed build must leave no stamp behind
-  const env = { ...process.env, PATH: `${path.join(EXT, "node_modules", ".bin")}${path.delimiter}${process.env.PATH}` };
-  delete env.CBX_CLOUD_API_ORIGIN; // cloud off
-  delete env.CODEBAX_REQUIRE_PY_ENGINE;
-  if (pyEngineDir) env.CODEBAX_PY_ENGINE_DIR = pyEngineDir;
-  else delete env.CODEBAX_PY_ENGINE_DIR;
+  const env = buildEnv(
+    { ...process.env, PATH: `${path.join(EXT, "node_modules", ".bin")}${path.delimiter}${process.env.PATH}` },
+    { sha: rev.sha, pyEngineDir },
+  );
   fs.rmSync(BUILT, { recursive: true, force: true }); // no stale file may ride along
   const script = JSON.parse(fs.readFileSync(path.join(EXT, "package.json"), "utf8")).scripts.build; // wxt build + copy + check-built
   const r = spawnSync("sh", ["-c", script], { cwd: EXT, env, stdio: "inherit" });
@@ -304,7 +338,7 @@ export function build({ pyEngineDir = null } = {}) {
   assertCloudOff(summary);
   fs.writeFileSync(
     STAMP,
-    `${JSON.stringify({ sha: rev.sha, dirty: rev.dirty, cloudOriginUnset: !("CBX_CLOUD_API_ORIGIN" in env) })}\n`,
+    `${JSON.stringify({ sha: rev.sha, dirty: rev.dirty, cloudOriginUnset: !("CBX_CLOUD_API_ORIGIN" in env), buildRevision: env.CBX_BUILD_REVISION })}\n`,
   );
   return summary;
 }
@@ -334,6 +368,7 @@ export function packageBuild({
   zipDirectory(unpacked, zip);
   const evalManifest = {
     revision: rev.sha,
+    buildRevision: stamp.buildRevision,
     branch: rev.branch,
     dirty: rev.dirty,
     builtAt: new Date().toISOString(),
@@ -353,7 +388,7 @@ export function packageBuild({
 
 export const installText = (m) => `# CodeBax evaluation build (private, not a store release)
 
-- Revision: \`${m.revision}\` (branch \`${m.branch}\`${m.dirty ? ", **built from a dirty tree**" : ""})
+- Revision: \`${m.revision}\` (build line \`${m.buildRevision}\`; branch \`${m.branch}\`${m.dirty ? ", **built from a dirty tree**" : ""})
 - Built: ${m.builtAt}
 - Zip: \`${m.zip}\` (SHA-256 \`${m.zipSha256}\`)
 - Unpacked folder to load: \`${m.unpacked}\` (tree SHA-256 \`${m.treeSha256}\`)
@@ -363,7 +398,8 @@ export const installText = (m) => `# CodeBax evaluation build (private, not a st
 ## Install
 1. Open \`chrome://extensions\` and switch **Developer mode** on (top right).
 2. Click **Load unpacked** and pick the unpacked folder above (to use the zip elsewhere, unzip it first and pick that folder).
-3. Open a file on github.com to try it.
+3. Open \`chrome://extensions\`, press **Details** on the CodeBax card, then **Extension options**. The last line of that page reads \`Build ${m.buildRevision}\`: it must equal the first 12 characters of \`revision\` in \`eval-manifest.json\` (\`${m.revision}\`). If it differs or is missing, you loaded a different build.
+4. Open a file on github.com to try it.
 
 ## Remove
 1. On \`chrome://extensions\` press **Remove** on the CodeBax card.
@@ -477,6 +513,13 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
         note: "rows of the options-page journey in the harness run",
       });
     }
+    const built = judgeBuildRevisionShown(options, m.revision);
+    add("options-build-revision", built.status, {
+      ...(built.reason ? { reason: built.reason } : {}),
+      expected: built.want,
+      shown: built.shown,
+      note: "the Build line of the options page in the harness options journey, compared with the revision this build stamped",
+    });
     if (port === null) {
       add("g2-typescript-live", "NOT_RUN", {
         reason: "no --port given (a live run needs one, not 9333/9339/9340/3333/9350)",
