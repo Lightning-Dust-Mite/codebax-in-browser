@@ -139,6 +139,13 @@ test("layerLine keeps the symbol layer and the syntax layer independent and the 
   assert.deepEqual(syms[2].pieces, [{ text: "Handler", cls: "com" }]);
 });
 
+test("layerLine records each symbol's end column next to its start", () => {
+  const text = "const Handler = 1;";
+  const [, sym] = layerLine(text, [6, 13], []);
+  assert.deepEqual([sym.symStart, sym.symEnd], [6, 13]);
+  assert.equal(text.slice(sym.symStart, sym.symEnd), sym.pieces.map((p) => p.text).join(""));
+});
+
 test("layerLine without symbols or classes is one plain piece", () => {
   assert.deepEqual(layerLine("abc", [], []), [{ pieces: [{ text: "abc", cls: "plain" }] }]);
   assert.deepEqual(layerLine("", [], []), []);
