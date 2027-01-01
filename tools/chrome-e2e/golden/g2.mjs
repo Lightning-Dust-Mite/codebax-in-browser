@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { Cdp } from "../cdp.mjs";
 import { cardsFromTree } from "../partialFixture.mjs";
-import { driveJourneyTail } from "./pyLiveDrive.mjs";
+import { driveJourneyTail, scrollLineIntoView } from "./pyLiveDrive.mjs";
 import { KY, PY_LIVE } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -209,8 +209,8 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       `(() => { const el = document.getElementById('LC${line}'); if (!el) return null; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let at = 0; for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.textContent || ""; if (${col} >= at && ${col} + ${len} <= at + t.length) { const r = document.createRange(); r.setStart(n, ${col} - at); r.setEnd(n, ${col} + ${len} - at); const b = r.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; } at += t.length; } return null; })()`;
     let col = -1;
     const metaClick = async () => {
-      // bring the token line into view (a call site far down a Python file is not on the first screen; line 4 of the TypeScript subject stays at the top)
-      await ev(`document.getElementById('LC${subject.startLine}')?.scrollIntoView({ block: "center" })`);
+      // bring the token line into view and settled (a call site far down a Python file is off the first screen; line 4 of the TypeScript subject stays at the top)
+      await scrollLineIntoView(ev, sleep, subject.startLine);
       const p0 = await ev(tokenPoint(subject.startLine, col, subject.startToken.length));
       if (p0 === null) return false;
       await mouse("mouseMoved", p0.x, p0.y);

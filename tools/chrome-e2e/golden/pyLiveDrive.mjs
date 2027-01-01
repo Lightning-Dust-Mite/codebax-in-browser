@@ -26,6 +26,21 @@ export const textOfHtml = (html) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * Brings line `line` fully into view and waits for the layout to settle: GitHub's long files re-measure lazily after a scroll, so a single
+ * scrollIntoView can leave the line far off screen (measured: scrollY 10867 but the line still at y=1991). Stops as soon as the line is
+ * on screen below the sticky header; gives up after a bounded number of tries (the click then finds no token and the run says so).
+ */
+export async function scrollLineIntoView(ev, sleep, line) {
+  const expr = `(() => { const el = document.getElementById('LC${line}'); if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return r.top >= 100 && r.bottom <= innerHeight; })()`;
+  for (let i = 0; i < 12; i++) {
+    const seen = await ev(expr);
+    await sleep(400);
+    if (seen === true && (await ev(expr)) === true) return true;
+  }
+  return false;
+}
+
 /** @param c the closures and facts of liveFlow (see g2.mjs). Mutates c.flow; never throws for a missing observation. */
 export async function driveJourneyTail(c) {
   const { P, ev, cdp, flow, cards, press, mouse, click, shot, waitFor, sleep, startUrl, subject, metaClick } = c;
@@ -57,8 +72,7 @@ export async function driveJourneyTail(c) {
   const col = String(await ev(`document.getElementById('LC${subject.startLine}')?.textContent`)).indexOf(
     subject.startToken,
   );
-  await ev(`document.getElementById('LC${subject.startLine}')?.scrollIntoView({ block: "center" })`);
-  await sleep(500);
+  await scrollLineIntoView(ev, sleep, subject.startLine);
   const point = await ev(c.tokenPoint(subject.startLine, col, subject.startToken.length));
   if (point === null) flow.error = "the usages token point was not found";
   else {
