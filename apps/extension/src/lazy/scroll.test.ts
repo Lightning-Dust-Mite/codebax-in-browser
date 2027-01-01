@@ -45,6 +45,33 @@ describe("scrollToLine", () => {
   });
 });
 
+describe("with GitHub's sticky scope header present (live 2026-12-07)", () => {
+  // Scrolled inside a function, GitHub adds a second `.react-code-lines` (one unnumbered row: the enclosing `def`). The jump Back to
+  // line 16 was refused because two regions made the page "ambiguous".
+  function withSticky() {
+    const { d, calls } = page();
+    const sticky = d.createElement("div");
+    sticky.id = "repos-sticky-header";
+    sticky.innerHTML = '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
+    d.body.prepend(sticky);
+    return { d, calls };
+  }
+
+  it("scrollToLine still finds the one numbered row", () => {
+    const { d, calls } = withSticky();
+    expect(scrollToLine(d, 2)).toBe(true);
+    expect(calls).toEqual([["2", { block: "center" }]]);
+  });
+
+  it("reachLine scrolls to a rendered row at once", () => {
+    const { d, calls } = withSticky();
+    const done = vi.fn();
+    reachLine(d, 2, done, { raf: vi.fn(), scrollBy: vi.fn(), viewportHeight: () => 800 });
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(calls).toEqual([["2", { block: "center" }]]);
+  });
+});
+
 describe("reachLine (virtualised long file)", () => {
   // The fake keeps only a window of rows rendered and renders a new window one frame after a scroll (GitHub's behaviour, modelled).
   const run = (file: VirtualFile, line: number) => {
