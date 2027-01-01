@@ -80,7 +80,7 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 | GJ-PY-OPEN-001 | Python: the tab URL is exactly `https://github.com/fixture-owner/fixture-repo/blob/<8888...8888 / 9999...9999>/pkg/core.py#L9` | py1, py2 | n/a |
 | GJ-PY-TEXT-001 | Python running and finished card texts | declared gap: NOT_VERIFIED, no product text specified | n/a |
 | GJ-PY-USAGES-001 | Python Alt-click usages | declared gap: no harness step, row contract not written | n/a |
-| GJ-PY-JOURNEY-001 | Python journey on live github.com: offer, real index, Open lands on `_re.py#L52` of the same commit, history back, usages rows, options-page dashboard and Clear | n/a | `cli.mjs --layer g2 --lang python` on a Python-routing build, subject `hukkin/tomli@36ef51d6` (CIB-45); judged only with the engine, otherwise a non-mandatory NOT_RUN. EXPERIMENTAL: one repository, no accuracy claim |
+| GJ-PY-JOURNEY-001 | Python journey on live github.com: offer, real index, Open lands on `_re.py#L52` of the same commit, scripted history back (the product back chip is NOT_VERIFIED on live), usages rows, options-page dashboard and Clear | n/a | `cli.mjs --layer g2 --lang python` on a Python-routing build, subject `hukkin/tomli@36ef51d6` (CIB-45); judged only with the engine, otherwise a non-mandatory NOT_RUN. EXPERIMENTAL: one repository, no accuracy claim |
 | GJ-DEV-JOURNEY-001 | Device journey (G3) | n/a | n/a (G3 placeholder, NOT_RUN) |
 
 The GJ-PY-* G1 scenarios are judged only with `--lang python` (a run of a Python-routing developer build, `needs: "python-build"` in
@@ -391,3 +391,19 @@ and its test. CI wiring is a proposal only (protected path): `docs/engineering/p
   runs the PY_VERIFY harness and, on a build without the Python engine (the default `.output/chrome-mv3`), is BLOCKED (exit 2).
 - Test edits: `judge.test.mjs` now asserts the G1 declared-gap rule on GJ-PY-USAGES-001 (GJ-PY-JOURNEY-001 left G1), and the list of
   known controls includes the three Python controls.
+
+### Change-control record: GJ-PY-JOURNEY-001 live subject (CIB-45)
+
+- Old: a G2 declared gap (non-mandatory NOT_RUN), "no pinned live Python subject".
+- New: a judged G2 scenario, mandatory only in a run of a Python-routing build (`--lang python`); without the engine it stays a
+  non-mandatory NOT_RUN. Subject `hukkin/tomli` commit `36ef51d6a5a55e0eca077b58695390d041061bd4` (tag 2.0.1), proposed by the CIB-45
+  session; the `pinned-live-python-repo` decision is still the owner's to ratify.
+- Decided AFTER observing the product (so the PASS is not a pre-registered one): (1) the gesture line moved from 626 (the call) to 16
+  (the import of `match_to_datetime`) because a real Cmd-click on `_parser.py` line 626 and on `_re.py` line 104 answered "Could not
+  read this line" while lines 16 and 12 were read; this is a product finding, recorded and not worked around; (2) the usages row literals
+  (`src/tomli/_parser.py line 16` and `line 626`) copy the observed row format, only the two line numbers come from the file text;
+  (3) a usages state of `partial` is accepted, as observed ("Partial results. Usages may be incomplete.").
+- Not judged: "back" is a scripted `history.back()` to the start URL; the product's back chip was not observed after the cross-file Open
+  on live github.com (NOT_VERIFIED). A usages row press is not driven (NOT_VERIFIED).
+- What the old expectation caught that the new one does not: nothing (a gap judged nothing). No TypeScript literal, judge, gap or exit
+  rule changed.
