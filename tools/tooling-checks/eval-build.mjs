@@ -330,8 +330,6 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
     add("usages-alt-click", statusOfCli(ru.exitCode), ru);
     const groups = {
       back: /back/,
-      dashboard: /options|dashboard/,
-      clear: /clear/,
       "harness-network": /net|egress|idle|host/,
     };
     for (const [k, re] of Object.entries(groups)) {
@@ -340,6 +338,16 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
         matched: r.matched,
         failed: r.failed,
         note: "rows of the existing hosted harness report, not a separate run",
+      });
+    }
+    const options = readJson(path.join(g1, "harness", "options-journey", "report.json"));
+    const optionRows = { assertions: (options?.rows ?? []).map((r) => ({ id: r.id, result: r.result })) };
+    for (const [k, re] of Object.entries({ dashboard: /lists|latest|panel/, clear: /clear|restart/ })) {
+      const r = assertionRows(optionRows, re);
+      add(`options-${k}`, r.status, {
+        matched: r.matched,
+        failed: r.failed,
+        note: "rows of the options-page journey in the harness run",
       });
     }
     if (port === null) {
