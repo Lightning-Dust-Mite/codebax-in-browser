@@ -7,8 +7,10 @@ import test from "node:test";
 import {
   assertCloudOff,
   dirtyFromPorcelain,
+  egressPart,
   hostsFromNetlog,
   judgeRequests,
+  parseNetlog,
   requestsFromNetlog,
   summarizeManifest,
   treeSha256,
@@ -166,4 +168,38 @@ test("judgeRequests fails an unattributed browser request to a host outside the 
   assert.deepEqual(j.unexpected, ["api.cloud.example (browser process)"]);
   for (const host of ["accounts.google.com", "update.googleapis.com", "clients2.google.com", "github.com"])
     assert.equal(judgeRequests([req("api.github.com", EXT), req(host, "")]).verdict, "PASS", host);
+});
+
+const netlogText = (events, cut = false) => {
+  const text = JSON.stringify({ constants: { logEventTypes: { URL_REQUEST_START_JOB: 7 } }, events });
+  return cut ? text.replace(/\]\}$/, ",") : text;
+};
+const startJob = (url, initiator) => ({ type: 7, params: { url, initiator } });
+const egressOf = (...texts) => {
+  const dir = tmp();
+  texts.forEach((t, i) => fs.writeFileSync(path.join(dir, `n${i}.json`), t));
+  return egressPart(dir);
+};
+
+test("parseNetlog flags a repaired (truncated) log and not an intact one", () => {
+  const events = [startJob("https://api.github.com/x", EXT)];
+  assert.equal(parseNetlog(netlogText(events)).repaired, false);
+  const cut = parseNetlog(netlogText(events, true));
+  assert.equal(cut.repaired, true);
+  assert.equal(cut.requests.length, 1);
+});
+
+test("egressPart is NOT_VERIFIED, not PASS, when a net log was repaired and no violation was found", () => {
+  const events = [startJob("https://api.github.com/x", EXT)];
+  assert.equal(egressOf(netlogText(events)).status, "PASS");
+  const e = egressOf(netlogText(events, true));
+  assert.equal(e.status, "NOT_VERIFIED");
+  assert.equal(e.repaired, true);
+  assert.equal(egressOf(netlogText(events), netlogText(events, true)).status, "NOT_VERIFIED");
+});
+
+test("egressPart keeps FAIL for a violation found in a repaired log", () => {
+  const e = egressOf(netlogText([startJob("https://cloud.example/x", EXT)], true));
+  assert.equal(e.status, "FAIL");
+  assert.equal(e.repaired, true);
 });
