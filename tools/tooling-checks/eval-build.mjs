@@ -213,6 +213,9 @@ const EXTENSION_HOSTS = new Set(["api.github.com", "codeload.github.com"]);
 const GITHUB_FAMILY = /(?:^|\.)(?:github\.com|githubassets\.com|githubusercontent\.com)$/;
 // Chrome's own background traffic seen in a run (sign-in, component and update checks): allowed by name, never by "no initiator".
 const BROWSER_INFRA = /(?:^|\.)(?:google\.com|googleapis\.com|gstatic\.com)$/;
+/** Human wording of the two name-based allowances above; keep in step with GITHUB_FAMILY and BROWSER_INFRA. */
+const EGRESS_ALLOWANCE =
+  "Egress allowance is by host name and is broad: browser-infrastructure requests (Chrome's own process) may go to *.google.com, *.googleapis.com and *.gstatic.com; requests the github.com page starts may go to the GitHub family *.github.com, *.githubassets.com and *.githubusercontent.com. Extension-started requests may only go to api.github.com and codeload.github.com.";
 const uniq = (a) => [...new Set(a)].sort();
 
 /**
@@ -348,13 +351,14 @@ export function packageBuild({
   return evalManifest;
 }
 
-const installText = (m) => `# CodeBax evaluation build (private, not a store release)
+export const installText = (m) => `# CodeBax evaluation build (private, not a store release)
 
 - Revision: \`${m.revision}\` (branch \`${m.branch}\`${m.dirty ? ", **built from a dirty tree**" : ""})
 - Built: ${m.builtAt}
 - Zip: \`${m.zip}\` (SHA-256 \`${m.zipSha256}\`)
 - Unpacked folder to load: \`${m.unpacked}\` (tree SHA-256 \`${m.treeSha256}\`)
 - Network: the Cloud is off in this build. The extension may only talk to ${m.manifest.connectSrc.filter((o) => o.startsWith("https://")).join(", ")}.
+- ${EGRESS_ALLOWANCE}
 
 ## Install
 1. Open \`chrome://extensions\` and switch **Developer mode** on (top right).
@@ -560,6 +564,10 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
     `revision ${m.revision}${m.dirty ? " (dirty)" : ""}`,
     `zip sha256 ${m.zipSha256}`,
     `tree sha256 ${m.treeSha256}`,
+    "",
+    EGRESS_ALLOWANCE,
+    "",
+    "Overall can be at best NOT_RUN while python-live-github is NOT_RUN (no G2 Python scenario exists), so it is never PASS in this build.",
     "",
   ];
   for (const p of parts)
