@@ -51,6 +51,27 @@ def resolve(w: World, path: str, line: int, name: str, role: str | None = None):
     raise AssertionError(f"no occurrence {name} at {path}:{line}")
 
 
+SLOTS = {
+    "s.py": (
+        "class P:\n"
+        "    __slots__ = ('a', 'b')\n"
+        "    def __init__(self):\n"
+        "        self.a = 1\n"
+        "        self.b = self.a\n"
+    )
+}
+
+
+class Slots(unittest.TestCase):
+    def test_slots_strings_are_declaration_sites_of_the_attribute(self) -> None:
+        w = World("/nowhere", {p: Source(p, t) for p, t in SLOTS.items()})
+        sites = w.mods["s.py"].scope.bindings  # module scope has the class only
+        self.assertIn("P", sites)
+        cls = next(s for s in w.mods["s.py"].scopes if s.kind == "class")
+        self.assertEqual(sorted((x["rec"]["line"], x["rec"]["start"]) for x in cls.bindings["a"]), [(2, 17), (4, 13)])
+        self.assertEqual(resolve(w, "s.py", 5, "a", "use")[1], "s.py#P.a")
+
+
 class Utf16(unittest.TestCase):
     def test_astral_character_counts_two_units(self) -> None:
         line = "s = '\U0001f600'; value = 1"
