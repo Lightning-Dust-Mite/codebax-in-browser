@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { virtualFile } from "../../tests/support/virtualFile";
 import type { AdvancedDeps } from "./advancedController";
 import type { NavigateRequest } from "./handle";
 import { wireUsages } from "./usagesWiring";
@@ -144,5 +145,30 @@ describe("core navigate for a usages row", () => {
     deps.onPanelHost?.(host);
     expect(handle.navigate(request(trusted(row)))).toBe(false);
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("Back while the target line is still being looked for", () => {
+  it("a route change during the search closes the chip and the late frames scroll nothing", () => {
+    boot();
+    const file = virtualFile({ from: 626 });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      file.env.raf(() => cb(0));
+      return 1;
+    });
+    vi.stubGlobal("innerHeight", 600);
+    vi.spyOn(window, "scrollBy").mockImplementation(((o: ScrollToOptions) =>
+      file.env.scrollBy(o.top ?? 0)) as typeof window.scrollBy);
+    wiring?.pushJump({ line: 2, start: 0 });
+    const host = document.body.lastElementChild as Element;
+    const button = host.shadowRoot?.querySelector("button") as HTMLButtonElement;
+    const click = new MouseEvent("click", { bubbles: true, composed: true });
+    Object.defineProperty(click, "isTrusted", { value: true });
+    button.dispatchEvent(click);
+    expect(file.pendingFrames()).toBe(1);
+    wiring?.onRoute("");
+    expect(host.isConnected).toBe(false);
+    for (let i = 0; i < 6; i++) file.tick();
+    expect(file.scrolled).toEqual([]);
   });
 });
