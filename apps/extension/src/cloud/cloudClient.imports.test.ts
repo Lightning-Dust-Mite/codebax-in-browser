@@ -29,6 +29,8 @@ describe("cloudClient is not imported by any entrypoint or shipped file", () => 
         !f.startsWith("src/cloud/deviceSignIn") &&
         f !== "src/sw/cloudSignIn.test.ts" &&
         f !== "src/sw/cloudSignIn.session.test.ts" &&
+        // swCloudDefinition.test.ts seeds and clears the session token through the real token store.
+        f !== "src/sw/swCloudDefinition.test.ts" &&
         f !== "src/sw/swCloudRoute.ts",
     );
 

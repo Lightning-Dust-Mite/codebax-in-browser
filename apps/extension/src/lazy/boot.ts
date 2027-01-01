@@ -17,6 +17,7 @@ import { createIntentTrigger, type IntentTrigger } from "../intent";
 import { parseGithubUrl } from "../route";
 import { watchRoute } from "../routeWatch";
 import { type Chunk, createChunk } from "./chunk";
+import { requestCloudDef } from "./cloudDefClient";
 import { createDefinitionController, type DefinitionController } from "./definitionController";
 import type { CaretResolver } from "./domHit";
 import { createShardClient } from "./lookup";
@@ -29,6 +30,9 @@ import { assignSink } from "./sink";
 import { createStaleChip } from "./staleChip";
 import { type RuntimePort, requestShard } from "./transport";
 import { inLink, type UsagesWiring, wireUsages } from "./usagesWiring";
+
+/** Replaced by the bundler (wxt.config.ts `define`) in every bundle: null when the build has no Cloud API origin. Not defined in unit tests. */
+declare const __CODEBAX_CLOUD_HOST_PATTERN__: string | null | undefined;
 
 const browserResolver: CaretResolver = {
   caretAt(x, y) {
@@ -89,6 +93,10 @@ export function bootChunk(): Chunk {
   const client = createShardClient(
     (href, hint) => requestShard(runtimePort, href, hint),
     (href) => readPageHint(document, href),
+    // The build constant is the first operand on purpose (as in background.ts): a build without a Cloud origin folds the whole source away.
+    typeof __CODEBAX_CLOUD_HOST_PATTERN__ !== "undefined" && __CODEBAX_CLOUD_HOST_PATTERN__ !== null
+      ? (href, hint, line, start) => requestCloudDef(runtimePort, href, hint, line, start)
+      : undefined,
   );
   const chunk = createChunk({ root: document, resolver: browserResolver, client, getHref: () => location.href });
   (document as unknown as Record<symbol, Chunk>)[BOOTED] = chunk;

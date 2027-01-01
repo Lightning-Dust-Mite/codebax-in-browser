@@ -27,6 +27,8 @@ const CHUNK_SOURCES = [
   "usagesMessages.ts",
   "pathSafety.ts",
   "analyzer/refCoverage.ts",
+  // The Cloud definition client (lazy/cloudDefClient.ts) parses the worker's reply with this strict parser; it is scanned like every other chunk source.
+  "cloudDefMessages.ts",
   ...fs
     .readdirSync(path.join(SRC, "lazy"))
     .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))

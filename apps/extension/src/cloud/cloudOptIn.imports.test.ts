@@ -21,12 +21,14 @@ const importsCloudOptIn = (source: string): boolean =>
 describe("cloudOptIn is not imported by any entrypoint or shipped file", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
-    // src/sw/swCloudRoute.test.ts sets the flag in its fake IndexedDB through the real store.
+    // src/sw/swCloudRoute.test.ts, swCloudDefinition.test.ts and cloudDefinition.e2e.test.ts set the flag in their fake IndexedDB through the real store.
     .filter(
       (f) =>
         /\.(ts|tsx|js|mjs|mts)$/.test(f) &&
         !f.startsWith("src/cloud/cloudOptIn") &&
-        f !== "src/sw/swCloudRoute.test.ts",
+        f !== "src/sw/swCloudRoute.test.ts" &&
+        f !== "src/sw/swCloudDefinition.test.ts" &&
+        f !== "src/sw/cloudDefinition.e2e.test.ts",
     );
 
   it("scans a non-empty tree", () => {
