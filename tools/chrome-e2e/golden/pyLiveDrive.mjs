@@ -57,6 +57,8 @@ export async function driveJourneyTail(c) {
   const col = String(await ev(`document.getElementById('LC${subject.startLine}')?.textContent`)).indexOf(
     subject.startToken,
   );
+  await ev(`document.getElementById('LC${subject.startLine}')?.scrollIntoView({ block: "center" })`);
+  await sleep(500);
   const point = await ev(c.tokenPoint(subject.startLine, col, subject.startToken.length));
   if (point === null) flow.error = "the usages token point was not found";
   else {
