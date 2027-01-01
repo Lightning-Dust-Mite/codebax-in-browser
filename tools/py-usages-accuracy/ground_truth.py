@@ -225,6 +225,18 @@ class Builder(ast.NodeVisitor):
     def visit_DictComp(self, node: ast.DictComp) -> None:
         self._comp(node, [node.key, node.value])
 
+    def visit_Assign(self, node: ast.Assign) -> None:
+        self.generic_visit(node)
+        # `__slots__ = ("a", "b")` declares the attributes a and b (Python semantics, and what Pyright reports as their first declaration)
+        if self.scope.kind == "class" and any(isinstance(t, ast.Name) and t.id == "__slots__" for t in node.targets):
+            v = node.value
+            for e in v.elts if isinstance(v, (ast.Tuple, ast.List)) else [v]:
+                if isinstance(e, ast.Constant) and isinstance(e.value, str) and e.lineno == e.end_lineno:
+                    col = self.src.char_col(e.lineno, e.col_offset)  # Pyright reports the literal, quote included
+                    if self.src.lines[e.lineno - 1][col + 1 : col + 1 + len(e.value)] == e.value:
+                        line, start = self.src.pos(e.lineno, col)
+                        self.scope.add(e.value, {"rec": {"line": line, "start": start}, "kind": "attribute", "node": e})
+
     # ---- imports
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
