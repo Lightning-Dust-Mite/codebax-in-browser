@@ -18,6 +18,8 @@ export function acceptResult(displayedRevision, result) {
 export const EXPERIMENTAL_NOTICE =
   "Experimental (Python): answers come from the real indexer but can be incomplete. A missing definition or usage does not mean there is none.";
 
+export const EXPERIMENTAL_SHORT = "Experimental (Python): may be incomplete";
+
 /** The data set the URL asks for (`?set=<id>`); the first (default) set when absent or unknown, so the bare URL never changes. */
 export function pickSet(search, sets) {
   const id = new URLSearchParams(search).get("set");
@@ -53,6 +55,35 @@ export function segmentLine(text, occs) {
   }
   if (at < text.length) out.push({ text: text.slice(at) });
   return out;
+}
+
+/**
+ * Two independent layers over one line: the tappable symbol occurrences (`occs`, as for segmentLine) and the syntax classes
+ * (`spans`: sorted, non-overlapping { start, end, cls } from tokenize.lineSpans). Returns display nodes in order:
+ * `{ pieces }` for plain text and `{ symStart, pieces }` for a symbol; `pieces` are { text, cls } runs (cls "plain" when no class
+ * applies). The text of all pieces joined is exactly `text`; a symbol keeps its own column (`symStart`) whatever the classes do.
+ */
+export function layerLine(text, occs, spans) {
+  let k = 0;
+  const pieces = (from, to) => {
+    const out = [];
+    let pos = from;
+    while (pos < to) {
+      while (k < spans.length && spans[k].end <= pos) k++;
+      const s = spans[k];
+      const inside = s !== undefined && s.start <= pos;
+      const end = Math.min(to, inside ? s.end : (s?.start ?? to));
+      out.push({ text: text.slice(pos, end), cls: inside ? s.cls : "plain" });
+      pos = end;
+    }
+    return out;
+  };
+  let at = 0;
+  return segmentLine(text, occs).map((seg) => {
+    const from = at;
+    at += seg.text.length;
+    return seg.start === undefined ? { pieces: pieces(from, at) } : { symStart: seg.start, pieces: pieces(from, at) };
+  });
 }
 
 /** The token segment covering column `col`, or null. */

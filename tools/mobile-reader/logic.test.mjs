@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   acceptResult,
   EXPERIMENTAL_NOTICE,
+  EXPERIMENTAL_SHORT,
+  layerLine,
   NavStack,
   orderUsages,
   pickSet,
@@ -106,4 +108,45 @@ test("a result for the other data set's revision is refused", () => {
   const r = acceptResult(SETS[1].revision, { revision: SETS[0].revision });
   assert.equal(r.ok, false);
   assert.match(r.message, /result is for revision 6b41670516ed, this view shows 36ef51d6a5a5/);
+});
+
+test("layerLine keeps the symbol layer and the syntax layer independent and the text exact", () => {
+  const text = "const Handler = new Map<string, Handler>(); // Handler";
+  // symbols: Handler at 6..13, Handler in the type arguments at 32..39, Handler inside the comment at 47..54
+  const occs = [6, 13, 32, 39, 47, 54];
+  const spans = [
+    { start: 0, end: 5, cls: "kw" },
+    { start: 6, end: 13, cls: "typ" },
+    { start: 16, end: 19, cls: "kw" },
+    { start: 20, end: 23, cls: "typ" },
+    { start: 24, end: 30, cls: "typ" },
+    { start: 32, end: 38, cls: "typ" },
+    { start: 44, end: 54, cls: "com" },
+  ];
+  const nodes = layerLine(text, occs, spans);
+  assert.equal(nodes.map((n) => n.pieces.map((p) => p.text).join("")).join(""), text);
+  const syms = nodes.filter((n) => n.symStart !== undefined);
+  assert.deepEqual(
+    syms.map((n) => n.symStart),
+    [6, 32, 47],
+  );
+  assert.deepEqual(syms[0].pieces, [{ text: "Handler", cls: "typ" }]);
+  // the second symbol straddles a class boundary (the typ span ends one column early): it stays ONE symbol with two pieces
+  assert.deepEqual(syms[1].pieces, [
+    { text: "Handle", cls: "typ" },
+    { text: "r", cls: "plain" },
+  ]);
+  assert.deepEqual(syms[2].pieces, [{ text: "Handler", cls: "com" }]);
+});
+
+test("layerLine without symbols or classes is one plain piece", () => {
+  assert.deepEqual(layerLine("abc", [], []), [{ pieces: [{ text: "abc", cls: "plain" }] }]);
+  assert.deepEqual(layerLine("", [], []), []);
+});
+
+test("the experimental caveat has a one-line form", () => {
+  assert.ok(
+    EXPERIMENTAL_SHORT.length < 50 && /Experimental/.test(EXPERIMENTAL_SHORT) && /incomplete/.test(EXPERIMENTAL_SHORT),
+  );
+  assert.ok(EXPERIMENTAL_NOTICE.startsWith("Experimental"));
 });
