@@ -1,6 +1,6 @@
 // One rerunnable command for the private Chrome EVALUATION build (FOUNDER-20270101-TRIAL-01 item A, CIB-45).
 //   node tools/tooling-checks/eval-build.mjs all|build|package|verify [--out DIR] [--allow-dirty] [--py-engine-dir DIR]
-//        [--chrome BIN] [--port N]
+//        [--chrome BIN] [--port N (1024-65535)]   Needs Node >= 22.2 (zlib.crc32).
 // build   production build with the Cloud origin UNSET (cloud off), incl. check-built; fails loudly otherwise.
 // package zip + unpacked copy + eval-manifest.json + INSTALL.md under --out (default ~/.cache/codebax-eval/<shortsha>/).
 // verify  real-Chrome local-only proof (isolated throw-away profiles, Chrome for Testing) through the existing golden journeys, with the
@@ -581,6 +581,13 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
 
 // ---- cli -----------------------------------------------------------------------------------------------------------------------------
 
+/** zlib.crc32 (used by the zip writer and reader) arrived in Node 22.2. */
+export function assertNodeVersion(version = process.versions.node) {
+  const [major, minor] = version.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 2))
+    throw new Error(`Node >= 22.2 is required (zlib.crc32); this is Node ${version}`);
+}
+
 export function parseArgs(argv) {
   const a = {
     cmd: argv[0],
@@ -601,8 +608,12 @@ export function parseArgs(argv) {
     else if (k === "--allow-dirty") a.allowDirty = true;
     else if (k === "--py-engine-dir") a.pyEngineDir = path.resolve(v());
     else if (k === "--chrome") a.chrome = v();
-    else if (k === "--port") a.port = Number(v());
-    else if (k === "--verify") a.verify = true;
+    else if (k === "--port") {
+      const raw = v();
+      a.port = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+      if (!(a.port >= 1024 && a.port <= 65535))
+        throw new Error(`--port must be an integer from 1024 to 65535, got "${raw}"`);
+    } else if (k === "--verify") a.verify = true;
     else throw new Error(`unknown argument ${k}`);
   }
   if (!["all", "build", "package", "verify"].includes(a.cmd))
@@ -612,6 +623,7 @@ export function parseArgs(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
+    assertNodeVersion();
     const a = parseArgs(process.argv.slice(2));
     const out = a.out ?? defaultOut();
     let code = 0;
