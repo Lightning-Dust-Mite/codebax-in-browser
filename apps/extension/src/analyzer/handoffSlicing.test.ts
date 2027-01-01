@@ -185,6 +185,10 @@ describe("a cancel that lands during the handoff", () => {
       runtimeId: RUNTIME_ID,
       offscreenUrl: OFFSCREEN_URL,
       forceRelease: vi.fn(),
+      // This test waits ~150 real timer ticks before the ack arrives. The default 250 ms real-time ack window raced with that wait under load
+      // (ack-timeout instead of acked); the test checks the slicing, not the window, so give it a window the wait cannot outlast.
+      cancelAckMs: 60_000,
+      releaseMs: 120_000,
       newId: () => "req-00000001",
     });
     const entries = Array.from({ length: n }, (_, i) => ({ path: `src/f${i}.ts`, bytes: new Uint8Array(2) }));
