@@ -305,10 +305,14 @@ async function g2(args, outDir, control) {
     args.extDir ?? process.env.EXT_DIR ?? path.join(REPO, "apps/extension/.output/chrome-mv3"),
   );
   const chromeBin = findChrome(args.chrome);
+  const py = args.lang === "python"; // the live Python journey (CIB-45) needs a Python-routing build and only runs when asked for
   const modes = [
     ...new Set(
       SCENARIOS.filter(
-        (s) => (!args.ids.length || args.ids.includes(s.id)) && (!args.lang || s.language === args.lang),
+        (s) =>
+          (!args.ids.length || args.ids.includes(s.id)) &&
+          (!args.lang || s.language === args.lang) &&
+          (py || planFor(s, "g2")?.needs !== "python-build"),
       ).flatMap((s) => planFor(s, "g2")?.flows ?? []),
     ),
   ]; // only the live flows the selection needs: every flow costs GitHub API calls
@@ -317,8 +321,14 @@ async function g2(args, outDir, control) {
   const expect = control === "tamper-line" || control === "wrong-commit" ? tamperedExpect(control, "g2") : EXPECT.g2;
   let res;
   let build = null;
-  if (chromeBin === null || !fs.existsSync(extSrc)) {
-    const why = chromeBin === null ? "no Chrome for Testing binary" : `no built extension at ${extSrc}`;
+  const noEngine = py && fs.existsSync(extSrc) && !fs.existsSync(path.join(extSrc, PY_ENGINE_FILE));
+  if (chromeBin === null || !fs.existsSync(extSrc) || noEngine) {
+    const why =
+      chromeBin === null
+        ? "no Chrome for Testing binary"
+        : noEngine
+          ? `the build at ${extSrc} has no ${PY_ENGINE_FILE}: a Python-routing developer build is required`
+          : `no built extension at ${extSrc}`;
     res = {
       flows: Object.fromEntries(modes.map((m) => [m, { blocked: why }])),
       screenshots: {},
@@ -327,8 +337,11 @@ async function g2(args, outDir, control) {
     };
   } else {
     // the journey runs on the Tier A switch-ON variant (experimental label); a negative control may also remove the re-ask
-    let ext = patchedCopy(extSrc, "background.js", TIER_A_ON[0], TIER_A_ON[1], path.join(outDir, "ext-tier-a-on"));
-    if (control === "reask-off") patchFile(ext, "lazy.js", REASK_OFF[0], REASK_OFF[1]);
+    // the Python journey runs on the build as shipped to the developer (routing ON, no Tier A patch: Tier A is the TypeScript partial mode)
+    let ext = py
+      ? extSrc
+      : patchedCopy(extSrc, "background.js", TIER_A_ON[0], TIER_A_ON[1], path.join(outDir, "ext-tier-a-on"));
+    if (control === "reask-off" && !py) patchFile(ext, "lazy.js", REASK_OFF[0], REASK_OFF[1]);
     build = buildIdentity(ext);
     ext = path.resolve(ext);
     res = await runG2({ modes, chromeBin, extDir: ext, outDir, port: args.port, retries: args.retries });
@@ -338,6 +351,7 @@ async function g2(args, outDir, control) {
     language: args.lang ?? undefined,
     expect,
     screenshots: res.screenshots,
+    pythonBuild: py && !noEngine && fs.existsSync(extSrc),
   });
   return {
     results,

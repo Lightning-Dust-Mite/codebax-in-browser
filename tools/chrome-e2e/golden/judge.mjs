@@ -8,6 +8,7 @@
 // happened cannot pass).
 
 import { judgePyCompletion, judgePyIndexing, judgePyNext, judgePyProgress, judgePyResult } from "./pyJourney.mjs";
+import { judgePyLive } from "./pyLive.mjs";
 import { CANCELLED_SENTENCE, OFFER_SENTENCE, PARTIAL_SENTENCE } from "./scenarios.mjs";
 
 const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -290,4 +291,5 @@ export const JUDGES = Object.freeze({
   "GJ-PY-NEXT-001": (f) => judgePyNext(f),
   "GJ-PY-RESULT-001": (f) => judgePyResult(f),
   "GJ-PY-OPEN-001": (f, e, k) => judgeOpen(f, { openUrl: e.openUrl?.[k] ?? null }),
+  "GJ-PY-JOURNEY-001": (f, e) => judgePyLive(f, e),
 });
