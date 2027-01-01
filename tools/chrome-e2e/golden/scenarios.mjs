@@ -347,7 +347,7 @@ export const SCENARIOS = Object.freeze([
     language: "python",
     title: "Python journey on live github.com (hukkin/tomli@36ef51d)",
     expect:
-      "offer and a finished index job; Open lands on _re.py#L52 of the same commit; history back returns to the start page; the usages panel shows rows naming _parser.py; the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
+      "offer and a finished index job; Open lands on _re.py#L52 of the same commit; a scripted history back returns to the start page; the usages panel lists the two uses (_parser.py lines 16 and 626); the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
     layers: {
       g2: { flows: ["journey"], needs: "python-build" },
     },
