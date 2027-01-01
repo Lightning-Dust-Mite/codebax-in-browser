@@ -11,6 +11,7 @@ export const TOOLING_NAMES: readonly string[] = [
   "firefox-e2e",
   "fixture-preview",
   "merge-policy",
+  "mobile-reader",
   "panel-driver",
   "propagation",
   "quality-gates",

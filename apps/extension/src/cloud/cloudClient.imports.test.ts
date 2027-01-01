@@ -20,7 +20,14 @@ const importsCloudClient = (source: string): boolean =>
 describe("cloudClient is not imported by any entrypoint or shipped file", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
-    .filter((f) => /\.(ts|tsx|js|mjs|mts)$/.test(f) && !f.startsWith("src/cloud/cloudClient"));
+    // deviceSignIn is the sign-in core built on the client; it and the sw/cloudSignIn test (which builds a real core) are the allowed importers until PR2 wires them.
+    .filter(
+      (f) =>
+        /\.(ts|tsx|js|mjs|mts)$/.test(f) &&
+        !f.startsWith("src/cloud/cloudClient") &&
+        !f.startsWith("src/cloud/deviceSignIn") &&
+        f !== "src/sw/cloudSignIn.test.ts",
+    );
 
   it("scans a non-empty tree", () => {
     expect(files.length).toBeGreaterThan(50);
