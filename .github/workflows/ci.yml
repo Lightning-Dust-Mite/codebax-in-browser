@@ -59,6 +59,12 @@ jobs:
       - name: Lint exclusion manifest covers every unlinted JS/TS file
         run: node --test tools/quality-gates/*.test.mjs
 
+      - name: Mobile reader unit tests (offline)
+        run: node --test tools/mobile-reader/*.test.mjs
+
+      - name: Tool test wiring and typecheck manifests match the real tree
+        run: node --test tools/tooling-checks/gates.test.mjs
+
       - name: Campaign continuation tests (Python)
         run: |
           cd tools/campaign
