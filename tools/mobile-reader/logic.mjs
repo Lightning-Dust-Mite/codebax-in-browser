@@ -15,6 +15,27 @@ export function acceptResult(displayedRevision, result) {
   return { ok: true };
 }
 
+export const EXPERIMENTAL_NOTICE =
+  "Experimental (Python): answers come from the real indexer but can be incomplete. A missing definition or usage does not mean there is none.";
+
+/** The data set the URL asks for (`?set=<id>`); the first (default) set when absent or unknown, so the bare URL never changes. */
+export function pickSet(search, sets) {
+  const id = new URLSearchParams(search).get("set");
+  return sets.find((s) => s.id === id) ?? sets[0];
+}
+
+/** Where the selector sends the page: the default set keeps the bare URL. */
+export function setHref(pathname, set, sets) {
+  return set.id === sets[0].id ? pathname : `${pathname}?set=${encodeURIComponent(set.id)}`;
+}
+
+/** An experimental (Python) data set is never presented as complete: its count is a lower bound and says so. */
+export function usagesLabel(count, { known, partial, experimental }) {
+  if (!known) return "Usages (unknown)";
+  if (partial) return `Usages (${count}+)`;
+  return experimental ? `Usages (${count}, may be incomplete)` : `Usages (${count})`;
+}
+
 /**
  * Split one source line into plain and token segments. `occs` is a flat list [start, end, start, end, ...] (UTF-16, end exclusive,
  * sorted and non-overlapping, as in a CBXS shard); `occIndexes` maps each pair to its occurrence index in the shard.

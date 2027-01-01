@@ -19,6 +19,7 @@ const CHROME = `${os.homedir()}/.cache/puppeteer/chrome/mac_arm-152.0.7977.75/ch
 const PW_CORE =
   process.env.PLAYWRIGHT_CORE ?? `${os.homedir()}/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core`; // 1.64.0 <-> webkit-2370
 const REV = "6b41670516ed8e8b738612f60491995470aa63b3";
+const PY_REV = "36ef51d6a5a55e0eca077b58695390d041061bd4"; // hukkin/tomli 2.0.1
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function chromeDriver() {
@@ -60,7 +61,7 @@ async function chromeDriver() {
     close: async () => {
       cdp.close();
       proc.kill();
-      fs.rmSync(profile, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // Chrome may still be flushing
     },
   };
 }
@@ -79,8 +80,7 @@ async function webkitDriver() {
   };
 }
 
-async function scenario(d, base, results) {
-  const check = (id, ok, detail) => results.push({ id, ok: Boolean(ok), detail: String(detail) });
+function helpers(d) {
   const ev = d.evaluate;
   const until = async (expr, ms = 10_000) => {
     for (let t = 0; t < ms; t += 100) {
@@ -100,6 +100,12 @@ async function scenario(d, base, results) {
   };
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
   const scrollY = () => ev("Math.round(window.scrollY)");
+  return { ev, until, tap, text, scrollY };
+}
+
+async function scenario(d, base, results) {
+  const check = (id, ok, detail) => results.push({ id, ok: Boolean(ok), detail: String(detail) });
+  const { ev, until, tap, text, scrollY } = helpers(d);
 
   await d.goto(`${base}/`);
   check("load", await until("document.body?.dataset.ready === '1'"), "reader ready");
@@ -177,9 +183,163 @@ async function scenario(d, base, results) {
   );
 }
 
-async function staleScenario(d, base, results) {
+// The Python set (hukkin/tomli, EXPERIMENTAL): definitions and usages the real Python indexer wrote at build time.
+async function pythonScenario(d, base, results) {
   const check = (id, ok, detail) => results.push({ id, ok: Boolean(ok), detail: String(detail) });
+  const { ev, until, tap, text, scrollY } = helpers(d);
+  await d.goto(`${base}/?set=tomli`);
+  check("py-load", await until("document.body?.dataset.ready === '1'"), "reader ready");
+  check("py-pinned-revision-shown", (await text("#repo")) === "hukkin/tomli @ 36ef51d6a5a5", await text("#repo"));
+  check(
+    "py-experimental-notice",
+    await ev(
+      "!document.querySelector('#notice').hidden && /Experimental/.test(document.querySelector('#notice').textContent) && /incomplete/.test(document.querySelector('#notice').textContent)",
+    ),
+    await text("#notice"),
+  );
+  check(
+    "py-file-menu",
+    (await ev("[...document.querySelector('#file').options].map(o => o.value).join(',')")) ===
+      "src/tomli/__init__.py,src/tomli/_parser.py,src/tomli/_re.py,src/tomli/_types.py",
+    await ev("document.querySelector('#file').value"),
+  );
+  const startOf = (line, name) =>
+    ev(
+      `[...document.querySelectorAll('.tok[data-line="${line}"]')].find(t => t.textContent === ${JSON.stringify(name)}).dataset.start`,
+    );
+  // Bring the line into view the way a reader would (scroll), then tap the token.
+  const view = async (line) => {
+    await ev(`document.querySelector('#L${line}').scrollIntoView({ block: 'center' })`);
+    await sleep(150);
+    return scrollY();
+  };
+  const y0 = await view(111);
+  await tap(`.tok[data-line="111"][data-start="${await startOf(111, "create_list_rule")}"]`);
+  check(
+    "py-definition",
+    (await text("#sheet-note")) === "Definition: src/tomli/_parser.py:302",
+    await text("#sheet-note"),
+  );
+  check(
+    "py-sheet-says-experimental",
+    await ev("/Experimental/.test(document.querySelector('#sheet-experimental')?.textContent ?? '')"),
+    "sheet footnote",
+  );
+  await tap("#go-def");
+  check(
+    "py-go-to-definition",
+    await ev(
+      "document.querySelector('#L302').classList.contains('target') && !document.querySelector('#back').disabled",
+    ),
+    `L302 target, y=${await scrollY()}`,
+  );
+  await tap("#back");
+  check(
+    "py-back-restores-scroll-and-token",
+    (await scrollY()) === y0 && (await ev("!!document.querySelector('#L111 .tok.sel')")),
+    `before ${y0}, after ${await scrollY()}`,
+  );
+  await tap(`.tok[data-line="111"][data-start="${await startOf(111, "out")}"]`);
+  await tap("#show-usages");
+  const label = await text("#show-usages");
+  const rows = await ev("[...document.querySelectorAll('#usages .usage')].map(b => b.textContent.split('  ')[0])");
+  check(
+    "py-usages-list-not-claimed-complete",
+    label === "Usages (5, may be incomplete)" &&
+      JSON.stringify(rows) === JSON.stringify([102, 109, 111, 113, 132].map((n) => `src/tomli/_parser.py:${n}`)),
+    `${label} ${JSON.stringify(rows)}`,
+  );
+  await tap("#usages .usage:nth-child(5)");
+  check(
+    "py-usage-jump",
+    (await ev("document.querySelector('#L132').classList.contains('target')")) && (await scrollY()) !== y0,
+    `y=${await scrollY()}`,
+  );
+  await tap("#back");
+  check(
+    "py-back-after-usage",
+    (await scrollY()) === y0 && (await ev("!!document.querySelector('#L111 .tok.sel')")),
+    `y=${await scrollY()}`,
+  );
+  // Across files: ParseFloat (line 57 of _parser.py) is declared in _types.py; going there and back restores the reader.
+  await view(57);
+  await tap(`.tok[data-line="57"][data-start="${await startOf(57, "ParseFloat")}"]`);
+  check(
+    "py-cross-file-definition",
+    (await text("#sheet-note")) === "Definition: src/tomli/_types.py:8",
+    await text("#sheet-note"),
+  );
+  await tap("#go-def");
+  check(
+    "py-cross-file-jump",
+    await ev(
+      "document.querySelector('#file').value === 'src/tomli/_types.py' && document.querySelector('#L8').classList.contains('target')",
+    ),
+    await ev("document.querySelector('#file').value"),
+  );
+  await tap("#back");
+  check(
+    "py-cross-file-back",
+    await ev(
+      "document.querySelector('#file').value === 'src/tomli/_parser.py' && !!document.querySelector('#L57 .tok.sel')",
+    ),
+    await ev("document.querySelector('#file').value"),
+  );
+  // A builtin/stdlib name is labelled, never navigated.
+  await view(53);
+  await tap(`.tok[data-line="53"][data-start="${await startOf(53, "ValueError")}"]`);
+  check(
+    "py-external-not-navigable",
+    (await text("#sheet-note")) === "Defined in a library outside this repository." &&
+      (await ev("!document.querySelector('#go-def')")),
+    await text("#sheet-note"),
+  );
+}
+
+// The repository selector: default URL is mitt and stays mitt; choosing a set changes only the data set shown.
+async function selectorScenario(d, base, results) {
+  const check = (id, ok, detail) => results.push({ id, ok: Boolean(ok), detail: String(detail) });
+  const { ev, until, text } = helpers(d);
+  const choose = (id) =>
+    ev(
+      `(() => { const s = document.querySelector('#set'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); })()`,
+    );
   await d.goto(`${base}/`);
+  await until("document.body?.dataset.ready === '1'");
+  check(
+    "selector-options",
+    (await ev("[...document.querySelector('#set').options].map(o => o.value + ':' + o.selected).join(',')")) ===
+      "mitt:true,tomli:false",
+    await ev("[...document.querySelector('#set').options].map(o => o.value + ':' + o.selected).join(',')"),
+  );
+  check(
+    "selector-default-has-no-python-notice",
+    await ev("document.querySelector('#notice').hidden"),
+    "notice hidden on mitt",
+  );
+  await choose("tomli");
+  check(
+    "selector-switches-to-python",
+    await until(
+      "document.body?.dataset.ready === '1' && document.querySelector('#repo').textContent === 'hukkin/tomli @ 36ef51d6a5a5' && location.search === '?set=tomli'",
+    ),
+    `${await text("#repo")} ${await ev("location.search")}`,
+  );
+  await choose("mitt");
+  check(
+    "selector-switches-back-to-mitt",
+    await until(
+      "document.body?.dataset.ready === '1' && document.querySelector('#repo').textContent === 'developit/mitt @ 6b41670516ed' && location.search === ''",
+    ),
+    `${await text("#repo")} [${await ev("location.search")}]`,
+  );
+}
+
+async function staleScenario(d, base, results, tomli = false) {
+  const p = tomli ? "py-" : "";
+  const shownRev = (tomli ? PY_REV : REV).slice(0, 12);
+  const check = (id, ok, detail) => results.push({ id: p + id, ok: Boolean(ok), detail: String(detail) });
+  await d.goto(`${base}/${tomli ? "?set=tomli" : ""}`);
   for (let i = 0; i < 100 && !(await d.evaluate("document.body?.dataset.ready === '1'").catch(() => false)); i++)
     await sleep(100);
   const msg = await d.evaluate(
@@ -187,13 +347,15 @@ async function staleScenario(d, base, results) {
   );
   check(
     "stale-refused-visibly",
-    msg === `Refused: result is for revision ${"f".repeat(12)}, this view shows ${REV.slice(0, 12)}.`,
+    msg === `Refused: result is for revision ${"f".repeat(12)}, this view shows ${shownRev}.`,
     msg,
   );
-  const p = await d.evaluate(
-    `(() => { const r = [...document.querySelectorAll('.tok[data-line="12"]')].find(t => t.textContent === 'Handler').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
+  const [line, name] = tomli ? [111, "create_list_rule"] : [12, "Handler"];
+  await d.evaluate(`document.querySelector('#L${line}').scrollIntoView({ block: 'center' })`);
+  const pos = await d.evaluate(
+    `(() => { const r = [...document.querySelectorAll('.tok[data-line="${line}"]')].find(t => t.textContent === ${JSON.stringify(name)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
   );
-  await d.tap(p.x, p.y);
+  await d.tap(pos.x, pos.y);
   await sleep(300);
   check(
     "stale-shows-no-definition",
@@ -217,19 +379,29 @@ async function runEngine(make) {
   const good = track(await serve(dist, 0));
   const stale = fs.mkdtempSync(path.join(os.tmpdir(), "mobile-reader-stale-"));
   fs.cpSync(dist, stale, { recursive: true });
-  const data = JSON.parse(fs.readFileSync(path.join(stale, "data.json"), "utf8"));
-  data.revision = "f".repeat(40);
-  fs.writeFileSync(path.join(stale, "data.json"), JSON.stringify(data));
+  for (const f of ["data.json", "data-tomli.json"]) {
+    const data = JSON.parse(fs.readFileSync(path.join(stale, f), "utf8"));
+    data.revision = "f".repeat(40);
+    fs.writeFileSync(path.join(stale, f), JSON.stringify(data));
+  }
   const bad = await serve(stale, 0);
   const d = await make();
   try {
     await scenario(d, `http://127.0.0.1:${good.address().port}`, results);
     results.push({
+      id: "default-url-loads-only-mitt-data",
+      ok: !seen.has("/data-tomli.json"),
+      detail: [...seen].join(" "),
+    });
+    await pythonScenario(d, `http://127.0.0.1:${good.address().port}`, results);
+    await selectorScenario(d, `http://127.0.0.1:${good.address().port}`, results);
+    results.push({
       id: "only-static-requests",
-      ok: [...seen].every((p) => ["/", "/reader.js", "/data.json", "/favicon.ico"].includes(p)),
+      ok: [...seen].every((p) => ["/", "/reader.js", "/data.json", "/data-tomli.json", "/favicon.ico"].includes(p)),
       detail: [...seen].join(" "),
     });
     await staleScenario(d, `http://127.0.0.1:${bad.address().port}`, results);
+    await staleScenario(d, `http://127.0.0.1:${bad.address().port}`, results, true);
   } catch (e) {
     results.push({
       id: "scenario-error",

@@ -69,9 +69,14 @@ export const ALLOW = [
   },
   {
     from: "tools/mobile-reader/indexerEntry.ts",
-    to: ["apps/extension/src/defShard", "apps/extension/src/indexer/ts/analyzerHost"],
+    to: [
+      "apps/extension/src/defShard",
+      "apps/extension/src/indexer/ts/analyzerHost",
+      "apps/extension/src/indexer/py/workerSide",
+      "apps/extension/src/indexer/refsOf",
+    ],
     reason:
-      "build-time only: runs the real TypeScript indexer and shard codec to precompute the reader's index; never shipped",
+      "build-time only: runs the real TypeScript and Python indexers (the Python worker-side runner over the pinned Pyright engine, plus the extension's CBXR derivation) and the shard codec to precompute the reader's indexes; never shipped",
   },
   {
     from: "tools/mobile-reader/reader.mjs",

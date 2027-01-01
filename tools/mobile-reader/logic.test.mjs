@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptResult, NavStack, orderUsages, segmentLine, symbolAt } from "./logic.mjs";
+import {
+  acceptResult,
+  EXPERIMENTAL_NOTICE,
+  NavStack,
+  orderUsages,
+  pickSet,
+  segmentLine,
+  setHref,
+  symbolAt,
+  usagesLabel,
+} from "./logic.mjs";
+import { SETS } from "./sets.mjs";
 
 const REV = "6b41670516ed8e8b738612f60491995470aa63b3";
 
@@ -56,4 +67,43 @@ test("Back restores the original file, scroll offset and tapped token, most rece
   assert.deepEqual(nav.pop(), { file: "src/index.ts", scrollTop: 120, line: 30, start: 2 });
   assert.deepEqual(nav.pop(), { file: "test/a.ts", scrollTop: 840, line: 12, start: 4 });
   assert.equal(nav.pop(), null);
+});
+
+test("the bare URL keeps the default (TypeScript mitt) set; ?set= picks another; an unknown id falls back to the default", () => {
+  assert.equal(pickSet("", SETS).id, "mitt");
+  assert.equal(pickSet("?set=tomli", SETS).id, "tomli");
+  assert.equal(pickSet("?set=nope", SETS).id, "mitt");
+  assert.equal(pickSet("?x=1&set=tomli", SETS).language, "python");
+});
+
+test("the selector keeps the bare URL for the default set", () => {
+  assert.equal(setHref("/", SETS[0], SETS), "/");
+  assert.equal(setHref("/", SETS[1], SETS), "/?set=tomli");
+});
+
+test("data sets are pinned to full commits; only the Python one is experimental and it is indexed from src/ only", () => {
+  assert.equal(SETS[0].repo, "developit/mitt");
+  assert.equal(SETS[0].revision, REV);
+  assert.equal(SETS[0].dataFile, "data.json");
+  assert.equal(SETS[1].repo, "hukkin/tomli");
+  assert.equal(SETS[1].revision, "36ef51d6a5a55e0eca077b58695390d041061bd4");
+  assert.equal(new Set(SETS.map((s) => s.id)).size, SETS.length);
+  for (const s of SETS) assert.match(s.revision, /^[0-9a-f]{40}$/);
+  assert.ok(SETS[1].include.test("src/tomli/_parser.py"));
+  assert.ok(!SETS[1].include.test("tests/test_misc.py"));
+});
+
+test("a Python usages count is never presented as complete", () => {
+  assert.equal(usagesLabel(4, { known: true, partial: false, experimental: false }), "Usages (4)");
+  assert.equal(usagesLabel(5, { known: true, partial: false, experimental: true }), "Usages (5, may be incomplete)");
+  assert.equal(usagesLabel(5, { known: true, partial: true, experimental: true }), "Usages (5+)");
+  assert.equal(usagesLabel(0, { known: false, partial: false, experimental: true }), "Usages (unknown)");
+  assert.match(EXPERIMENTAL_NOTICE, /Experimental/);
+  assert.match(EXPERIMENTAL_NOTICE, /incomplete/);
+});
+
+test("a result for the other data set's revision is refused", () => {
+  const r = acceptResult(SETS[1].revision, { revision: SETS[0].revision });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /result is for revision 6b41670516ed, this view shows 36ef51d6a5a5/);
 });

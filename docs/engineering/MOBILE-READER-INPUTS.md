@@ -41,5 +41,5 @@ Both are pure functions over decoded shards; there is no server call. Reader wra
 
 ## 3. Gaps SaaS should know (NOT_VERIFIED here)
 - No shard-level revision field: SaaS must add its own envelope (above) or key every blob by `SnapshotKey`.
-- TypeScript/JavaScript only in this reader; the Python engine has its own analyzer id and is not exercised.
+- Python is exercised in the reader as an EXPERIMENTAL second set (`hukkin/tomli@36ef51d`, analyzer id `pyright-codebax` 1.1.415): same CBXS/CBXR shapes, produced by `runPyWorkerRequest` + `refsOf` at build time. Observed: 1589 occurrences, 1288 answered, 295 external (stdlib/builtins), 6 abstained, 329 multi-declaration; usages are not claimed complete (`multi` and `abstained` are non-zero, so "no usages" is not provable).
 - Cross-package imports (`import x from '..'` resolving to an unshipped build output) abstain; in mitt's tests this hides cross-file usages.

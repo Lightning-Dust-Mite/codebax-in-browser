@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="refwing-revision" content="__REVISION__">
+<meta name="refwing-sets" content='__SETS__'>
 <title>RefWing mobile reader</title>
 <style>
   :root { color-scheme: light dark; --tap: 48px; }
@@ -13,6 +14,8 @@
   #repo { font-weight: 600; flex: 1 1 100%; }
   header select, header button { min-height: var(--tap); font-size: 16px; }
   header select { flex: 1; min-width: 0; }
+  #notice { margin: 8px 10px; padding: 10px 12px; border-radius: 8px; background: #ffd54a55; border: 1px solid #b38600; font-size: 14px; }
+  #sheet-experimental { margin: 4px 0; font-size: 13px; opacity: .8; }
   #status { margin: 8px 10px; padding: 12px; border-radius: 8px; background: #b3261e; color: #fff; font-weight: 600; }
   #code { font: 14px/2.9 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
   .ln { display: flex; padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -31,8 +34,10 @@
 <header>
   <div id="repo">loading…</div>
   <button id="back" type="button" disabled>← Back</button>
+  <select id="set" aria-label="Repository"></select>
   <select id="file" aria-label="File"></select>
 </header>
+<div id="notice" hidden></div>
 <div id="status" role="alert" hidden></div>
 <main id="code"></main>
 <aside id="sheet" hidden></aside>
