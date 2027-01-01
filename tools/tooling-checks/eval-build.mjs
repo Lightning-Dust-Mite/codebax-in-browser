@@ -46,11 +46,15 @@ function filesUnder(dir) {
 }
 
 /** SHA-256 over "<path>\0<file sha256>\n" lines in sorted path order: independent of mtimes, modes and creation order. */
-export function treeSha256(dir) {
+const hashEntries = (entries) => {
   const h = createHash("sha256");
-  for (const rel of filesUnder(dir)) h.update(`${rel}\0${sha256(fs.readFileSync(path.join(dir, rel)))}\n`);
+  for (const [rel, data] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    h.update(`${rel}\0${sha256(data)}\n`);
   return h.digest("hex");
-}
+};
+
+export const treeSha256 = (dir) =>
+  hashEntries(filesUnder(dir).map((rel) => [rel, fs.readFileSync(path.join(dir, rel))]));
 
 /** Deterministic zip (sorted entries, fixed 1980-01-01 timestamp, mode 0644, no extra fields). Byte-stable for one Node/zlib version. */
 export function zipDirectory(dir, zipPath) {
@@ -93,6 +97,49 @@ export function zipDirectory(dir, zipPath) {
   end.writeUInt32LE(offset, 16);
   fs.mkdirSync(path.dirname(zipPath), { recursive: true });
   fs.writeFileSync(zipPath, Buffer.concat([...local, ...central, end]));
+}
+
+/** Entries of a zip as Map(path -> bytes), read via the central directory (stored or deflated); a CRC or size mismatch throws. */
+export function readZipEntries(zipPath) {
+  const z = fs.readFileSync(zipPath);
+  let eocd = z.length - 22;
+  while (eocd >= 0 && z.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) throw new Error(`${zipPath}: no end-of-central-directory record`);
+  const entries = new Map();
+  let p = z.readUInt32LE(eocd + 16);
+  for (let i = z.readUInt16LE(eocd + 10); i > 0; i--) {
+    if (z.readUInt32LE(p) !== 0x02014b50) throw new Error(`${zipPath}: bad central directory entry`);
+    const method = z.readUInt16LE(p + 10);
+    const crc = z.readUInt32LE(p + 16);
+    const csize = z.readUInt32LE(p + 20);
+    const usize = z.readUInt32LE(p + 24);
+    const nlen = z.readUInt16LE(p + 28);
+    const next = p + 46 + nlen + z.readUInt16LE(p + 30) + z.readUInt16LE(p + 32);
+    const name = z.toString("utf8", p + 46, p + 46 + nlen);
+    const lho = z.readUInt32LE(p + 42);
+    const start = lho + 30 + z.readUInt16LE(lho + 26) + z.readUInt16LE(lho + 28);
+    const raw = z.subarray(start, start + csize);
+    if (method !== 0 && method !== 8) throw new Error(`${zipPath}: ${name} uses unsupported method ${method}`);
+    const data = method === 8 ? zlib.inflateRawSync(raw) : raw;
+    if (data.length !== usize || zlib.crc32(data) !== crc)
+      throw new Error(`${zipPath}: ${name} fails its CRC or size check`);
+    entries.set(name, data);
+    p = next;
+  }
+  return entries;
+}
+
+/** Re-reads the shipped zip: its entries must hash to the recorded treeSha256 and its bytes to zipSha256. */
+export function checkZip(m) {
+  try {
+    if (hashEntries(readZipEntries(m.zip)) !== m.treeSha256)
+      return { status: "FAIL", reason: "the entries of the zip do not hash to the recorded treeSha256" };
+    if (sha256(fs.readFileSync(m.zip)) !== m.zipSha256)
+      return { status: "FAIL", reason: "the zip bytes do not match the recorded zipSha256" };
+    return { status: "PASS" };
+  } catch (e) {
+    return { status: "FAIL", reason: `the shipped zip cannot be re-read: ${e.message}` };
+  }
 }
 
 const connectSrcOf = (csp) => {
@@ -230,7 +277,8 @@ export const readStamp = (file) => readJson(file);
 /** The stamp written by build() must describe the tree that is being packaged now, or the manifest would label a different revision. */
 export function assertStampMatches(stamp, rev) {
   if (stamp === null) throw new Error("no build stamp: run build first (package refuses an unstamped build)");
-  if (stamp.cloudOriginUnset !== true) throw new Error("build stamp does not confirm CBX_CLOUD_API_ORIGIN was unset: rebuild");
+  if (stamp.cloudOriginUnset !== true)
+    throw new Error("build stamp does not confirm CBX_CLOUD_API_ORIGIN was unset: rebuild");
   if (stamp.sha !== rev.sha)
     throw new Error(`build stamp revision ${stamp.sha} differs from the current revision ${rev.sha}: rebuild`);
   if (stamp.dirty !== rev.dirty)
@@ -370,6 +418,11 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
   fs.mkdirSync(dir, { recursive: true });
   const parts = [];
   const add = (id, status, extra = {}) => parts.push({ id, status, ...extra });
+  const zipCheck = checkZip(m);
+  add("zip-matches-manifest", zipCheck.status, {
+    ...(zipCheck.reason ? { reason: zipCheck.reason } : {}),
+    note: "the zip re-read from disk, not the unpacked folder the browser journeys load",
+  });
   const blocked = (why) => add("environment", "BLOCKED", { reason: why });
   if (treeSha256(m.unpacked) !== m.treeSha256)
     blocked("the unpacked folder no longer matches eval-manifest.json treeSha256");
