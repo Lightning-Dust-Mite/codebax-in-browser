@@ -2,7 +2,7 @@
 //  chrome : Chrome for Testing, throw-away profile, phone viewport + touch EMULATION over CDP (desktop Chrome, NOT WebKit, NOT a phone).
 //  webkit : Playwright WebKit (cached, offline), iPhone 13 descriptor: WEBKIT-SIMULATED (a WebKit engine on macOS, NOT iOS, NOT a phone).
 // Physical iPhone Safari is NOT_RUN by construction. Exit 0 only if every check of every selected engine passed.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -20,6 +20,7 @@ const PW_CORE =
   process.env.PLAYWRIGHT_CORE ?? `${os.homedir()}/.npm/_npx/e41f203b7505f1fb/node_modules/playwright-core`; // 1.64.0 <-> webkit-2370
 const REV = "6b41670516ed8e8b738612f60491995470aa63b3";
 const PY_REV = "36ef51d6a5a55e0eca077b58695390d041061bd4"; // hukkin/tomli 2.0.1
+const repoRoot = path.resolve(here, "..", "..");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function chromeDriver() {
@@ -631,6 +632,191 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
   );
 }
 
+// CIB-260 build footer + source-offset integrity + navigation, per data set x viewport (375, 390, 430) x colour scheme.
+const VER_VIEWPORTS = [
+  [375, 812],
+  [390, 844],
+  [430, 932],
+];
+
+/** What the build wrote (index.html) and what the checkout is at (git), read independently of the page. */
+function expectedBuild() {
+  const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+  const stamp = /<meta name="refwing-build" content="([^"]*)">/.exec(html)?.[1] ?? null;
+  const head = execFileSync("git", ["-C", repoRoot, "rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).trim();
+  const m = /^([0-9a-f]{12})(\+dirty)?$/.exec(stamp ?? "");
+  const footer = `Reader build ${m ? `${m[1]}${m[2] ? " +dirty" : ""}` : "unknown"} · mitt ${REV.slice(0, 12)} · tomli ${PY_REV.slice(0, 12)}`;
+  return { stamp, head, revision: m?.[1] ?? null, footer };
+}
+
+async function verScenario(d, base, results, set, [w, h], scheme) {
+  const P = `ver-${set.id}-${w}-${scheme}-`;
+  const check = (id, ok, detail) => results.push({ id: P + id, ok: Boolean(ok), detail: String(detail) });
+  const { ev, until, tap, text } = helpers(d);
+  const want = expectedBuild();
+  const data = JSON.parse(
+    fs.readFileSync(path.join(dist, set.id === "tomli" ? "data-tomli.json" : "data.json"), "utf8"),
+  );
+  await d.viewport(w, h);
+  await d.scheme(scheme);
+  await d.goto(`${base}/${set.query}`);
+  check("load", await until("document.body?.dataset.ready === '1'"), "ready");
+  await ev(RATIO_JS);
+
+  // 1. The footer: exactly the stamp the build wrote, and that stamp is the checkout's HEAD.
+  const f = await ev(
+    `(() => { const e = document.querySelector('#build'); return e ? { text: e.textContent, kids: e.children.length } : null; })()`,
+  );
+  check("footer-equals-build-stamp", f?.text === want.footer, `${f?.text} | stamp ${want.stamp}`);
+  check("footer-is-text-only", f?.kids === 0, `children ${f?.kids}`);
+  check(
+    "footer-revision-equals-git-HEAD-short12",
+    want.revision !== null && want.revision === want.head,
+    `footer ${want.revision} HEAD ${want.head}${want.stamp?.endsWith("+dirty") ? " (dirty stamp)" : ""}`,
+  );
+
+  // 2. Visible at the bottom of the page without overlapping the code, wrapping allowed, no sideways page scroll.
+  await ev("window.scrollTo(0, document.documentElement.scrollHeight)");
+  await sleep(150);
+  const geo =
+    await ev(`(() => { const r = (e) => e.getBoundingClientRect(); const f = r(document.querySelector('#build'));
+    const lines = document.querySelectorAll('#lines .ln'); const last = r(lines[lines.length - 1]);
+    return { top: f.top, bottom: f.bottom, h: f.height, codeBottom: r(document.querySelector('#code')).bottom, lastLineBottom: last.bottom,
+      vh: innerHeight, clipped: document.querySelector('#build').scrollWidth > document.querySelector('#build').clientWidth,
+      page: document.documentElement.scrollWidth - innerWidth, sheetHidden: document.querySelector('#sheet').hidden }; })()`);
+  check(
+    "footer-visible-below-code-no-overlap",
+    geo.sheetHidden &&
+      geo.h > 0 &&
+      geo.top >= 0 &&
+      geo.bottom <= geo.vh &&
+      geo.top >= geo.codeBottom - 0.5 &&
+      geo.top >= geo.lastLineBottom - 0.5 &&
+      !geo.clipped &&
+      geo.page <= 0,
+    JSON.stringify(geo),
+  );
+  const ratio = await ev("window.__ratio(document.querySelector('#build'))");
+  check("footer-contrast-AA", ratio >= 4.5, ratio.toFixed(2));
+
+  // 3. With the sheet open the footer is not permanently hidden: scrolled to the bottom it sits above the sheet.
+  await ev(`document.querySelector('#L${set.line}').scrollIntoView({ block: 'start' })`);
+  await ev("window.scrollBy(0, -80)");
+  await sleep(150);
+  await tap(
+    `.tok[data-line="${set.line}"][data-start="${await ev(`[...document.querySelectorAll('.tok[data-line="${set.line}"]')].find(t => t.textContent === ${JSON.stringify(set.name)}).dataset.start`)}"]`,
+  );
+  await ev("window.scrollTo(0, document.documentElement.scrollHeight)");
+  await sleep(150);
+  const open =
+    await ev(`(() => { const f = document.querySelector('#build').getBoundingClientRect(); const s = document.querySelector('#sheet').getBoundingClientRect();
+    return { sheetOpen: !document.querySelector('#sheet').hidden, footerTop: f.top, footerBottom: f.bottom, sheetTop: s.top }; })()`);
+  check(
+    "footer-above-open-sheet",
+    open.sheetOpen && open.footerTop >= 0 && open.footerBottom <= open.sheetTop + 0.5,
+    JSON.stringify(open),
+  );
+  await tap("#sheet-close");
+
+  // 4. Rendered tokens are the real source at the recorded offsets: every .tok equals source[line][start,end), every line equals the source line.
+  for (const file of Object.keys(data.files)) {
+    const lines = data.files[file].split("\n");
+    const r = await ev(`(() => { const lines = ${JSON.stringify(lines)}; const sel = document.querySelector('#file');
+      sel.value = ${JSON.stringify(file)}; sel.dispatchEvent(new Event('change'));
+      if (document.querySelector('#code').dataset.file !== ${JSON.stringify(file)}) return { error: 'file not shown' };
+      const bad = []; let toks = 0;
+      for (const t of document.querySelectorAll('#code .tok')) { toks++; const l = Number(t.dataset.line), s = Number(t.dataset.start), e = Number(t.dataset.end);
+        const src = (lines[l - 1] ?? '').slice(s, e); if (!(e > s) || t.textContent !== src) bad.push(l + ':' + s + '-' + e + ' ' + JSON.stringify(t.textContent) + ' vs ' + JSON.stringify(src)); }
+      const rows = [...document.querySelectorAll('#lines .ln')]; const badLines = rows.filter((row, i) => row.querySelector('.src').textContent !== lines[i]).length;
+      return { toks, bad: bad.length, first: bad.slice(0, 2), rows: rows.length, want: lines.length, badLines }; })()`);
+    check(
+      `offsets-intact-${file}`,
+      r.error === undefined && r.toks > 0 && r.bad === 0 && r.rows === r.want && r.badLines === 0,
+      JSON.stringify(r),
+    );
+  }
+
+  // 5. Navigation still works at this size: select a symbol, definition, usages, distant jump.
+  await d.goto(`${base}/${set.query}`);
+  await until("document.body?.dataset.ready === '1'");
+  const view = async (line) => {
+    await ev(`document.querySelector('#L${line}').scrollIntoView({ block: 'start' })`);
+    await ev("window.scrollBy(0, -80)");
+    await sleep(150);
+  };
+  const pick = async (line, name) => {
+    await view(line);
+    const start = await ev(
+      `[...document.querySelectorAll('.tok[data-line="${line}"]')].find(t => t.textContent === ${JSON.stringify(name)}).dataset.start`,
+    );
+    await tap(`.tok[data-line="${line}"][data-start="${start}"]`);
+  };
+  const usageRows = () => ev("[...document.querySelectorAll('#usages .usage')].map(b => b.textContent.split('  ')[0])");
+  const isTarget = (line) => ev(`document.querySelector('#L${line}')?.classList.contains('target') === true`);
+  if (set.id === "mitt") {
+    await pick(12, "Handler");
+    check("nav-definition", (await text("#sheet-note")) === "Definition: src/index.ts:5", await text("#sheet-note"));
+    await tap("#go-def");
+    check("nav-go-to-definition", await isTarget(5), "L5 target");
+    await tap("#back");
+    check("nav-back-restores-token", await ev("!!document.querySelector('#L12 .tok.sel')"), "L12 token selected");
+    await tap("#L12 .tok.sel");
+    await tap("#show-usages");
+    const rows = await usageRows();
+    check(
+      "nav-usages",
+      (await text("#show-usages")) === "Usages (4)" &&
+        JSON.stringify(rows) === JSON.stringify([12, 26, 31, 50].map((n) => `src/index.ts:${n}`)),
+      JSON.stringify(rows),
+    );
+    await tap("#usages .usage:nth-child(4)");
+    check("nav-usage-jump", await isTarget(50), "L50 target");
+  } else {
+    await pick(111, "create_list_rule");
+    check(
+      "nav-definition",
+      (await text("#sheet-note")) === "Definition: src/tomli/_parser.py:302",
+      await text("#sheet-note"),
+    );
+    await tap("#go-def");
+    check("nav-go-to-definition", await isTarget(302), "L302 target");
+    await tap("#back");
+    check("nav-back-restores-token", await ev("!!document.querySelector('#L111 .tok.sel')"), "L111 token selected");
+    await pick(111, "out");
+    await tap("#show-usages");
+    const rows = await usageRows();
+    check(
+      "nav-usages",
+      (await text("#show-usages")) === "Usages (5, may be incomplete)" &&
+        JSON.stringify(rows) === JSON.stringify([102, 109, 111, 113, 132].map((n) => `src/tomli/_parser.py:${n}`)),
+      JSON.stringify(rows),
+    );
+    await tap("#usages .usage:nth-child(5)");
+    check("nav-usage-jump", await isTarget(132), "L132 target");
+    await tap("#back");
+    await pick(16, "match_to_datetime");
+    check(
+      "nav-distant-definition-_parser.py:16->_re.py:52",
+      (await text("#sheet-note")) === "Definition: src/tomli/_re.py:52",
+      await text("#sheet-note"),
+    );
+    await tap("#go-def");
+    check(
+      "nav-distant-jump-lands-in-_re.py",
+      (await ev("document.querySelector('#file').value === 'src/tomli/_re.py'")) && (await isTarget(52)),
+      await ev("document.querySelector('#file').value"),
+    );
+    await tap("#back");
+    check(
+      "nav-distant-back",
+      await ev(
+        "document.querySelector('#file').value === 'src/tomli/_parser.py' && !!document.querySelector('#L16 .tok.sel')",
+      ),
+      await ev("document.querySelector('#file').value"),
+    );
+  }
+}
+
 async function staleScenario(d, base, results, tomli = false) {
   const p = tomli ? "py-" : "";
   const shownRev = (tomli ? PY_REV : REV).slice(0, 12);
@@ -700,6 +886,10 @@ async function runEngine(make) {
       for (const vp of UX_VIEWPORTS)
         for (const scheme of ["light", "dark"])
           await uxScenario(d, `http://127.0.0.1:${good.address().port}`, results, set, vp, scheme);
+    for (const set of UX_SETS)
+      for (const vp of VER_VIEWPORTS)
+        for (const scheme of ["light", "dark"])
+          await verScenario(d, `http://127.0.0.1:${good.address().port}`, results, set, vp, scheme);
     await d.viewport(390, 844);
     await d.scheme("light");
     await staleScenario(d, `http://127.0.0.1:${bad.address().port}`, results);
