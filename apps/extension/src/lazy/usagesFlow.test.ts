@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFixture, textNodeWith } from "../../tests/github-fixtures";
 import { indexedReply, REPLY_SHA, sampleShard } from "../../tests/shard-fixtures";
 import { captureShadowRoots, rootOf } from "../../tests/support/shadowCapture";
+import { type VirtualFile, virtualFile } from "../../tests/support/virtualFile";
 import { encodeShard } from "../defShard";
 import { BACK_ACTION } from "./backChip";
 import { BOOTED, bootChunk } from "./boot";
@@ -298,6 +299,92 @@ describe("Find Usages through boot", () => {
     mouse(back, {});
     expect(w.scrolled).toEqual(["3", "2"]);
     expect(chipHost(BACK_ACTION)).toBeUndefined();
+  });
+
+  describe("on a virtualised long file (only a window of rows is rendered)", () => {
+    // The token is on line 2 (the fixture); once the panel is open the fixture rows are replaced by a fake virtual view.
+    async function virtualWorld(rows: { path: string; line: number }[], file: { from: number }) {
+      const w = world({ rows });
+      bootChunk();
+      alt(w.token);
+      await flush();
+      document.querySelector(".react-code-lines")?.remove();
+      const v: VirtualFile = virtualFile(file);
+      vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+        v.env.raf(() => cb(0));
+        return 1;
+      });
+      vi.stubGlobal("innerHeight", 600);
+      vi.spyOn(window, "scrollBy").mockImplementation(((o: ScrollToOptions) =>
+        v.env.scrollBy(o.top ?? 0)) as typeof window.scrollBy);
+      const push = vi.spyOn(history, "pushState");
+      const replace = vi.spyOn(history, "replaceState");
+      const chipText = () => rootOf(chipHost("line") ?? chipHost("loaded"))?.textContent ?? null;
+      return { w, v, push, replace, chipText };
+    }
+    const backButton = () => rootOf(chipHost(BACK_ACTION))?.querySelector("button") as HTMLButtonElement;
+
+    it("a forward row jump to an unrendered line pushes no Back entry until the scroll really happened", async () => {
+      const t = await virtualWorld([{ path: "a.py", line: 1000 }], { from: 1 });
+      mouse(rowButtons()[0] as Element, {});
+      expect(chipHost(BACK_ACTION)).toBeUndefined(); // nothing to go back from yet
+      expect(t.v.scrolled).toEqual([]);
+      t.v.tick();
+      expect(t.v.scrolled).toEqual([1000]);
+      expect(rootOf(chipHost(BACK_ACTION))?.textContent).toContain("Back to line 2");
+    });
+
+    it("a forward row jump that can never be reached leaves no chip and no entry", async () => {
+      const t = await virtualWorld([{ path: "a.py", line: 1000 }], { from: 1 });
+      t.v.renders = false;
+      mouse(rowButtons()[0] as Element, {});
+      for (let i = 0; i < 10; i++) t.v.tick();
+      expect(chipHost(BACK_ACTION)).toBeUndefined();
+      expect(t.v.scrolled).toEqual([]);
+    });
+
+    it("Back to an unrendered line scrolls there by estimate, then drops the entry and the chip", async () => {
+      const t = await virtualWorld([{ path: "a.py", line: 626 }], { from: 626 });
+      mouse(rowButtons()[0] as Element, {});
+      expect(t.v.scrolled).toEqual([626]);
+      expect(rootOf(chipHost(BACK_ACTION))?.textContent).toContain("Back to line 2");
+      mouse(backButton(), {});
+      expect(chipHost(BACK_ACTION)).toBeDefined(); // the way back is kept until the scroll is real
+      t.v.tick();
+      expect(t.v.scrolled).toEqual([626, 2]);
+      expect(chipHost(BACK_ACTION)).toBeUndefined();
+      expect(t.w.assign).not.toHaveBeenCalled();
+      expect(t.push).not.toHaveBeenCalled();
+      expect(t.replace).not.toHaveBeenCalled();
+    });
+
+    it("Back that cannot reach the line keeps the chip and the entry, says so, and works on the next press", async () => {
+      const t = await virtualWorld([{ path: "a.py", line: 626 }], { from: 626 });
+      mouse(rowButtons()[0] as Element, {});
+      t.v.renders = false;
+      mouse(backButton(), {});
+      for (let i = 0; i < 10; i++) t.v.tick();
+      const host = chipHost(BACK_ACTION);
+      expect(host).toBeDefined();
+      expect(rootOf(host)?.textContent).toContain("Line 2 is not loaded yet, press again");
+      expect(rootOf(host)?.textContent).not.toMatch(/back to line/i);
+      t.v.renders = true;
+      mouse(backButton(), {});
+      t.v.tick();
+      expect(t.v.scrolled).toEqual([626, 2]);
+      expect(chipHost(BACK_ACTION)).toBeUndefined();
+    });
+
+    it("a second press while the first is still looking does not start a second search", async () => {
+      const t = await virtualWorld([{ path: "a.py", line: 626 }], { from: 626 });
+      mouse(rowButtons()[0] as Element, {});
+      mouse(backButton(), {});
+      const calls = t.v.scrollCalls.length;
+      mouse(backButton(), {});
+      expect(t.v.scrollCalls.length).toBe(calls);
+      t.v.tick();
+      expect(t.v.scrolled).toEqual([626, 2]);
+    });
   });
 
   it("an Alt-click on a link or outside the code lines is not prevented and starts nothing", async () => {

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadFixture } from "../../tests/github-fixtures";
-import { scrollToLine } from "./scroll";
+import { type VirtualFile, virtualFile } from "../../tests/support/virtualFile";
+import { REACH_FRAMES, reachLine, scrollToLine } from "./scroll";
 
 // MOCK/UNIT ONLY (happy-dom): says nothing about real scrolling in GitHub's virtualised view.
+
+afterEach(() => document.body.replaceChildren());
 
 function page() {
   const d = loadFixture("blob-python.html");
@@ -39,5 +42,107 @@ describe("scrollToLine", () => {
     const before = [location.href, history.length];
     scrollToLine(d, 2);
     expect([location.href, history.length]).toEqual(before);
+  });
+});
+
+describe("reachLine (virtualised long file)", () => {
+  // The fake keeps only a window of rows rendered and renders a new window one frame after a scroll (GitHub's behaviour, modelled).
+  const run = (file: VirtualFile, line: number) => {
+    const done = vi.fn();
+    reachLine(document, line, done, file.env);
+    return done;
+  };
+
+  it("a rendered row is scrolled to at once, with no estimate and no frame", () => {
+    const file = virtualFile({ from: 626 });
+    const done = run(file, 626);
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(file.scrolled).toEqual([626]);
+    expect(file.scrollCalls).toEqual([]);
+    expect(file.pendingFrames()).toBe(0);
+  });
+
+  it("a row that is not rendered is brought into view by an estimate, then found on a later frame", () => {
+    const file = virtualFile({ from: 626 }); // line 16 is ~12000 px above and not rendered
+    expect(file.renderedLines()).not.toContain(16);
+    const done = run(file, 16);
+    expect(done).not.toHaveBeenCalled(); // not decided synchronously
+    expect(file.scrollCalls).toHaveLength(1);
+    expect(file.scrollCalls[0] as number).toBeLessThan(0); // upward
+    file.tick(); // GitHub renders the window around the new position; the retry finds line 16
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(file.scrolled).toEqual([16]);
+  });
+
+  it("reaches a row far below as well, and re-estimates from the nearer rendered rows when the first estimate falls short", () => {
+    const file = virtualFile({ from: 16, window: 40 });
+    const done = run(file, 1300);
+    for (let i = 0; i < 5 && file.pendingFrames() > 0; i++) file.tick();
+    expect(done).toHaveBeenCalledExactlyOnceWith(true);
+    expect(file.scrolled).toEqual([1300]);
+  });
+
+  it("gives up with false after a bounded number of frames when the row never renders", () => {
+    const file = virtualFile({ from: 626 });
+    file.renders = false;
+    const done = run(file, 16);
+    let frames = 0;
+    while (file.pendingFrames() > 0) {
+      file.tick();
+      frames += 1;
+      expect(frames).toBeLessThanOrEqual(REACH_FRAMES);
+    }
+    expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    expect(file.scrolled).toEqual([]);
+  });
+
+  it("two rows with the same number are ambiguous: false at once, no scroll, no frame", () => {
+    const file = virtualFile({ from: 626 });
+    const dup = file.region.children[3]?.cloneNode(true) as Element;
+    file.region.appendChild(dup);
+    const n = Number(dup.id.slice(2));
+    const done = run(file, n);
+    expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    expect(file.scrolled).toEqual([]);
+    expect(file.scrollCalls).toEqual([]);
+    expect(file.pendingFrames()).toBe(0);
+  });
+
+  it("no rendered row to measure from, or a second code region: false, nothing scrolled", () => {
+    const empty = document.createElement("div");
+    empty.className = "react-code-lines";
+    document.body.appendChild(empty);
+    const d1 = vi.fn();
+    const env = { raf: vi.fn(), scrollBy: vi.fn(), viewportHeight: () => 600 };
+    reachLine(document, 16, d1, env);
+    expect(d1).toHaveBeenCalledExactlyOnceWith(false);
+    const second = document.createElement("div");
+    second.className = "react-code-lines";
+    document.body.appendChild(second);
+    const d2 = vi.fn();
+    reachLine(document, 16, d2, env);
+    expect(d2).toHaveBeenCalledExactlyOnceWith(false);
+    expect(env.scrollBy).not.toHaveBeenCalled();
+    expect(env.raf).not.toHaveBeenCalled();
+  });
+
+  it("invalid lines are refused without touching the page", () => {
+    const file = virtualFile({ from: 626 });
+    for (const line of [0, -1, 1.5, Number.NaN, 2 ** 53]) {
+      const done = run(file, line);
+      expect(done).toHaveBeenCalledExactlyOnceWith(false);
+    }
+    expect(file.scrollCalls).toEqual([]);
+  });
+
+  it("does not navigate: no history or location call", () => {
+    const push = vi.spyOn(history, "pushState");
+    const replace = vi.spyOn(history, "replaceState");
+    const file = virtualFile({ from: 626 });
+    run(file, 16);
+    file.tick();
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

@@ -79,6 +79,22 @@ export const ALLOW = [
       "build-time only: runs the real TypeScript and Python indexers (the Python worker-side runner over the pinned Pyright engine, plus the extension's CBXR derivation) and the shard codec to precompute the reader's indexes; never shipped",
   },
   {
+    from: "tools/py-usages-accuracy/extEntry.mjs",
+    to: [
+      "apps/extension/src/analyzer/refCoverage.ts",
+      "apps/extension/src/defShard.ts",
+      "apps/extension/src/refShard.ts",
+    ],
+    reason:
+      "local-only measurement: asks the real shard decoders and the panel's own usagesState the same questions the panel asks; never shipped",
+  },
+  {
+    from: "tools/py-usages-accuracy/measure.mjs",
+    to: ["tools/mobile-reader/bundle.mjs"],
+    reason:
+      "local-only measurement: reuses the reader's bundler to load extEntry.mjs; bundle.mjs is shared by the tools that bundle extension code",
+  },
+  {
     from: "tools/mobile-reader/reader.mjs",
     to: ["apps/extension/src/defShard.ts", "apps/extension/src/refShard.ts"],
     reason:

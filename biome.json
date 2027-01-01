@@ -10,6 +10,7 @@
       "tools/fixture-preview/**",
       "tools/mobile-reader/**",
       "tools/panel-driver/**",
+      "tools/py-usages-accuracy/**",
       "tools/pyright-browser/**",
       "tools/quality-gates/**",
       "tools/scorer/**",

@@ -17,11 +17,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { resolveStamp } from "./buildStamp.mjs";
 import { bundle } from "./bundle.mjs";
-import { SETS } from "./sets.mjs";
+import { SETS as DEFAULT_SETS } from "./sets.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
-const cache = path.join(os.homedir(), ".cache", "codebax-mobile");
+// Optional overrides used by tools/py-usages-accuracy (same indexer code path, other pinned subjects); unset = unchanged behaviour.
+//  CBX_SETS_MODULE: an ES module exporting `SETS` in the shape of sets.mjs; CBX_CACHE_DIR: tarball cache; CBX_DATA_ONLY=1: write only
+//  the data files (no reader bundle, no index.html).
+const SETS = process.env.CBX_SETS_MODULE
+  ? (await import(pathToFileURL(path.resolve(process.env.CBX_SETS_MODULE)).href)).SETS
+  : DEFAULT_SETS;
+const cache = process.env.CBX_CACHE_DIR ?? path.join(os.homedir(), ".cache", "codebax-mobile");
 const out = path.resolve(process.argv[2] ?? path.join(here, "dist"));
 const MAX_FILE = 300_000;
 const ENGINE_DIR =
@@ -163,6 +169,10 @@ for (const set of SETS) {
   summary.push(
     `${set.repo}@${set.revision.slice(0, 12)} (${set.language}): ${Object.keys(data.files).length} files, ${Object.keys(data.refs).length} ref shards -> ${set.dataFile}`,
   );
+}
+if (process.env.CBX_DATA_ONLY === "1") {
+  console.log(`data only -> ${out}\n${summary.join("\n")}`);
+  process.exit(0);
 }
 // The commit of THIS checkout the page is built from (a clean committed checkout gives a clean stamp; see README).
 const stamp = resolveStamp({

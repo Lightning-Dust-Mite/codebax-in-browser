@@ -62,6 +62,9 @@ jobs:
       - name: Mobile reader unit tests (offline)
         run: node --test tools/mobile-reader/*.test.mjs
 
+      - name: Python usages accuracy comparison library tests (offline, fixtures)
+        run: node --test tools/py-usages-accuracy/*.test.mjs
+
       - name: Tool test wiring and typecheck manifests match the real tree
         run: node --test tools/tooling-checks/gates.test.mjs
 

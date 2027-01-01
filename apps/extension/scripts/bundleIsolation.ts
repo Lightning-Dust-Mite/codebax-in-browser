@@ -14,6 +14,7 @@ export const TOOLING_NAMES: readonly string[] = [
   "mobile-reader",
   "panel-driver",
   "propagation",
+  "py-usages-accuracy",
   "quality-gates",
   "scorer",
   "ticket-id",
