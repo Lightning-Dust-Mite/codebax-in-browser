@@ -8,6 +8,7 @@
       "tools/chrome-e2e/**",
       "tools/firefox-e2e/**",
       "tools/fixture-preview/**",
+      "tools/mobile-reader/**",
       "tools/panel-driver/**",
       "tools/pyright-browser/**",
       "tools/quality-gates/**",
