@@ -203,6 +203,9 @@ test("real tree: every allow-list file exists and the exceptions are the documen
   assert.deepEqual(ALLOW.map((a) => a.from).sort(), [
     "tools/chrome-e2e/swHarness.ts",
     "tools/fixture-preview/main.ts",
+    "tools/mobile-reader/e2e.mjs",
+    "tools/mobile-reader/indexerEntry.ts",
+    "tools/mobile-reader/reader.mjs",
     "tools/panel-driver/run.mjs",
   ]);
 });

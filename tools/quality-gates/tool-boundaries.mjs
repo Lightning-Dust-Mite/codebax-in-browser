@@ -61,6 +61,24 @@ export const ALLOW = [
     to: ["apps/extension/src/lazy/"],
     reason: "local-only preview of the real lazy views; never bundled",
   },
+  {
+    from: "tools/mobile-reader/e2e.mjs",
+    to: ["tools/chrome-e2e/cdp.mjs"],
+    reason:
+      "shares the CDP client for the local-only emulated-touch run; cdp.mjs is the one module exported across tools",
+  },
+  {
+    from: "tools/mobile-reader/indexerEntry.ts",
+    to: ["apps/extension/src/defShard", "apps/extension/src/indexer/ts/analyzerHost"],
+    reason:
+      "build-time only: runs the real TypeScript indexer and shard codec to precompute the reader's index; never shipped",
+  },
+  {
+    from: "tools/mobile-reader/reader.mjs",
+    to: ["apps/extension/src/defShard.ts", "apps/extension/src/refShard.ts"],
+    reason:
+      "the reader decodes the precomputed shards with the real codecs so definition and usages answers are the engine's",
+  },
 ];
 
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
