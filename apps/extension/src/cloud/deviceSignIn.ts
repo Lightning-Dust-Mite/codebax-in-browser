@@ -235,11 +235,21 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
     return { state: "error" };
   }
 
+  async function startOnce(): Promise<SignInView> {
+    if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
+    const r = await opts.pending.get();
+    return r !== undefined && opts.now() < r.expiresAt ? pendingView(r) : begin();
+  }
+
+  // In memory only: concurrent calls share one instance's start; a restarted service worker has none in flight to share.
+  let starting: Promise<SignInView> | undefined;
+
   return {
-    async start() {
-      if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
-      const r = await opts.pending.get();
-      return r !== undefined && opts.now() < r.expiresAt ? pendingView(r) : begin();
+    start() {
+      starting ??= startOnce().finally(() => {
+        starting = undefined;
+      });
+      return starting;
     },
 
     async check() {
