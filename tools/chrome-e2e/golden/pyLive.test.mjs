@@ -21,7 +21,7 @@ const good = () => ({
   definitionCards: [card("definition at src/tomli/_re.py, line 52", "Open", "Dismiss")],
   openUrl: E.openUrl,
   backUrl: E.startUrl,
-  usages: { state: "usages", rows: ["src/tomli/_parser.py:626", "src/tomli/_parser.py:16"] },
+  usages: { state: "partial", rows: ["src/tomli/_parser.py line 16", "src/tomli/_parser.py line 626"] },
   dashboard: { h1: "RefWing index storage", sections: [section], empty: false },
   afterClear: { h1: "RefWing index storage", sections: [], empty: true },
 });
@@ -62,6 +62,11 @@ breaks("back does not return to the start page", (f) => (f.backUrl = E.openUrl),
 breaks("usages panel not shown", (f) => (f.usages = null), /usages/i);
 breaks("usages panel has no rows", (f) => (f.usages = { state: "usages", rows: [] }), /usages/i);
 breaks("usages rows name no call site", (f) => (f.usages = { state: "usages", rows: ["elsewhere.py:1"] }), /usages/i);
+breaks(
+  "usages rows miss the call on line 626",
+  (f) => (f.usages = { state: "partial", rows: ["src/tomli/_parser.py line 16"] }),
+  /usages/i,
+);
 breaks("dashboard lacks the repository", (f) => (f.dashboard = { ...f.dashboard, sections: [] }), /dashboard/i);
 breaks(
   "dashboard shows another revision",
