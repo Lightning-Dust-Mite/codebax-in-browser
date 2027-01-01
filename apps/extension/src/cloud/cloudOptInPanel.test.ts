@@ -7,7 +7,7 @@ import { createCloudOptIn, memoryOptInStore, type PermissionsApi } from "./cloud
 
 const PATTERN = "https://api.example.test/*";
 const flush = async () => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
 };
 
 function permissions(grant: boolean) {
@@ -28,7 +28,7 @@ function permissions(grant: boolean) {
 
 function mounted(api: PermissionsApi) {
   const optIn = createCloudOptIn({ origin: PATTERN, permissions: api, store: memoryOptInStore(false) });
-  return cloudPanel(document, { optIn, signOut: async () => {} });
+  return cloudPanel(document, { optIn, send: async () => ({ ok: true, v: 1, state: "signed-out" }) });
 }
 
 describe("cloudPanel + createCloudOptIn", () => {
@@ -69,7 +69,7 @@ describe("cloudPanel + createCloudOptIn", () => {
     panel.node.querySelector("button")?.click();
     await flush();
     expect(panel.node.textContent).toContain("Cloud is on");
-    panel.node.querySelector("button")?.click();
+    [...panel.node.querySelectorAll("button")].find((b) => b.textContent === "Turn off Cloud")?.click();
     await flush();
     expect(api.remove).toHaveBeenCalledTimes(1);
     expect(api.remove).toHaveBeenCalledWith({ origins: [PATTERN] });

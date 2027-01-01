@@ -1,4 +1,4 @@
-// The cloud client stays out of the default OSS bundle until the founder-held wiring: no entrypoint or other shipped file may import it.
+// The cloud client has one shipped importer besides the sign-in core, the worker's wiring file (CIB-228), which takes its token store; no entrypoint does.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,13 +20,15 @@ const importsCloudClient = (source: string): boolean =>
 describe("cloudClient is not imported by any entrypoint or shipped file", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
-    // deviceSignIn is the sign-in core built on the client; it and the sw/cloudSignIn test (which builds a real core) are the allowed importers until PR2 wires them.
+    // deviceSignIn is the sign-in core built on the client; it, the sw/cloudSignIn test (which builds a real core) and src/sw/swCloudRoute.ts (the
+    // wiring file, reached only behind the build-time Cloud origin) are the allowed importers.
     .filter(
       (f) =>
         /\.(ts|tsx|js|mjs|mts)$/.test(f) &&
         !f.startsWith("src/cloud/cloudClient") &&
         !f.startsWith("src/cloud/deviceSignIn") &&
-        f !== "src/sw/cloudSignIn.test.ts",
+        f !== "src/sw/cloudSignIn.test.ts" &&
+        f !== "src/sw/swCloudRoute.ts",
     );
 
   it("scans a non-empty tree", () => {

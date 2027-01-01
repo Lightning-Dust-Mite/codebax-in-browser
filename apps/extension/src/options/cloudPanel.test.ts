@@ -18,13 +18,21 @@ function optIn(initial: boolean, enableResult: Awaited<ReturnType<CloudOptInPort
   return api;
 }
 
+const quiet = async (): Promise<unknown> => ({ ok: true, v: 1, state: "signed-out" });
+
 const flush = async () => {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+
+const buttonNamed = (node: HTMLElement, label: string): HTMLButtonElement => {
+  const found = [...node.querySelectorAll("button")].find((b) => b.textContent === label);
+  if (found === undefined) throw new Error(`no button ${label}`);
+  return found;
 };
 
 describe("cloudPanel", () => {
   it("says Cloud is off and offers one button when the user has not opted in", async () => {
-    const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: optIn(false), send: quiet });
     await panel.ready;
     expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
     const buttons = panel.node.querySelectorAll("button");
@@ -34,19 +42,19 @@ describe("cloudPanel", () => {
 
   it("asks for the permission on click and then shows Cloud on", async () => {
     const api = optIn(false);
-    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: api, send: quiet });
     await panel.ready;
     panel.node.querySelector("button")?.click();
     await flush();
     expect(api.enable).toHaveBeenCalledTimes(1);
     expect(panel.node.textContent).toContain(CLOUD_ON_TEXT);
-    expect(panel.node.querySelector("button")?.textContent).toBe("Turn off Cloud");
+    expect(buttonNamed(panel.node, "Turn off Cloud").textContent).toBe("Turn off Cloud");
   });
 
   it("stays off and says so when the permission is denied", async () => {
     const panel = cloudPanel(document, {
       optIn: optIn(false, { ok: false, reason: "denied" }),
-      signOut: async () => {},
+      send: quiet,
     });
     await panel.ready;
     panel.node.querySelector("button")?.click();
@@ -55,28 +63,30 @@ describe("cloudPanel", () => {
     expect(panel.node.textContent).toContain("Permission was not granted");
   });
 
-  it("turning off drops the sign-in through the injected signOut", async () => {
-    const signOut = vi.fn(async () => {});
+  it("turning off signs out through send, then removes the permission", async () => {
+    const send = vi.fn(quiet);
     const api = optIn(true);
-    const panel = cloudPanel(document, { optIn: api, signOut });
+    const panel = cloudPanel(document, { optIn: api, send });
     await panel.ready;
-    panel.node.querySelector("button")?.click();
+    send.mockClear();
+    buttonNamed(panel.node, "Turn off Cloud").click();
     await flush();
     expect(api.disable).toHaveBeenCalledTimes(1);
-    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ kind: "cloudSignOut", v: 1 });
     expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
   });
 
   it("leaves the button enabled after every transition so Cloud can be turned off again", async () => {
-    const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: optIn(false), send: quiet });
     await panel.ready;
-    panel.node.querySelector("button")?.click();
+    buttonNamed(panel.node, "Turn on Cloud").click();
     await flush();
-    expect(panel.node.querySelector("button")?.disabled).toBe(false);
-    panel.node.querySelector("button")?.click();
+    expect(buttonNamed(panel.node, "Turn off Cloud").disabled).toBe(false);
+    buttonNamed(panel.node, "Turn off Cloud").click();
     await flush();
     expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
-    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+    expect(buttonNamed(panel.node, "Turn on Cloud").disabled).toBe(false);
   });
 
   it("stays off, shows a failure note and keeps the button usable when enable throws", async () => {
@@ -84,7 +94,7 @@ describe("cloudPanel", () => {
     api.enable = vi.fn(async () => {
       throw new Error("boom");
     });
-    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: api, send: quiet });
     await panel.ready;
     panel.node.querySelector("button")?.click();
     await flush();
@@ -95,19 +105,20 @@ describe("cloudPanel", () => {
     expect(panel.node.querySelector("button")?.disabled).toBe(false);
   });
 
-  it("shows the failure note and the real state when signOut throws after the permission is removed", async () => {
-    const signOut = vi.fn(async () => {
+  it("turns Cloud off and retries the sign-out once after the permission is gone when the first one fails", async () => {
+    const send = vi.fn(async (m: unknown) => {
+      if ((m as { kind: string }).kind !== "cloudSignOut") return quiet();
       throw new Error("boom");
     });
-    const panel = cloudPanel(document, { optIn: optIn(true), signOut });
+    const panel = cloudPanel(document, { optIn: optIn(true), send });
     await panel.ready;
-    panel.node.querySelector("button")?.click();
+    send.mockClear();
+    buttonNamed(panel.node, "Turn off Cloud").click();
     await flush();
-    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
     expect(panel.node.textContent).toContain(CLOUD_OFF_TEXT);
-    expect(panel.node.textContent).toContain("Cloud could not be changed");
     expect(panel.node.textContent).not.toContain("boom");
-    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+    expect(buttonNamed(panel.node, "Turn on Cloud").disabled).toBe(false);
   });
 
   it("re-reads the real state, not a guess, when turning off throws before anything changed", async () => {
@@ -115,15 +126,14 @@ describe("cloudPanel", () => {
     api.disable = vi.fn(async () => {
       throw new Error("boom");
     });
-    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: api, send: quiet });
     await panel.ready;
-    panel.node.querySelector("button")?.click();
+    buttonNamed(panel.node, "Turn off Cloud").click();
     await flush();
     expect(api.disable).toHaveBeenCalledTimes(1);
     expect(panel.node.textContent).toContain(CLOUD_ON_TEXT);
     expect(panel.node.textContent).toContain("Cloud could not be changed");
-    expect(panel.node.querySelector("button")?.textContent).toBe("Turn off Cloud");
-    expect(panel.node.querySelector("button")?.disabled).toBe(false);
+    expect(buttonNamed(panel.node, "Turn off Cloud").disabled).toBe(false);
   });
 
   it("ignores a second click while a change is in flight", async () => {
@@ -135,7 +145,7 @@ describe("cloudPanel", () => {
           release = resolve;
         }),
     );
-    const panel = cloudPanel(document, { optIn: api, signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: api, send: quiet });
     await panel.ready;
     const button = panel.node.querySelector("button");
     button?.click();
@@ -148,7 +158,7 @@ describe("cloudPanel", () => {
   });
 
   it("renders only through textContent", async () => {
-    const panel = cloudPanel(document, { optIn: optIn(false), signOut: async () => {} });
+    const panel = cloudPanel(document, { optIn: optIn(false), send: quiet });
     await panel.ready;
     expect(panel.node.innerHTML).not.toMatch(/<(script|img|iframe|a)\b/i);
   });

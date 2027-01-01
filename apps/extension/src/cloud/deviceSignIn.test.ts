@@ -24,6 +24,11 @@ function setup() {
     poll: { status: 200, reply: "pending" as string },
     pollGate: null as Promise<void> | null,
   };
+  // Settles when the first token request reaches the fake server, so a test waits on the event rather than on timer turns.
+  let tokenRequested = () => {};
+  const polled = new Promise<void>((r) => {
+    tokenRequested = r;
+  });
   let ms = START_AT;
   const json = (status: number, v: unknown) =>
     new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
@@ -41,6 +46,7 @@ function setup() {
         ...server.start.body,
       });
     if (url.pathname === "/auth/device/token") {
+      tokenRequested();
       if (server.pollGate !== null) await server.pollGate;
       return json(
         server.poll.status,
@@ -67,6 +73,7 @@ function setup() {
   return {
     seen,
     server,
+    polled,
     tokenStore,
     pending,
     make,
@@ -428,7 +435,7 @@ describe("concurrent check", () => {
       release = r;
     });
     const both = Promise.all([s.signIn.check(), s.signIn.check()]);
-    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    await s.polled;
     release();
     const [a, b] = await both;
     expect(calls(s, "/auth/device/token")).toBe(1);
@@ -473,6 +480,19 @@ describe("sign-out when clearing the pending request fails once", () => {
     s.advance(5);
     s.server.poll.reply = "approved";
     expect((await s.signIn.check()).state).not.toBe("signed-in");
+    expect(await s.tokenStore.get()).toBeUndefined();
+  });
+});
+
+describe("sign-out when clearing the pending request fails twice", () => {
+  it("still drops the token and rejects, so the caller knows the request may remain", async () => {
+    const s = setup();
+    await s.signIn.start();
+    await s.tokenStore.set(TOKEN);
+    s.pending.clear = async () => {
+      throw new Error("store unavailable");
+    };
+    await expect(s.signIn.signOut(false)).rejects.toThrow("store unavailable");
     expect(await s.tokenStore.get()).toBeUndefined();
   });
 });

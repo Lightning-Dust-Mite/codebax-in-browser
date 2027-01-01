@@ -1,5 +1,6 @@
-// The sign-in modules stay out of the default OSS bundle until the CIB-228 wiring: no entrypoint or other shipped file may import them.
-// The wiring PR extends this allowlist explicitly.
+// The sign-in modules have exactly three shipped importers (CIB-228 wiring); the default OSS bundle still contains none of them, because the two
+// that reach the network are behind the build-time Cloud origin: the worker's wiring file (src/sw/swCloudRoute.ts, which imports the core and the
+// handler) and the options panel (src/options/cloudPanel.ts, which imports only the pure wire shapes). No entrypoint imports them directly.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +19,7 @@ const walk = (dir: string): string[] => {
 const importsSignIn = (source: string): boolean =>
   importSpecifiers(source).some((s) => /(^|\/)(deviceSignIn|cloudSignIn|cloudWire)(\.[a-z]+)?$/.test(s));
 
-describe("deviceSignIn, cloudSignIn and cloudWire are not imported by any entrypoint or shipped file", () => {
+describe("deviceSignIn, cloudSignIn and cloudWire have only the two named importers", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
     .filter(
@@ -33,8 +34,11 @@ describe("deviceSignIn, cloudSignIn and cloudWire are not imported by any entryp
     expect(files.length).toBeGreaterThan(50);
   });
 
-  it("finds no importer", () => {
-    expect(files.filter((f) => importsSignIn(fs.readFileSync(path.join(pkg, f), "utf8")))).toEqual([]);
+  it("is imported only by the worker wiring file and the options panel", () => {
+    expect(files.filter((f) => importsSignIn(fs.readFileSync(path.join(pkg, f), "utf8")))).toEqual([
+      "src/options/cloudPanel.ts",
+      "src/sw/swCloudRoute.ts",
+    ]);
   });
 
   it("FAILING CONTROL: the scan flags static, dynamic and re-export forms", () => {

@@ -1,5 +1,5 @@
-// The cloud opt-in module has exactly one shipped importer, the options entry (CIB-228, ADR-0011 options gate). It is mounted only when the build has a
-// Cloud API origin; no other entrypoint or shipped file may import it.
+// The cloud opt-in module has exactly two shipped importers (CIB-228): the options entry (ADR-0011 options gate), and the worker's wiring file, which
+// reads only its flag store so the worker can tell whether Cloud is on. Both are reached only when the build has a Cloud API origin.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,15 +21,22 @@ const importsCloudOptIn = (source: string): boolean =>
 describe("cloudOptIn is not imported by any entrypoint or shipped file", () => {
   const files = ["entrypoints", "src"]
     .flatMap(walk)
-    .filter((f) => /\.(ts|tsx|js|mjs|mts)$/.test(f) && !f.startsWith("src/cloud/cloudOptIn"));
+    // src/sw/swCloudRoute.test.ts sets the flag in its fake IndexedDB through the real store.
+    .filter(
+      (f) =>
+        /\.(ts|tsx|js|mjs|mts)$/.test(f) &&
+        !f.startsWith("src/cloud/cloudOptIn") &&
+        f !== "src/sw/swCloudRoute.test.ts",
+    );
 
   it("scans a non-empty tree", () => {
     expect(files.length).toBeGreaterThan(50);
   });
 
-  it("is imported only by the options entry", () => {
+  it("is imported only by the options entry and the worker wiring file", () => {
     expect(files.filter((f) => importsCloudOptIn(fs.readFileSync(path.join(pkg, f), "utf8")))).toEqual([
       "entrypoints/options/main.ts",
+      "src/sw/swCloudRoute.ts",
     ]);
   });
 
