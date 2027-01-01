@@ -7,12 +7,15 @@ import path from "node:path";
 import test from "node:test";
 import {
   assertCloudOff,
+  assertNodeVersion,
   checkZip,
   dirtyFromPorcelain,
   egressPart,
   hostsFromNetlog,
+  installText,
   judgeRequests,
   packageBuild,
+  parseArgs,
   parseNetlog,
   readStamp,
   readZipEntries,
@@ -305,4 +308,75 @@ test("verify makes the overall result FAIL when the shipped zip does not match t
   assert.notEqual(ok.overall, "FAIL");
   fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, zipSha256: "0".repeat(64) }));
   assert.equal(verify({ out: a.out, chrome: path.join(a.out, "no-chrome") }).overall, "FAIL");
+});
+
+test("judgeRequests fails host-suffix tricks for page and browser-process initiators", () => {
+  const tricks = [
+    "evilgithub.com",
+    "github.com.evil.example",
+    "google.com.evil.example",
+    "notgoogle.com",
+    "github.com.",
+  ];
+  for (const host of tricks) {
+    assert.equal(
+      judgeRequests([req("api.github.com", EXT), req(host, "https://github.com")]).verdict,
+      "FAIL",
+      `page ${host}`,
+    );
+    assert.equal(judgeRequests([req("api.github.com", EXT), req(host, "")]).verdict, "FAIL", `browser ${host}`);
+  }
+});
+
+const ALLOWANCE = [
+  "*.google.com",
+  "*.googleapis.com",
+  "*.gstatic.com",
+  "*.github.com",
+  "githubassets.com",
+  "githubusercontent.com",
+];
+
+test("INSTALL.md and SUMMARY.md disclose the breadth of the browser-infrastructure and GitHub-family allowance", () => {
+  const install = installText({
+    revision: SHA,
+    branch: "b",
+    dirty: false,
+    builtAt: "t",
+    zip: "z",
+    zipSha256: "s",
+    unpacked: "u",
+    treeSha256: "t",
+    pyEngine: false,
+    manifest: summarizeManifest(MANIFEST),
+  });
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  const summary = fs.readFileSync(path.join(a.out, "verify", "SUMMARY.md"), "utf8");
+  for (const host of ALLOWANCE) {
+    assert.ok(install.includes(host), `INSTALL.md lacks ${host}`);
+    assert.ok(summary.includes(host), `SUMMARY.md lacks ${host}`);
+  }
+});
+
+test("SUMMARY.md says overall cannot exceed NOT_RUN while python-live-github is NOT_RUN", () => {
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  const summary = fs.readFileSync(path.join(a.out, "verify", "SUMMARY.md"), "utf8");
+  assert.match(summary, /overall can be at best NOT_RUN while python-live-github is NOT_RUN/i);
+});
+
+test("parseArgs accepts an integer port in 1024-65535 and rejects anything else", () => {
+  assert.equal(parseArgs(["verify", "--port", "9360"]).port, 9360);
+  assert.equal(parseArgs(["verify", "--port", "1024"]).port, 1024);
+  assert.equal(parseArgs(["verify", "--port", "65535"]).port, 65535);
+  for (const bad of ["1023", "65536", "abc", "9360.5", "-1", "", "1e4"])
+    assert.throws(() => parseArgs(["verify", "--port", bad]), /--port/, bad);
+});
+
+test("assertNodeVersion needs Node 22.2 or newer (zlib.crc32)", () => {
+  for (const ok of ["22.2.0", "22.12.1", "23.0.0", "24.22.0"]) assertNodeVersion(ok);
+  for (const old of ["20.19.0", "22.1.0", "18.0.0"]) assert.throws(() => assertNodeVersion(old), /Node.*22\.2/, old);
 });
