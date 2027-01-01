@@ -258,6 +258,11 @@
       "path": "tools/chrome-e2e/signalOutcome.test.mjs",
       "kind": "otherWorkflow",
       "reason": "Harness unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
+    },
+    {
+      "path": "tools/chrome-e2e/cloudProbeLocal.test.mjs",
+      "kind": "otherWorkflow",
+      "reason": "Loopback cloud probe unit test; only pyright-overlay-build.yml (path-filtered) runs tools/chrome-e2e/*.test.mjs."
     }
   ],
   "bare": [
@@ -270,6 +275,11 @@
       "from": "tools/quality-gates/builtOutput.test.mjs",
       "spec": "lightningcss",
       "reason": "String fixture: a seeded built-bundle containing require('lightningcss'); the gate test never imports it."
+    },
+    {
+      "from": "tools/mobile-reader/tokenize.test.mjs",
+      "spec": "m",
+      "reason": "String fixture: a TypeScript sample line `import x from \"m\"` fed to the tokenizer; never imported."
     }
   ]
 }
