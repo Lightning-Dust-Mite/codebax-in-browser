@@ -276,8 +276,9 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
 
     async signOut(revoke) {
       // Pending first: a poll that lands its token between the two steps then finds no record and drops the session itself.
+      // One retry: a record that survives could later be redeemed and sign the user back in.
       try {
-        await opts.pending.clear();
+        await opts.pending.clear().catch(() => opts.pending.clear());
       } finally {
         if (revoke) await client.signOut();
         else await opts.tokenStore.clear();
