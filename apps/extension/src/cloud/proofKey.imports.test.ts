@@ -26,7 +26,8 @@ describe("proofKey is not imported by any entrypoint or shipped file", () => {
         !f.startsWith("src/cloud/proofKey") &&
         !f.startsWith("src/cloud/cloudClient") &&
         !f.startsWith("src/cloud/deviceSignIn") &&
-        f !== "src/sw/cloudSignIn.test.ts",
+        f !== "src/sw/cloudSignIn.test.ts" &&
+        f !== "src/sw/cloudSignIn.session.test.ts",
     );
 
   it("scans a non-empty tree", () => {
