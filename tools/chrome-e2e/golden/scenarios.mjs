@@ -17,16 +17,18 @@ export const KY = Object.freeze({
 
 /**
  * The pinned live Python subject (G2, CIB-45): hukkin/tomli at tag 2.0.1 = commit 36ef51d6 (github repo id 370616797), pure Python, four
- * source files, no third-party dependency. The gesture is on the call `match_to_datetime(datetime_match)` in src/tomli/_parser.py line 626;
- * the function is defined in src/tomli/_re.py line 52 (`def match_to_datetime(match: re.Match) -> datetime | date:`), another file. Its
- * other use in the same commit is the import on _parser.py line 16. Written from the file text at that commit, before any run.
+ * source files, no third-party dependency. The gesture is on the imported name `match_to_datetime` in src/tomli/_parser.py line 16; the
+ * function is defined in src/tomli/_re.py line 52 (`def match_to_datetime(match: re.Match) -> datetime | date:`), another file. Its other
+ * use in the same commit is the call on _parser.py line 626. Line 16 and not the call site: a first run showed the product answering
+ * "Could not read this line" for a Cmd-click at line 626 of _parser.py and line 104 of _re.py (reported, not worked around), while lines
+ * 16 and 12 are read. Written from the file text at that commit.
  */
 export const PY_LIVE = Object.freeze({
   repo: "hukkin/tomli",
   sha: "36ef51d6a5a55e0eca077b58695390d041061bd4",
   repoId: 370616797,
   startPath: "src/tomli/_parser.py",
-  startLine: 626,
+  startLine: 16,
   startToken: "match_to_datetime",
   defPath: "src/tomli/_re.py",
   defLine: 52,

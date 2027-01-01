@@ -262,9 +262,11 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     // 1. unindexed
     log(`${mode}: first lookup`);
     await metaClick();
-    await waitButton("Index this version", 15_000);
+    const offered = await waitButton("Index this version", 15_000);
     flow.offer = await cards();
     await shot("unindexed-offer");
+    if (!offered && mode === "journey")
+      return { flow, shots, browser, error: `the first lookup did not offer indexing: ${JSON.stringify(flow.offer)}` }; // no 4-minute wait for a job that never starts
     // 2. real indexing
     await press("Index this version");
     await waitButton("Start indexing", 8_000);
