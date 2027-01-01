@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="refwing-revision" content="__REVISION__">
+<title>RefWing mobile reader</title>
+<style>
+  :root { color-scheme: light dark; --tap: 48px; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; padding-bottom: 55vh; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: Canvas; border-bottom: 1px solid #8884; flex-wrap: wrap; }
+  #repo { font-weight: 600; flex: 1 1 100%; }
+  header select, header button { min-height: var(--tap); font-size: 16px; }
+  header select { flex: 1; min-width: 0; }
+  #status { margin: 8px 10px; padding: 12px; border-radius: 8px; background: #b3261e; color: #fff; font-weight: 600; }
+  #code { font: 14px/2.9 ui-monospace, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+  .ln { display: flex; padding-right: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ln.target { background: #ffd54a55; }
+  .no { flex: none; width: 3.2em; text-align: right; padding-right: 8px; opacity: .5; -webkit-user-select: none; user-select: none; }
+  .src { flex: 1; min-width: 0; }
+  .tok { text-decoration: underline dotted #8888; text-underline-offset: 4px; cursor: pointer; }
+  .tok.sel { background: #4aa3ff66; border-radius: 3px; }
+  #sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 50vh; overflow: auto; z-index: 3; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: Canvas; border-top: 2px solid #4aa3ff; box-shadow: 0 -4px 16px #0004; }
+  #sheet-title { font: 600 17px ui-monospace, Menlo, monospace; }
+  #sheet button { display: block; width: 100%; min-height: var(--tap); margin: 6px 0; font-size: 16px; text-align: left; }
+  #sheet .usage { font: 13px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <div id="repo">loading…</div>
+  <button id="back" disabled>← Back</button>
+  <select id="file" aria-label="File"></select>
+</header>
+<div id="status" role="alert" hidden></div>
+<main id="code"></main>
+<aside id="sheet" hidden></aside>
+<script src="reader.js"></script>
+</body>
+</html>
