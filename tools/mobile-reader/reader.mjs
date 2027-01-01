@@ -5,13 +5,15 @@ import { decodeRefShard, usagesOf } from "../../apps/extension/src/refShard.ts";
 import {
   acceptResult,
   EXPERIMENTAL_NOTICE,
+  EXPERIMENTAL_SHORT,
+  layerLine,
   NavStack,
   orderUsages,
   pickSet,
-  segmentLine,
   setHref,
   usagesLabel,
 } from "./logic.mjs";
+import { lineSpans, tokenize } from "./tokenize.mjs";
 
 const $ = (id) => document.getElementById(id);
 const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -27,6 +29,13 @@ let current = null; // { file, line, start }: the tapped token, or null
 
 const textLines = new Map();
 const linesOf = (file) => textLines.get(file) ?? textLines.set(file, data.files[file].split("\n")).get(file);
+
+// Syntax classes are computed in the page from the file text (local tokenizer, no request); they are display only and independent
+// of the symbol occurrences, which alone are tappable.
+const spanCache = new Map();
+const spansOf = (file) =>
+  spanCache.get(file) ??
+  spanCache.set(file, lineSpans(data.files[file], tokenize(set.language, data.files[file]))).get(file);
 
 function defShard(file) {
   if (!defs.has(file)) {
@@ -74,7 +83,9 @@ function showFile(file) {
   const shard = defShard(file);
   const occ = [];
   if (shard !== null) for (let i = 0; i < shard.flags.length; i++) occ.push(shard.occ[3 * i + 1], shard.occ[3 * i + 2]);
-  const frag = document.createDocumentFragment();
+  const frag = document.createElement("div");
+  frag.id = "lines";
+  const spans = spansOf(file);
   linesOf(file).forEach((text, i) => {
     const ln = document.createElement("div");
     ln.className = "ln";
@@ -89,16 +100,31 @@ function showFile(file) {
       for (let k = 0; k < shard.flags.length; k++)
         if (shard.occ[3 * k] === i + 1) occsOfLine.push(shard.occ[3 * k + 1], shard.occ[3 * k + 2]);
     }
-    for (const seg of segmentLine(text, occsOfLine)) {
-      if (seg.start === undefined) code.append(seg.text);
-      else {
-        const t = document.createElement("span");
-        t.className = "tok";
-        t.dataset.line = String(i + 1);
-        t.dataset.start = String(seg.start);
-        t.textContent = seg.text;
-        code.append(t);
+    // Hanging indent for wrapped lines: a multiple of the tab size (4), so a leading tab keeps its width once the line is shifted left.
+    const indent = /^[ \t]*/.exec(text)[0].replaceAll("\t", "    ").length;
+    code.style.setProperty("--hang", String(Math.ceil((indent + 2) / 4) * 4));
+    const span = (cls, str) => {
+      const t = document.createElement("span");
+      if (cls !== "plain") t.className = `t-${cls}`;
+      t.textContent = str;
+      return t;
+    };
+    for (const node of layerLine(text, occsOfLine, spans[i])) {
+      if (node.symStart === undefined) {
+        for (const p of node.pieces) code.append(p.cls === "plain" ? p.text : span(p.cls, p.text));
+        continue;
       }
+      const t = document.createElement("span");
+      t.dataset.line = String(i + 1);
+      t.dataset.start = String(node.symStart);
+      if (node.pieces.length === 1) {
+        t.className = `tok ${node.pieces[0].cls === "plain" ? "" : `t-${node.pieces[0].cls}`}`.trim();
+        t.textContent = node.pieces[0].text;
+      } else {
+        t.className = "tok";
+        for (const p of node.pieces) t.append(p.cls === "plain" ? p.text : span(p.cls, p.text));
+      }
+      code.append(t);
     }
     ln.append(no, code);
     frag.append(ln);
@@ -113,8 +139,15 @@ function mark(line, start) {
   document.querySelector(`.tok[data-line="${line}"][data-start="${start}"]`)?.classList.add("sel");
 }
 
+const isWrapped = () => $("code").classList.contains("wrap");
+function setWrap(on) {
+  $("code").classList.toggle("wrap", on);
+  $("wrap").setAttribute("aria-pressed", String(on));
+  $("wrap").textContent = on ? "Wrap: on" : "Wrap: off";
+}
+
 function goTo(file, line, start) {
-  nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, ...current });
+  nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, wrap: isWrapped(), ...current });
   showFile(file);
   mark(line, start);
   $(`L${line}`)?.scrollIntoView({ block: "center" });
@@ -125,6 +158,7 @@ function goTo(file, line, start) {
 function back() {
   const s = nav.pop();
   if (s === null) return;
+  setWrap(s.wrap ?? isWrapped()); // the scroll offset belongs to the layout it was taken in
   showFile(s.file);
   if (s.line !== undefined) mark(s.line, s.start);
   window.scrollTo(0, s.scrollTop);
@@ -141,6 +175,10 @@ function button(label, onClick, id) {
   return b;
 }
 
+function closeSheet() {
+  $("sheet").hidden = true;
+}
+
 function openSheet(tok) {
   const file = $("code").dataset.file;
   const line = Number(tok.dataset.line);
@@ -153,10 +191,15 @@ function openSheet(tok) {
   mark(line, start);
   const sheet = $("sheet");
   sheet.replaceChildren();
+  const head = document.createElement("div");
+  head.id = "sheet-head";
   const title = document.createElement("div");
   title.id = "sheet-title";
   title.textContent = tok.textContent;
-  sheet.append(title);
+  const close = button("✕", closeSheet, "sheet-close");
+  close.setAttribute("aria-label", "Close");
+  head.append(title, close);
+  sheet.append(head);
   const hit = res.hit;
   const note = (t) => {
     const p = document.createElement("p");
@@ -211,7 +254,8 @@ async function main() {
     location.href = setHref(location.pathname, sets.find((s) => s.id === $("set").value) ?? sets[0], sets);
   });
   if (experimental) {
-    $("notice").textContent = EXPERIMENTAL_NOTICE;
+    $("notice-summary").textContent = EXPERIMENTAL_SHORT;
+    $("notice-detail").textContent = EXPERIMENTAL_NOTICE;
     $("notice").hidden = false;
   }
   data = await (await fetch(set.dataFile, { cache: "no-store" })).json();
@@ -221,16 +265,24 @@ async function main() {
     ...files.map((f) => Object.assign(document.createElement("option"), { value: f, textContent: f })),
   );
   $("file").addEventListener("change", () => {
-    nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY });
+    nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, wrap: isWrapped() });
     showFile($("file").value);
     $("sheet").hidden = true;
   });
   $("back").addEventListener("click", back);
+  $("wrap").addEventListener("click", () => setWrap(!isWrapped()));
   $("code").addEventListener("click", (e) => {
     const tok = e.target.closest?.(".tok");
-    if (tok === null || tok === undefined) return $("sheet").setAttribute("hidden", "");
+    if (tok === null || tok === undefined) return;
     if (!window.getSelection()?.isCollapsed) return; // a text selection is never turned into a tap
     openSheet(tok);
+  });
+  // A tap anywhere outside the sheet (other than on a symbol, which reopens it) or Escape dismisses it; Back and scroll are untouched.
+  document.addEventListener("click", (e) => {
+    if (!e.composedPath().includes($("sheet")) && !e.target.closest?.(".tok")) closeSheet();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSheet();
   });
   showFile(files.find((f) => f.startsWith("src/") && !f.endsWith("__init__.py")) ?? files[0]);
   const whole = acceptResult(shown, { revision: data.revision });
