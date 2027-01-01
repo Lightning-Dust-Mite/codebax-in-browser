@@ -1,6 +1,7 @@
 // Measures the accuracy of RefWing's Python definitions and usages on the pinned subjects (CIB-45).
 //
-//   node tools/py-usages-accuracy/measure.mjs --python <venv>/bin/python --work <dir> --out <report dir>
+//   node tools/py-usages-accuracy/measure.mjs --python <venv>/bin/python --work <dir> --out <report dir> [--reuse-data]
+//   --reuse-data: skip step 1 and read the data files a previous run left in <dir>/data (iterating on the ground truth only)
 //
 // 1. The REAL indexer: tools/mobile-reader/build.mjs (CBX_SETS_MODULE=subjects.mjs, data files only) runs the extension's Python indexer
 //    over the pinned Pyright engine, exactly as the reader does. Nothing is re-implemented here.
@@ -37,15 +38,16 @@ fs.mkdirSync(outDir, { recursive: true });
 
 // ---- 1. real indexer
 const dataDir = path.join(work, "data");
-execFileSync(process.execPath, [path.join(root, "tools", "mobile-reader", "build.mjs"), dataDir], {
-  env: {
-    ...process.env,
-    CBX_SETS_MODULE: path.join(here, "subjects.mjs"),
-    CBX_CACHE_DIR: cache,
-    CBX_DATA_ONLY: "1",
-  },
-  stdio: ["ignore", "inherit", "inherit"],
-});
+if (!process.argv.includes("--reuse-data"))
+  execFileSync(process.execPath, [path.join(root, "tools", "mobile-reader", "build.mjs"), dataDir], {
+    env: {
+      ...process.env,
+      CBX_SETS_MODULE: path.join(here, "subjects.mjs"),
+      CBX_CACHE_DIR: cache,
+      CBX_DATA_ONLY: "1",
+    },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
 
 // ---- extension readers (the real decoders and panel state rule)
 const extFile = path.join(work, "ext.mjs");
