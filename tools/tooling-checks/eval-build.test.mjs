@@ -10,7 +10,9 @@ import {
   egressPart,
   hostsFromNetlog,
   judgeRequests,
+  packageBuild,
   parseNetlog,
+  readStamp,
   requestsFromNetlog,
   summarizeManifest,
   treeSha256,
@@ -202,4 +204,44 @@ test("egressPart keeps FAIL for a violation found in a repaired log", () => {
   const e = egressOf(netlogText([startJob("https://cloud.example/x", EXT)], true));
   assert.equal(e.status, "FAIL");
   assert.equal(e.repaired, true);
+});
+
+const SHA = "a".repeat(40);
+const fakeBuild = (stamp) => {
+  const root = tmp();
+  seed(path.join(root, "chrome-mv3"), { "manifest.json": JSON.stringify(MANIFEST), "bg.js": "1" });
+  const stampFile = path.join(root, "stamp.json");
+  if (stamp !== undefined) fs.writeFileSync(stampFile, JSON.stringify(stamp));
+  return { built: path.join(root, "chrome-mv3"), stampFile, out: path.join(root, "out") };
+};
+const STAMP = { sha: SHA, dirty: false, cloudOriginUnset: true };
+const revOf = (o = {}) => ({ sha: SHA, branch: "b", dirty: false, ...o });
+
+test("readStamp returns null for a missing or unreadable stamp", () => {
+  assert.equal(readStamp(path.join(tmp(), "none.json")), null);
+});
+
+test("packageBuild refuses a missing build stamp", () => {
+  const f = fakeBuild();
+  assert.throws(() => packageBuild({ ...f, rev: revOf() }), /stamp/i);
+  assert.equal(fs.existsSync(f.out), false);
+});
+
+test("packageBuild refuses a stamp whose revision or dirty flag differs from the current tree", () => {
+  const f = fakeBuild(STAMP);
+  assert.throws(() => packageBuild({ ...f, rev: revOf({ sha: "b".repeat(40) }) }), /stamp.*revision|revision.*stamp/i);
+  assert.throws(() => packageBuild({ ...f, rev: revOf({ dirty: true }), allowDirty: true }), /stamp.*dirty|dirty.*stamp/i);
+  assert.equal(fs.existsSync(f.out), false);
+});
+
+test("packageBuild refuses a stamp that does not confirm the Cloud origin was unset", () => {
+  const f = fakeBuild({ ...STAMP, cloudOriginUnset: false });
+  assert.throws(() => packageBuild({ ...f, rev: revOf() }), /cloud/i);
+});
+
+test("packageBuild with a matching stamp records the stamp values in eval-manifest.json", () => {
+  const f = fakeBuild(STAMP);
+  const m = packageBuild({ ...f, rev: revOf() });
+  assert.deepEqual(m.buildStamp, STAMP);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildStamp, STAMP);
 });
