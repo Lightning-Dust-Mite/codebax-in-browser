@@ -21,7 +21,7 @@ A small, named group installs a private evaluation build of the extension by han
 
 1. Decide the tester list and the time window. Record it on CIB-45. (Human decision: who, when.)
 2. Build and package at a chosen commit on a clean tree: `node tools/tooling-checks/eval-build.mjs all --py-engine-dir <engine dir> --out <dir>`. The tool refuses a dirty tree unless `--allow-dirty`, and `package` refuses a stale build stamp.
-3. Run `verify` once on that exact zip and keep `verify/SUMMARY.md`. If it reports NOT_RUN or NOT_VERIFIED for any part, say so to testers; do not round it up. `verify` needs the unauthenticated GitHub API quota (its preflight requires 8 calls per live flow; the full verify has 7 flows, so about 56 of the 60 calls per hour per IP): run it on a fresh hour.
+3. Run `verify` once on that exact zip and keep `verify/SUMMARY.md`. If it reports NOT_RUN or NOT_VERIFIED for any part, say so to testers; do not round it up. `verify` needs the unauthenticated GitHub API quota (its preflight requires 8 calls per live flow: 48 up front for the 6 TypeScript flows, then 8 for the Python journey, of the 60 calls per hour per IP; actual use measured in earlier runs is about 30 calls): run it on a fresh hour.
 4. Send each tester, over a channel the founder already uses privately: the zip, its SHA-256 (from `eval-manifest.json`), `INSTALL.md`. The tester checks the hash before loading.
 5. Testers load it unpacked in Chrome with a **fresh profile** (not their daily one), confirm the options page shows the same `Build <12 hex>` as `eval-manifest.json`, and exercise index, definition, usages, back, dashboard, clear on public code (a TypeScript file and a Python file).
 6. Collect feedback by reply; no data leaves the tester's browser by default.
