@@ -64,12 +64,12 @@ physical iPhone: physical Safari is NOT_RUN.
 4. Tap `Go to definition`, then `← Back`: you are on line 12 at the same scroll position, the token highlighted.
 5. Tap the token again, `Usages (4)`: lines 12, 26, 31, 50. Tap one, then `← Back`.
 6. Pick `test/index_test.ts` in the file menu: most tokens there say "No verified answer" (the `'..'` import is not in the snapshot).
-7. Selector: choose `hukkin/tomli (Python, experimental)`. Header shows `hukkin/tomli @ 36ef51d6a5a5`, a yellow "Experimental (Python)" banner appears.
+7. Selector: choose `hukkin/tomli (Python, experimental)`. Header shows `hukkin/tomli @ 36ef51d6a5a5`, a one-line "Experimental (Python): may be incomplete" caveat appears (tap it for the detail).
    In `src/tomli/_parser.py` line 111 tap `create_list_rule`: `Definition: src/tomli/_parser.py:302`, `Go to definition`, `← Back`; tap `out`,
    `Usages (5, may be incomplete)`. Builtins such as `ValueError` say "Defined in a library outside this repository."
 8. Stale check: cannot be provoked from the phone; covered by the unit/E2E tests (mismatched revision is refused with a red banner).
 
 ## Private preview compatibility (do not publish from here)
 
-`dist/` has a top-level `index.html` and only `.html/.js/.json` files (4 files, ~165 KB; limits 5000 files / 300 MB). No `.cbxindex`, no `.ts`
+`dist/` has a top-level `index.html` and only `.html/.js/.json` files (4 files, ~176 KB; limits 5000 files / 300 MB). No `.cbxindex`, no `.ts`
 sources (the sources ship inside `data.json`). Owner command, later: `preview publish-dev --src tools/mobile-reader/dist --label refwing-mobile-reader --review`.
