@@ -22,6 +22,8 @@ export type ChunkOutcome =
       identity: ShardIdentity;
       /** The target comes from a tagged partial index: the controller labels it and never navigates without an explicit Open. */
       partial?: true;
+      /** The target was computed by the signed-in Cloud: the controller only offers it. */
+      cloud?: true;
     }
   | { kind: "no-token" }
   | { kind: "not-a-blob-route" }
@@ -59,6 +61,7 @@ export function createChunk(deps: ChunkDeps): Chunk {
           target: reply.target,
           identity: reply.identity,
           ...(reply.partial === true ? { partial: true as const } : {}),
+          ...(reply.cloud === true ? { cloud: true as const } : {}),
         };
       } catch {
         return { kind: "unavailable" }; // a closed port or a failed transport is never an answer

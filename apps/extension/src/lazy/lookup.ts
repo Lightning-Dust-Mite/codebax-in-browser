@@ -1,6 +1,7 @@
 import { lookup as shardLookup } from "../defShard";
 import { parseGithubUrl } from "../route";
 import { routeKey } from "../routeWatch";
+import type { CloudSource } from "./cloudDefClient";
 import type { PageHint } from "./pageHint";
 import type { ShardIdentity, ShardResult } from "./transport";
 
@@ -32,6 +33,8 @@ export type LookupReply =
       readonly identity: ShardIdentity;
       /** Served from a tagged partial index: the caller labels it; it never stands for a complete answer. */
       readonly partial?: true;
+      /** Computed by the signed-in Cloud, not checked on this device: the caller only OFFERS it and never navigates on its own. */
+      readonly cloud?: true;
     }
   | { readonly ok: true; readonly status: LookupStatus; readonly identity?: ShardIdentity }
   | { readonly ok: false; readonly reason: "unavailable" | "refused" | "stale" };
@@ -66,8 +69,11 @@ const UNAVAILABLE: LookupReply = { ok: false, reason: "unavailable" };
  * is keyed by the route (owner/repo/ref-and-path, fragment ignored); a lookup for another route drops it first. A reply that
  * arrives after its route was dropped is never used for another route. Failure and `unindexed` are held for the route too, so
  * a failed channel is not retried per click.
+ *
+ * `cloud` (only in a build with a Cloud origin) is asked on each click whose held answer is `unindexed`, never for any other answer. Its answer is
+ * never held: a miss, a failure or a drifted route leaves the local `unindexed`.
  */
-export function createShardClient(source: ShardSource, readHint: HintReader): ShardClient {
+export function createShardClient(source: ShardSource, readHint: HintReader, cloud?: CloudSource): ShardClient {
   type Held = { readonly key: string; readonly result: Promise<ShardResult> };
   let held: Held | null = null;
 
@@ -107,6 +113,13 @@ export function createShardClient(source: ShardSource, readHint: HintReader): Sh
       const r = await mine.result;
       if (held !== mine) return UNAVAILABLE; // the route changed while this click waited: never answer from another page
       if (r.status === "incomplete") return { ok: true, status: "incomplete", identity: r.identity };
+      if (r.status === "unindexed" && cloud !== undefined) {
+        const hint = readHint(request.href);
+        const hit =
+          hint === null ? null : await cloud(request.href, hint, request.line, request.start).catch(() => null);
+        if (held !== mine) return UNAVAILABLE;
+        if (hit !== null) return { ok: true, target: hit.target, identity: hit.identity, cloud: true };
+      }
       if (r.status !== "indexed" && r.status !== "partial")
         return r.status === "unindexed" ? { ok: true, status: r.status } : { ok: false, reason: r.status };
       const hit = shardLookup(r.shard, request.line, request.start);
