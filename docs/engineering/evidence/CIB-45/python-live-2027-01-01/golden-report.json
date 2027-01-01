@@ -9,7 +9,7 @@
   "durationMs": 33597,
   "gitSha": "6fb1afd54d45bd6d8109833460b91f7f7fc576b3",
   "build": {
-    "dir": "/Users/bryant/.cache/codebax-eval/py-final/unpacked",
+    "dir": "<HOME>/.cache/codebax-eval/py-final/unpacked",
     "files": 12,
     "treeSha256": "d9c1a5f74c153e2ca0334210ae669bf0f77aecd0c847cc674f4facefa99f04af",
     "backgroundJsSha256": "c12281cee84616274ebcaea9839723c57399c2f85c963f135bf518e8c2c55d31",
