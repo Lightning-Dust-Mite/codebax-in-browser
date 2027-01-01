@@ -119,6 +119,10 @@ describe("lintOptionsBundle: extension API access outside chrome.<api> (ADR-0011
     ["a bracketed global", 'globalThis["chrome"].permissions.getAll();'],
     ["a browser alias", "const b=browser;b.permissions.getAll();"],
     ["a permissions property on any receiver", "x.permissions.getAll();"],
+    ["an aliased global with no permissions access", "const c=chrome;c.storage.local.get(1);"],
+    ["optional chaining with no permissions access", "chrome?.storage.local.get(1);"],
+    ["a bracketed global with no permissions access", 'globalThis["chrome"].storage.local.get(1);'],
+    ["a browser alias with no permissions access", "const b=browser;b.storage.local.get(1);"],
   ])("rejects %s", (_name, snippet) => {
     expect(lintOptionsBundle(`${GOOD_JS}${snippet}`).join("\n")).toContain("extension APIs");
   });
