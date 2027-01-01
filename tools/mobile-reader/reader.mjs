@@ -2,6 +2,7 @@
 // REAL RefWing shard decoders (CBXS lookup, CBXR usagesOf) over shards the real indexer wrote at build time.
 import { decodeShard, lookup } from "../../apps/extension/src/defShard.ts";
 import { decodeRefShard, usagesOf } from "../../apps/extension/src/refShard.ts";
+import { footerText } from "./buildStamp.mjs";
 import {
   acceptResult,
   EXPERIMENTAL_NOTICE,
@@ -117,6 +118,7 @@ function showFile(file) {
       const t = document.createElement("span");
       t.dataset.line = String(i + 1);
       t.dataset.start = String(node.symStart);
+      t.dataset.end = String(node.symEnd);
       if (node.pieces.length === 1) {
         t.className = `tok ${node.pieces[0].cls === "plain" ? "" : `t-${node.pieces[0].cls}`}`.trim();
         t.textContent = node.pieces[0].text;
@@ -245,6 +247,7 @@ function showUsages(list) {
 }
 
 async function main() {
+  $("build").textContent = footerText(document.querySelector('meta[name="refwing-build"]')?.content, sets);
   $("set").replaceChildren(
     ...sets.map((s) =>
       Object.assign(document.createElement("option"), { value: s.id, textContent: s.label, selected: s === set }),

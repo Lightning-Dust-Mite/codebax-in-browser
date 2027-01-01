@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
+import { resolveStamp } from "./buildStamp.mjs";
 import { bundle } from "./bundle.mjs";
 import { SETS } from "./sets.mjs";
 
@@ -163,12 +164,18 @@ for (const set of SETS) {
     `${set.repo}@${set.revision.slice(0, 12)} (${set.language}): ${Object.keys(data.files).length} files, ${Object.keys(data.refs).length} ref shards -> ${set.dataFile}`,
   );
 }
+// The commit of THIS checkout the page is built from (a clean committed checkout gives a clean stamp; see README).
+const stamp = resolveStamp({
+  env: process.env,
+  git: (args) => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }),
+});
 await bundle(path.join(here, "reader.mjs"), path.join(out, "reader.js"), { format: "iife", node: false });
 fs.writeFileSync(
   path.join(out, "index.html"),
   fs
     .readFileSync(path.join(here, "index.template.html"), "utf8")
     .replace("__REVISION__", SETS[0].revision)
+    .replace("__BUILD__", stamp)
     .replace(
       "__SETS__",
       JSON.stringify(
@@ -183,4 +190,4 @@ fs.writeFileSync(
       ).replaceAll("'", "&#39;"),
     ),
 );
-console.log(`built -> ${out}\n${summary.join("\n")}`);
+console.log(`built -> ${out}\nreader build stamp: ${stamp}\n${summary.join("\n")}`);

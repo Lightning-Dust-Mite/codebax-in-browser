@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="refwing-revision" content="__REVISION__">
+<meta name="refwing-build" content="__BUILD__">
 <meta name="refwing-sets" content='__SETS__'>
 <title>RefWing mobile reader</title>
 <style>
@@ -53,6 +54,7 @@
   .t-typ { color: var(--typ); } .t-fn { color: var(--fn); } .t-deco { color: var(--deco); } .t-lit { color: var(--lit); }
   .tok { background: var(--sym); border-radius: 3px; cursor: pointer; }
   .tok.sel { background: var(--sel); box-shadow: 0 0 0 1.5px var(--sel-ring); }
+  #build { margin: 12px 10px 0; font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--muted); overflow-wrap: anywhere; }
   #sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 55vh; overflow: auto; z-index: 3; padding: 0 12px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 2px solid var(--accent); box-shadow: 0 -4px 16px #0004; }
   #sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg); padding: 4px 0; }
   #sheet-title { font: 600 17px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
@@ -77,6 +79,7 @@
 <details id="notice" hidden><summary id="notice-summary"></summary><p id="notice-detail"></p></details>
 <div id="status" role="alert" hidden></div>
 <main id="code" class="wrap"></main>
+<footer id="build"></footer>
 <aside id="sheet" role="dialog" aria-label="Definition and usages" hidden></aside>
 <script src="reader.js"></script>
 </body>
