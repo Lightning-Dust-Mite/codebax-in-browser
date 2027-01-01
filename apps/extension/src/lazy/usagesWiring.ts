@@ -20,7 +20,7 @@ import { type CoreHandle, HANDLE_VERSION, type HandleRequest, type NavigateReque
 import { commit, mint, type RouteView } from "./navigate";
 import { type NavigateToggle, showNavigateToggle } from "./navigateToggle";
 import type { PageHint } from "./pageHint";
-import { scrollToLine } from "./scroll";
+import { reachLine } from "./scroll";
 import { assignSink } from "./sink";
 import { createStaleChip } from "./staleChip";
 
@@ -133,10 +133,37 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     } else if (back === null) back = showBackChip(document.body, label(), goBack);
     else back.setText(label());
   }
+  // Searches for a line that GitHub has not rendered yet (scroll.ts reachLine); a route change or destroy cancels them all.
+  const searches = new Set<() => void>();
+  function search(line: number, done: (ok: boolean) => void): void {
+    let finished = false;
+    let cancel: (() => void) | null = null;
+    cancel = reachLine(document, line, (ok) => {
+      finished = true;
+      if (cancel !== null) searches.delete(cancel);
+      done(ok);
+    });
+    if (!finished) searches.add(cancel);
+  }
+  function cancelSearches(): void {
+    for (const c of searches) c();
+    searches.clear();
+    searching = false;
+  }
+  let searching = false; // a Back press is still looking for its line: one search at a time
   function goBack(): void {
-    const p = jumps.pop();
-    syncBack();
-    if (p !== undefined) scrollToLine(document, p.line);
+    const p = jumps[jumps.length - 1];
+    if (p === undefined || searching) return;
+    searching = true;
+    search(p.line, (ok) => {
+      searching = false;
+      // The way back is given up only once the scroll really happened.
+      if (jumps[jumps.length - 1] !== p) return;
+      if (ok) {
+        jumps.pop();
+        syncBack();
+      } else back?.setText(`Line ${p.line} is not loaded yet, press again`);
+    });
   }
   function pushJump(p: JumpPosition): void {
     jumps.push({ line: p.line, start: p.start });
@@ -166,8 +193,15 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     );
     if (minted === null) return false;
     if (minted.kind === "same-file") {
-      if (origin !== null) pushJump(origin);
-      return scrollToLine(document, minted.line);
+      // The Back entry exists only for a jump that happened. True only when the row was already rendered: otherwise the entry
+      // follows when the row has been reached, a few frames later.
+      const from = origin;
+      let scrolled = false;
+      search(minted.line, (ok) => {
+        scrolled = ok;
+        if (ok && from !== null) pushJump(from);
+      });
+      return scrolled;
     }
     return commit(minted, { ...view, isActive: d.userActive, sink: assignSink });
   }
@@ -259,6 +293,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
     pushJump,
     offerIndex: () => advanced?.offerIndex(),
     onRoute(key) {
+      cancelSearches();
       jumps = [];
       origin = null;
       activation = null;
@@ -275,6 +310,7 @@ export function wireUsages(d: UsagesWiringDeps): UsagesWiring {
       toggle?.destroy();
       toggle = null;
       advanced?.destroy();
+      cancelSearches();
       back?.destroy();
       stale?.destroy();
       subscribers.clear();
