@@ -10,10 +10,10 @@ A small, named group installs a private evaluation build of the extension by han
 
 | Need | Existing piece | State |
 |---|---|---|
-| Private installable build with revision, hash, location, install and remove steps | `node tools/tooling-checks/eval-build.mjs all` (`build` then `package`; `verify` is separate) | merged (#1020, #1022); output in `~/.cache/codebax-eval/<shortsha>/` with `INSTALL.md` and `eval-manifest.json` |
-| Proof that the build is local-only by default | `eval-build.mjs verify` (real Chrome for Testing, throwaway profile, net log judged by initiator) | TypeScript PASS on live GitHub; Python NOT_RUN (no engine artifact, no live Python scenario) |
-| Phone trial without a laptop | `tools/mobile-reader` published to an owner-only preview (`preview publish-dev`, Cloudflare Access + MFA) | published to one slot for a device check; physical iPhone NOT_RUN |
-| Cloud sign-in, if ever enabled | CIB-228 (#1016-#1021), Option A opt-in, exact origin, revoke | works against SaaS's local fixture server; **no deployed origin exists**, so Cloud stays OFF and the origin literal stays UNSET |
+| Private installable build with revision, hash, location, install and remove steps | `node tools/tooling-checks/eval-build.mjs all` (`build` then `package`; `verify` is separate, or `all --verify`) | merged (#1020, #1022); output in `~/.cache/codebax-eval/<shortsha>/` with `INSTALL.md` and `eval-manifest.json` |
+| Proof that the build is local-only by default | `eval-build.mjs verify` (real Chrome for Testing, throwaway profile, net log judged by initiator) | TypeScript PASS on live GitHub (tool run at revision 51cd8f9e, recorded in the #1020 description); Python NOT_RUN (no engine artifact, no live Python scenario) |
+| Phone trial without a laptop | `tools/mobile-reader` published to an owner-only preview (`preview publish-dev`, Cloudflare Access + MFA) | was published once to an owner-only slot for a device check (lease 7 days; whether it is still live is NOT_VERIFIED here); physical iPhone NOT_RUN |
+| Cloud sign-in, if ever enabled | CIB-228 (#1016, #1017, #1019, #1021), Option A opt-in, exact origin, revoke | works against SaaS's local fixture server; **no deployed origin exists**, so Cloud stays OFF and the origin literal stays UNSET |
 
 ## Steps the founder (or an authorised maintainer) would run
 
