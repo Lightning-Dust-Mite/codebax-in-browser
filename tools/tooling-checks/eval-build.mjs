@@ -156,12 +156,14 @@ export const hostsFromNetlog = (text) => [...new Set(requestsFromNetlog(text).ma
 
 const EXTENSION_HOSTS = new Set(["api.github.com", "codeload.github.com"]);
 const GITHUB_FAMILY = /(?:^|\.)(?:github\.com|githubassets\.com|githubusercontent\.com)$/;
+// Chrome's own background traffic seen in a run (sign-in, component and update checks): allowed by name, never by "no initiator".
+const BROWSER_INFRA = /(?:^|\.)(?:google\.com|googleapis\.com|gstatic\.com)$/;
 const uniq = (a) => [...new Set(a)].sort();
 
 /**
  * Judged by who started the request. Extension-initiated (chrome-extension://) hosts must be the two declared GitHub hosts; requests the
- * github.com page starts may go to GitHub-family hosts; requests with no origin are Chrome's own process (reported, not attributable to
- * the extension). Any other initiator or host fails.
+ * github.com page starts may go to GitHub-family hosts; requests with no origin are Chrome's own process (reported, and allowed only to GitHub or the named browser-infrastructure
+ * hosts). Any other initiator or host fails, and a violation fails even when no extension request was seen.
  */
 export function judgeRequests(reqs) {
   const by = (f) => uniq(reqs.filter(f).map((r) => r.host));
@@ -176,8 +178,11 @@ export function judgeRequests(reqs) {
     ...reqs
       .filter((r) => !fromExt(r) && !fromPage(r) && !fromBrowser(r))
       .map((r) => `${r.host} (initiator ${r.initiator})`),
+    ...by((r) => fromBrowser(r) && !GITHUB_FAMILY.test(r.host) && !BROWSER_INFRA.test(r.host)).map(
+      (h) => `${h} (browser process)`,
+    ),
   ]);
-  const verdict = extensionHosts.length === 0 ? "NOT_VERIFIED" : unexpected.length > 0 ? "FAIL" : "PASS";
+  const verdict = unexpected.length > 0 ? "FAIL" : extensionHosts.length === 0 ? "NOT_VERIFIED" : "PASS";
   return { verdict, extensionHosts, pageHosts, browserProcessHosts: by(fromBrowser), unexpected };
 }
 
