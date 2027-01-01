@@ -26,11 +26,14 @@ const CLOUD_HOST_PATTERN =
   typeof __CODEBAX_CLOUD_HOST_PATTERN__ === "undefined" ? null : __CODEBAX_CLOUD_HOST_PATTERN__;
 
 const root = document.getElementById("app");
-if (root !== null)
+if (root !== null) {
+  // The page's one extension call (src/gates/options-gate.ts counts exactly one): the job panel and, when built in, the Cloud panel share it. It is a
+  // block-scoped const on purpose: with no Cloud origin its only use is the job panel and the bundler inlines it, so the default page is unchanged.
+  const send = (m: unknown) => chrome.runtime.sendMessage(m);
   renderOptions(root, {
     openStore: () => openShardStore(),
     budgetBytes: DEFAULT_BUDGET_BYTES,
-    job: { send: (m) => chrome.runtime.sendMessage(m) },
+    job: { send },
     limit: {
       get: () => withSetting((s) => s.get()),
       set: (bytes) => withSetting((s) => s.set(bytes)),
@@ -46,18 +49,20 @@ if (root !== null)
     },
   });
 
-// CIB-228 (ADR-0011 options gate): Cloud is off by default, so with no configured origin nothing below exists in the built page. With one, the
-// panel asks for the optional host permission only on the user's click (the browser's permission request needs the gesture) and turning it off removes
-// it. No sign-in is wired yet, so there is no token to drop. The adapter below is the only place the page names the permissions API, one call each.
-if (root !== null && CLOUD_HOST_PATTERN !== null) {
-  const optIn = createCloudOptIn({
-    origin: CLOUD_HOST_PATTERN,
-    permissions: {
-      contains: (q) => chrome.permissions.contains(q),
-      request: (q) => chrome.permissions.request(q),
-      remove: (q) => chrome.permissions.remove(q),
-    },
-    store: idbOptInStore(),
-  });
-  root.after(cloudPanel(document, { optIn, signOut: async () => {} }).node);
+  // CIB-228 (ADR-0011 options gate): Cloud is off by default, so with no configured origin nothing below exists in the built page. With one, the
+  // panel asks for the optional host permission only on the user's click (the browser's permission request needs the gesture) and turning it off removes
+  // it. Sign-in and sign-out are messages to the service worker, which does the network work (src/sw/cloudSignIn.ts). The adapter below is the only
+  // place the page names the permissions API, one call each.
+  if (CLOUD_HOST_PATTERN !== null) {
+    const optIn = createCloudOptIn({
+      origin: CLOUD_HOST_PATTERN,
+      permissions: {
+        contains: (q) => chrome.permissions.contains(q),
+        request: (q) => chrome.permissions.request(q),
+        remove: (q) => chrome.permissions.remove(q),
+      },
+      store: idbOptInStore(),
+    });
+    root.after(cloudPanel(document, { optIn, send }).node);
+  }
 }
