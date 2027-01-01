@@ -20,3 +20,7 @@ observed journey on one repository, no accuracy or support claim.
 - Finding (product, not worked around): a Cmd-click on `_parser.py` line 626 and `_re.py` line 104 answered "Could not read this line";
   lines 16 and 12 were read. Hypothesis only (not verified): `overlayCaret` in `domHit.ts` returns `text-mismatch` for a windowed textarea.
 - Screenshots stay under `~/.cache/codebax-eval/py-final/verify/g2-python/screens/` (not committed).
+- Wording note: `golden-report.json` was recorded at `6fb1afd5`, before `ad24c171` made the scenario's `expect` text verbatim. Its `expected`
+  text says "history back" without "scripted" and does not list the two usages rows. The back step was a scripted `history.back()`; the chip
+  is NOT_VERIFIED. The usages row for line 16 is the gesture's own line; only the line 626 row is independent evidence. The home path in the
+  report is redacted to `<HOME>`.
