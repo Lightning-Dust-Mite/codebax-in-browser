@@ -302,6 +302,17 @@ describe("idbPendingStore", () => {
     expect(await store.get()).toBeUndefined();
   });
 
+  it("touch stamps the poll time of the matching record only", async () => {
+    const store = idbPendingStore(new IDBFactory());
+    expect(await store.touch("d", 9)).toBe(false);
+    expect(await store.get()).toBeUndefined();
+    await store.set(record);
+    expect(await store.touch("other", 9)).toBe(false);
+    expect(await store.get()).toEqual(record);
+    expect(await store.touch("d", 9)).toBe(true);
+    expect(await store.get()).toEqual({ ...record, lastPollAt: 9 });
+  });
+
   it("ignores a stored value that is not a well-formed record", async () => {
     const factory = new IDBFactory();
     const store = idbPendingStore(factory);
@@ -375,5 +386,23 @@ describe("sign-out racing the token write of a poll", () => {
     expect(view).toEqual({ state: "signed-out" });
     expect(await s.tokenStore.get()).toBeUndefined();
     expect(await s.pending.get()).toBeUndefined();
+  });
+});
+
+describe("sign-out between reading the pending record and stamping its poll time", () => {
+  it("does not bring the record back and makes no token request", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    const get = s.pending.get.bind(s.pending);
+    s.pending.get = async () => {
+      const r = await get();
+      await s.pending.clear();
+      return r;
+    };
+    expect(await s.signIn.check()).toEqual({ state: "signed-out" });
+    s.pending.get = get;
+    expect(await s.pending.get()).toBeUndefined();
+    expect(calls(s, "/auth/device/token")).toBe(0);
   });
 });
