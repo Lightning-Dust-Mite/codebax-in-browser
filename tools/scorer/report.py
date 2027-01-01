@@ -28,6 +28,14 @@ UNSPECIFIED_KIND = "unspecified"
 # Accuracy gates (ADR-0005 / PROTOCOL.md); never weakened here.
 GATES = {"def_precision": 0.99, "ref_precision": 0.99, "ref_recall": 0.95}
 
+# The approved rule (corpus_stats.evaluate) is a confidence LOWER BOUND over main-sample symbols clustered by repository. This report is
+# built from labels that carry neither a repository nor a main-sample role per symbol, and no approved mapping is provided, so the bound
+# cannot be computed here: a raw ratio at or above its floor is NOT_VERIFIED, never PASS. A ratio below its floor cannot pass the bound
+# either (the bound is never above the point estimate), so FAIL is unchanged. Numeric floors and raw ratios are untouched.
+CONFIDENCE_UNAVAILABLE = (
+    "confidence lower bound not computed: per-symbol repository and main-sample role mappings are not provided (corpus_stats.evaluate rule)"
+)
+
 EXTRA = ("symbols", "symbols_unanswered", "optional_sites", "alias_sites", "constructor_sites")
 COUNTERS = (*scorer.COUNTERS, *EXTRA)
 
@@ -58,7 +66,7 @@ def _ratio(num: int, den: int) -> float | None:
 
 
 def metrics(c: Mapping[str, int]) -> dict[str, Any]:
-    """Counters plus the derived ratios and the gate status (never PASS on an empty denominator)."""
+    """Counters plus the derived ratios and the gate status (never PASS: see CONFIDENCE_UNAVAILABLE)."""
     answered = c["def_correct"] + c["def_wrong"]
     out: dict[str, Any] = dict(c)
     out["def_abstained"] = c["def_unresolved"]
@@ -69,8 +77,9 @@ def metrics(c: Mapping[str, int]) -> dict[str, Any]:
     gates = {}
     for name, floor in GATES.items():
         value = out[name]
-        gates[name] = "NO_ANSWERS" if value is None else ("PASS" if value >= floor else "FAIL")
+        gates[name] = "NO_ANSWERS" if value is None else ("NOT_VERIFIED" if value >= floor else "FAIL")
     out["gates"] = gates
+    out["gate_reasons"] = {name: CONFIDENCE_UNAVAILABLE for name, status in gates.items() if status == "NOT_VERIFIED"}
     return out
 
 
@@ -156,6 +165,9 @@ def to_markdown(report: Mapping[str, Any]) -> str:
     lines += ["", f"Gate floors on the overall numbers [{report['verification']}]:", "", "| gate | floor | status |", "|---|---|---|"]
     for name, floor in report["gate_thresholds"].items():
         lines.append(f"| {name} | >= {floor * 100:.0f}% | {gates[name]} |")
+    reasons = report["overall"].get("gate_reasons", {})
+    if reasons:
+        lines += ["", f"NOT_VERIFIED: {next(iter(reasons.values()))}"]
     return "\n".join(lines) + "\n"
 
 
