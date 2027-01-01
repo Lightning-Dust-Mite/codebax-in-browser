@@ -244,6 +244,21 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
   // In memory only: concurrent calls share one instance's start; a restarted service worker has none in flight to share.
   let starting: Promise<SignInView> | undefined;
 
+  async function checkOnce(): Promise<SignInView> {
+    if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
+    const r = await opts.pending.get();
+    if (r === undefined) return { state: "signed-out" };
+    const now = opts.now();
+    if (now >= r.expiresAt) {
+      await opts.pending.clear();
+      return { state: "expired" };
+    }
+    return now - r.lastPollAt < r.intervalSec * 1000 ? pendingView(r) : poll(r);
+  }
+
+  // Concurrent checks (two options tabs) would both pass the interval test before either stamps it and redeem the same request twice.
+  let checking: Promise<SignInView> | undefined;
+
   return {
     start() {
       starting ??= startOnce().finally(() => {
@@ -252,16 +267,11 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
       return starting;
     },
 
-    async check() {
-      if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
-      const r = await opts.pending.get();
-      if (r === undefined) return { state: "signed-out" };
-      const now = opts.now();
-      if (now >= r.expiresAt) {
-        await opts.pending.clear();
-        return { state: "expired" };
-      }
-      return now - r.lastPollAt < r.intervalSec * 1000 ? pendingView(r) : poll(r);
+    check() {
+      checking ??= checkOnce().finally(() => {
+        checking = undefined;
+      });
+      return checking;
     },
 
     async signOut(revoke) {
