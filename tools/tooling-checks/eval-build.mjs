@@ -466,6 +466,7 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
     ...(zipCheck.reason ? { reason: zipCheck.reason } : {}),
     note: "the zip re-read from disk, not the unpacked folder the browser journeys load",
   });
+  let pythonLive = false;
   const blocked = (why) => add("environment", "BLOCKED", { reason: why });
   if (treeSha256(m.unpacked) !== m.treeSha256)
     blocked("the unpacked folder no longer matches eval-manifest.json treeSha256");
@@ -590,10 +591,53 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
       add("g1-python-fixture-journeys", "NOT_RUN", {
         reason: "engine-less build: no Python engine artifact (CODEBAX_PY_ENGINE_DIR) was supplied",
       });
+    if (m.pyEngine && port !== null) {
+      // CIB-45: the live Python journey on a real public repository at a pinned commit, with the same initiator-based egress judge
+      pythonLive = true;
+      const gl = path.join(dir, "g2-python");
+      const netlogs = path.join(gl, "netlog");
+      fs.mkdirSync(netlogs, { recursive: true });
+      const rl = run(
+        process.execPath,
+        [
+          path.join(E2E, "cli.mjs"),
+          "--layer",
+          "g2",
+          "--lang",
+          "python",
+          "--ext-dir",
+          m.unpacked,
+          "--chrome",
+          chrome,
+          "--port",
+          String(port),
+          "--out",
+          gl,
+        ],
+        { ...process.env, CBX_GOLDEN_NETLOG_DIR: netlogs },
+      );
+      add("python-live-github", statusOfCli(rl.exitCode), {
+        ...rl,
+        report: path.join(gl, "golden-report.json"),
+        note: "local, real Chrome for Testing, real public code; not hosted CI",
+      });
+      const logs = fs.readdirSync(netlogs).filter((f) => f.endsWith(".json"));
+      if (rl.exitCode === 2 || logs.length === 0)
+        add("egress-python", "NOT_VERIFIED", { reason: "the live Python run was BLOCKED or wrote no net log" });
+      else {
+        const { status, ...rest } = egressPart(netlogs);
+        add("egress-python", status, {
+          ...rest,
+          note: "judged by request initiator from Chrome's net log (extension / github.com page / browser process)",
+        });
+      }
+    }
   }
-  add("python-live-github", "NOT_RUN", {
-    reason: "no G2 Python scenario exists (declared gap in docs/engineering/GOLDEN-JOURNEYS.md)",
-  });
+  if (!pythonLive)
+    add("python-live-github", "NOT_RUN", {
+      reason:
+        "needs a build with the Python engine (--py-engine-dir) and --port: the live Python journey GJ-PY-JOURNEY-001",
+    });
   const summary = {
     revision: m.revision,
     zipSha256: m.zipSha256,
@@ -613,8 +657,9 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
     "",
     EGRESS_ALLOWANCE,
     "",
-    "Overall can be at best NOT_RUN while python-live-github is NOT_RUN (no G2 Python scenario exists), so it is never PASS in this build.",
-    "",
+    ...(parts.some((p) => p.id === "python-live-github" && p.status === "NOT_RUN")
+      ? ["Overall can be at best NOT_RUN while python-live-github is NOT_RUN, so it is never PASS in this build.", ""]
+      : []),
   ];
   for (const p of parts)
     md.push(

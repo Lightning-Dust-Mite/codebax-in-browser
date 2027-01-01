@@ -446,6 +446,16 @@ test("SUMMARY.md says overall cannot exceed NOT_RUN while python-live-github is 
   assert.match(summary, /overall can be at best NOT_RUN while python-live-github is NOT_RUN/i);
 });
 
+test("python-live-github is NOT_RUN for an engine-less build, naming the engine and port it needs (CIB-45)", () => {
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  const s = verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  const part = s.parts.find((p) => p.id === "python-live-github");
+  assert.equal(part.status, "NOT_RUN");
+  assert.match(part.reason, /Python engine/);
+  assert.match(part.reason, /--port/);
+});
+
 test("parseArgs accepts an integer port in 1024-65535 and rejects anything else", () => {
   assert.equal(parseArgs(["verify", "--port", "9360"]).port, 9360);
   assert.equal(parseArgs(["verify", "--port", "1024"]).port, 1024);
