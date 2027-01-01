@@ -295,7 +295,7 @@ for (const rel of walk(".").filter((f) => f.endsWith(".js") || f.endsWith(".html
   console.log(`built file: ${rel} = ${fs.statSync(path.join(outDir, rel)).size} B raw, ${gzipOf(rel)} B gzip`);
 // The options page (ADR-0011, CIB-33): options_ui declared and exact, a static document, one self-contained script, no network or markup
 // injection, within its budget. Required: a build without it fails.
-const optionsErrors = optionsBuildProblems(manifest, { read: readOf, gzip: gzipOf });
+const optionsErrors = optionsBuildProblems(manifest, { read: readOf, gzip: gzipOf }, cloudOrigin);
 for (const e of optionsErrors) console.error(`options gate: ${e}`);
 if (optionsErrors.length === 0) console.log("options gate: ok");
 offscreenErrors.push(...optionsErrors);

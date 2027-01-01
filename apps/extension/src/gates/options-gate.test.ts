@@ -112,6 +112,82 @@ describe("lintOptionsBundle", () => {
   });
 });
 
+describe("lintOptionsBundle: extension API access outside chrome.<api> (ADR-0011 options gate)", () => {
+  it.each([
+    ["an aliased global", "const c=chrome;c.permissions.getAll();"],
+    ["optional chaining", "chrome?.permissions.getAll();"],
+    ["a bracketed global", 'globalThis["chrome"].permissions.getAll();'],
+    ["a browser alias", "const b=browser;b.permissions.getAll();"],
+    ["a permissions property on any receiver", "x.permissions.getAll();"],
+    ["an aliased global with no permissions access", "const c=chrome;c.storage.local.get(1);"],
+    ["optional chaining with no permissions access", "chrome?.storage.local.get(1);"],
+    ["a bracketed global with no permissions access", 'globalThis["chrome"].storage.local.get(1);'],
+    ["a browser alias with no permissions access", "const b=browser;b.storage.local.get(1);"],
+  ])("rejects %s", (_name, snippet) => {
+    expect(lintOptionsBundle(`${GOOD_JS}${snippet}`).join("\n")).toContain("extension APIs");
+  });
+});
+
+describe("lintOptionsBundle: on-demand Cloud permission (ADR-0011 options gate, CIB-228)", () => {
+  const ORIGIN = "https://api.example.com";
+  const PATTERN = `${ORIGIN}/*`;
+  const ADAPTER =
+    "const p={contains:q=>chrome.permissions.contains(q),request:q=>chrome.permissions.request(q),remove:q=>chrome.permissions.remove(q)};";
+  const WITH = `${GOOD_JS}${ADAPTER}var o="${PATTERN}";`;
+  it("accepts one contains, one request and one remove plus the one pattern when an origin is configured", () => {
+    expect(lintOptionsBundle(WITH, OPTIONS_SEND_ALLOWANCE, ORIGIN)).toEqual([]);
+  });
+  it("accepts zero permission calls when an origin is configured", () => {
+    expect(lintOptionsBundle(GOOD_JS, OPTIONS_SEND_ALLOWANCE, ORIGIN)).toEqual([]);
+  });
+  it("accepts the approved send together with the permission calls", () => {
+    const send = "const s=e=>chrome.runtime.sendMessage(e);";
+    expect(lintOptionsBundle(`${WITH}${send}`, OPTIONS_SEND_ALLOWANCE, ORIGIN)).toEqual([]);
+  });
+  it("negative control: the same bundle fails when no origin is configured", () => {
+    const errors = lintOptionsBundle(WITH, OPTIONS_SEND_ALLOWANCE, null).join("\n");
+    expect(errors).toContain("extension APIs");
+    expect(errors).toContain("URL");
+  });
+  it("defaults to no permission allowance", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}${ADAPTER}`).join("\n")).toContain("extension APIs");
+  });
+  it.each([
+    ["a second request", "const a=q=>chrome.permissions.request(q);"],
+    ["a second contains", "const a=q=>chrome.permissions.contains(q);"],
+    ["a second remove", "const a=q=>chrome.permissions.remove(q);"],
+    ["getAll", "chrome.permissions.getAll();"],
+    ["onAdded", "chrome.permissions.onAdded.addListener(f);"],
+    ["onRemoved", "chrome.permissions.onRemoved.addListener(f);"],
+    ["a window.chrome call", "window.chrome.permissions.request(q);"],
+    ["a globalThis.chrome call", "globalThis.chrome.permissions.remove(q);"],
+    ["an alias", "const c=chrome;c.permissions.request(q);"],
+    ["optional chaining", "chrome?.permissions.request(q);"],
+    ["a bracketed property", 'chrome["permissions"].request(q);'],
+    ["a spaced receiver", "chrome . permissions.request(q);"],
+    ["a spaced call", "chrome.permissions.request (q);"],
+    ["a literal origin argument", 'chrome.permissions.request({origins:["https://other.example.com/*"]});'],
+    ["an object argument", "chrome.permissions.request({origins:[o]});"],
+    ["an extra argument", "chrome.permissions.request(q,r);"],
+    ["a browser.permissions call", "browser.permissions.request(q);"],
+    ["a second URL", 'var u="https://other.example.com/*";'],
+    ["another origin's pattern", 'var u="https://api.other.com/*";'],
+  ])("with an origin, still rejects %s", (_name, snippet) => {
+    expect(lintOptionsBundle(`${WITH}${snippet}`, OPTIONS_SEND_ALLOWANCE, ORIGIN).length).toBeGreaterThan(0);
+  });
+  it("rejects the bare origin as a URL (only the optional host pattern is allowed)", () => {
+    expect(lintOptionsBundle(`${GOOD_JS}var o="${ORIGIN}";`, OPTIONS_SEND_ALLOWANCE, ORIGIN).join("\n")).toContain(
+      "URL",
+    );
+  });
+  it("optionsBuildProblems passes the bundle with the origin and fails it without", () => {
+    const files = { "options.html": GOOD_HTML, [SCRIPT]: WITH };
+    expect(optionsBuildProblems(manifest, build(files), ORIGIN)).toEqual([]);
+    expect(optionsBuildProblems(manifest, build(files), null).length).toBeGreaterThan(0);
+    expect(optionsBuildProblems(manifest, build(files)).length).toBeGreaterThan(0);
+  });
+});
+
 describe("lintOptionsBundle: the one approved send (CIB-227)", () => {
   const SEND = "const s=e=>chrome.runtime.sendMessage(e);";
   it("accepts exactly one chrome.runtime.sendMessage(<identifier>)", () => {

@@ -1,6 +1,9 @@
 import { bundleResidue, typescriptResidue } from "./boundaries.ts";
+import { cloudOptionalHostPattern } from "./cloudApiOrigin.ts";
 import { scanImports } from "./import-scan.ts";
 import {
+  CHUNK_EXTENSION_API,
+  CHUNK_EXTENSION_GLOBAL,
   CHUNK_SEND,
   chunkCallCounts,
   contentScriptFiles,
@@ -26,6 +29,17 @@ export const OPTIONS_BUDGET_GZ_BYTES = 16 * 1024;
  * panel's request to the service worker (entrypoints/options/main.ts); the panel module itself never names `chrome`.
  */
 export const OPTIONS_SEND_ALLOWANCE = 1;
+
+/**
+ * ADR-0011 options gate, on-demand Cloud access (CIB-228): when the build has a configured Cloud API origin, the options bundle may hold at most ONE of
+ * each `chrome.permissions.contains(<identifier>)`, `.request(<identifier>)` and `.remove(<identifier>)`. `request` needs the click's user gesture,
+ * so it cannot go through the service worker. Same shape rules as CHUNK_SEND (spaced receivers, aliases, `window.chrome...`, literals and extra arguments do not match).
+ * The browser is the real control: it grants only origins listed in `optional_host_permissions`, which the manifest lint pins to the one origin pattern.
+ * With no origin configured the allowance is zero and the default build is as strict as before.
+ */
+const PERMISSION_CALLS: readonly RegExp[] = ["contains", "request", "remove"].map(
+  (m) => new RegExp(String.raw`(?<![\w$])(?<!\.\s*)chrome\.permissions\.${m}\(([A-Za-z_$][\w$]*)\)`, "g"),
+);
 
 /** Tags the built options document may contain. Anything else (link, img, iframe, form, style, base, object, svg, ...) is an error. */
 const OPTIONS_TAGS = ["html", "head", "meta", "title", "body", "div", "main", "script"];
@@ -62,7 +76,11 @@ export function optionsHtmlProblems(html: string): string[] {
  * API beyond the one approved `chrome.runtime.sendMessage(<identifier>)` (`allowSend`; the page opens IndexedDB directly), no eval, no dialog (`confirm`/`alert`/`prompt`), no timer-driven polling,
  * no markup injection (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`), no URL and nothing navigating.
  */
-export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEND_ALLOWANCE): string[] {
+export function lintOptionsBundle(
+  input: string,
+  allowSend: number = OPTIONS_SEND_ALLOWANCE,
+  cloudOrigin: string | null = null,
+): string[] {
   const errors: string[] = [];
   const sends = chunkCallCounts(input).send;
   if (sends > allowSend)
@@ -71,7 +89,11 @@ export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEN
     );
   // The allowed calls are removed first; every other rule then runs on the remainder, so a second call, a spaced, aliased,
   // `window.chrome` or literal-argument form still fails the extension-API rule below.
-  const src = withoutAllowed(input, CHUNK_SEND, allowSend);
+  const permissionAllowance = cloudOrigin === null ? 0 : 1;
+  const src = PERMISSION_CALLS.reduce(
+    (acc, re) => withoutAllowed(acc, re, permissionAllowance),
+    withoutAllowed(input, CHUNK_SEND, allowSend),
+  );
   errors.push(...bundleResidue(src), ...typescriptResidue(src));
   if (/\beval\b|\bFunction\s*\(/.test(src)) errors.push("options bundle must not use eval/Function");
   if (
@@ -80,7 +102,13 @@ export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEN
     )
   )
     errors.push("options bundle must not use network, messaging or worker APIs");
-  if (/\b(?:chrome|browser)\s*[.[]|\.runtime\b|\bsendMessage\b/.test(src))
+  // Also catches what the plain `chrome.` test misses: the global used at all (`const c = chrome`), `chrome?.x`, `globalThis["chrome"]`
+  // and any `.permissions` property. The allowed calls were removed above, so only a second or differently shaped use remains.
+  if (
+    /\b(?:chrome|browser)\s*[.[]|\.runtime\b|\bsendMessage\b|\.permissions\b/.test(src) ||
+    CHUNK_EXTENSION_API.test(src) ||
+    CHUNK_EXTENSION_GLOBAL.test(src)
+  )
     errors.push("options bundle must not use extension APIs (chrome./browser./.runtime/sendMessage)");
   if (
     /\.(?:innerHTML|outerHTML)\b|\binsertAdjacentHTML\b|\bdocument\s*\.\s*write(?:ln)?\b|\bDOMParser\b|\bcreateContextualFragment\b/.test(
@@ -98,7 +126,9 @@ export function lintOptionsBundle(input: string, allowSend: number = OPTIONS_SEN
   if (imports.static.length > 0)
     errors.push("options bundle must not contain a static import statement (self-contained: ADR-0011)");
   if (imports.exports.length > 0) errors.push("options bundle must not contain an export statement");
-  for (const url of urlsIn(src)) errors.push(`options bundle must not contain the URL ${url}`);
+  // The one optional host permission pattern is the only URL the bundle may hold, and only when an origin is configured.
+  const allowedUrl = cloudOrigin === null ? null : cloudOptionalHostPattern(cloudOrigin);
+  for (const url of urlsIn(src)) if (url !== allowedUrl) errors.push(`options bundle must not contain the URL ${url}`);
   return errors;
 }
 
@@ -114,7 +144,11 @@ export interface OptionsBuild {
  * every script it loads present, lint-clean and within budget, and none of those files declared as a content script. (They are also
  * absent from web_accessible_resources, which lintManifest requires to be exactly the lazy chunk.)
  */
-export function optionsBuildProblems(manifest: unknown, files: OptionsBuild): string[] {
+export function optionsBuildProblems(
+  manifest: unknown,
+  files: OptionsBuild,
+  cloudOrigin: string | null = null,
+): string[] {
   const m = typeof manifest === "object" && manifest !== null ? (manifest as Record<string, unknown>) : {};
   const errors: string[] = [];
   if (m["options_ui"] === undefined) errors.push("the build must declare options_ui (ADR-0011)");
@@ -133,7 +167,7 @@ export function optionsBuildProblems(manifest: unknown, files: OptionsBuild): st
       errors.push(`${rel}: options script is missing from the build`);
       continue;
     }
-    errors.push(...lintOptionsBundle(src).map((e) => `${rel}: ${e}`));
+    errors.push(...lintOptionsBundle(src, OPTIONS_SEND_ALLOWANCE, cloudOrigin).map((e) => `${rel}: ${e}`));
     gz += files.gzip(rel) ?? 0;
   }
   if (gz > OPTIONS_BUDGET_GZ_BYTES)
