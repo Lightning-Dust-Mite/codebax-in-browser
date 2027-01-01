@@ -45,7 +45,7 @@ export function lineNumberOf(row: Element): number | null {
  * having no usable code view: a line number must never be resolved against a region that may show a different file.
  *
  * A region with no numbered row is not a file view: while the viewport is inside a function GitHub adds a sticky header whose own
- * `.react-code-lines` holds a copy of the enclosing `def` line with no `LC<n>` id and no line number (observed 2026-12-07). Counting it
+ * `.react-code-lines` holds a copy of the enclosing `def` line with no `LC<n>` id and no line number (observed 2027-01-02). Counting it
  * made every such page "ambiguous", so Back could not reach line 16 from line 626.
  */
 export function mainRegion(root: ParentNode): Element | null {
