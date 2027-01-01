@@ -63,7 +63,7 @@ describe("cloudPanel sign-in", () => {
     await flush();
     expect(send.mock.calls).toEqual([[{ kind: "cloudCheck", v: 1 }]]);
     expect(panel.node.textContent).toContain("Signed in.");
-    expect(labels(panel.node)).toEqual(["Turn off Cloud"]);
+    expect(labels(panel.node)).toEqual(["Refresh", "Sign out", "Turn off Cloud"]);
   });
 
   it("sends exactly one cloudSignOut for Cancel and goes back to Sign in", async () => {
