@@ -42,6 +42,7 @@ export type Notice =
   | { readonly kind: "no-definition"; readonly text: string }
   | { readonly kind: "incomplete"; readonly text: string }
   | { readonly kind: "partial"; readonly text: string; follow?(event: GestureEvent): void }
+  | { readonly kind: "cloud"; readonly text: string; follow?(event: GestureEvent): void }
   | { readonly kind: "unavailable"; readonly text: string };
 
 export const UNINDEXED_TEXT = "This version is not indexed yet.";
@@ -49,6 +50,8 @@ export const OFFER_LABEL = "Index this version";
 export const NO_DEFINITION_TEXT = "No definition found.";
 export const INCOMPLETE_TEXT = "Not found in this version's partial index.";
 const partialText = (path: string, line: number): string => `Partial index: definition at ${path}, line ${line}.`;
+const cloudText = (path: string, line: number): string =>
+  `Cloud answer, not checked on this device: ${path}, line ${line}.`;
 export const UNAVAILABLE_TEXT = "Go to definition is unavailable.";
 export const UNREADABLE_TEXT = "Could not read this line. Try clicking directly on the name.";
 export const UNCERTAIN_TEXT = "Navigation may not have completed.";
@@ -87,6 +90,7 @@ export type DefinitionResult =
   | "unindexed"
   | "no-definition"
   | "partial" // a Tier A hit from a partial index in ANOTHER file: labelled, with an Open action; nothing is minted until Open is clicked
+  | "cloud" // an answer computed by the signed-in Cloud: labelled, with an Open action; nothing is minted, scrolled or navigated until Open is clicked
   | "incomplete" // a partial index cannot answer: said plainly, no offer (ADR-0007 A9)
   | "unreadable" // the row could not be read (text mismatch, unrenderable row): a neutral message, nothing sent
   | "silent" // not a blob route, a miss, a comment or a string (not lookup targets): nothing to say
@@ -243,12 +247,14 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
         }
         const target2 = { path: target.path, line: target.line };
         const label = partialText(target.path, target.line);
-        // A hit from a partial index in another file is only OFFERED: the capability is minted at the Open click (a plain trusted click), not here.
-        if (out.partial === true && target.path !== identity.path) {
+        // A hit from a partial index in another file, and every Cloud answer (same file or not), is only OFFERED: the capability is minted at the
+        // Open click (a plain trusted click), not here. A Cloud answer is computed on a server, so nothing here describes it as checked.
+        const viaCloud = out.cloud === true;
+        if (viaCloud || (out.partial === true && target.path !== identity.path)) {
           let spent = false;
           say({
-            kind: "partial",
-            text: label,
+            kind: viaCloud ? "cloud" : "partial",
+            text: viaCloud ? cloudText(target.path, target.line) : label,
             follow(click) {
               if (destroyed || spent) return;
               spent = true;
@@ -262,11 +268,14 @@ export function createDefinitionController(deps: DefinitionControllerDeps): Defi
                 // fail closed below
               }
               if (minted?.kind === "verified-nav") go(minted);
-              else if (drifted(asked, identity)) stale();
+              else if (minted?.kind === "same-file") {
+                deps.session.pushJump({ line: tok.line, start: tok.start });
+                deps.scrollToLine(minted.line);
+              } else if (drifted(asked, identity)) stale();
               else unavailable();
             },
           });
-          return "partial";
+          return viaCloud ? "cloud" : "partial";
         }
         const minted = deps.mint(
           { event, binding: identity, target: target2 },
