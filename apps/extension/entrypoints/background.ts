@@ -5,12 +5,14 @@ import type { RuntimeLike } from "../src/analyzer/runtimePort";
 import { createSwAnalyzer, PYTHON_ANALYSIS_ENABLED, SERVE_PARTIAL_TIER_A } from "../src/analyzer/swWiring";
 import type { HostWorker } from "../src/analyzer/workerLifecycle";
 import { createWorkerSwAnalyzer } from "../src/analyzer/workerWiring";
+import { isCloudDefQuery } from "../src/cloudDefMessages";
 import { createGithubApi } from "../src/githubApi";
 import { isShardQuery } from "../src/messages";
 import { loadSnapshot } from "../src/snapshotLoader";
 import { openConfiguredShardStore } from "../src/store/configuredStore";
 import { createCacheStats } from "../src/sw/cacheStats";
 import { createCallBudget, tabBucket } from "../src/sw/callBudget";
+import { handleCloudDef } from "../src/sw/cloudDefQuery";
 import { handleIndexMessage } from "../src/sw/indexJobs";
 import { isIndexMessage } from "../src/sw/indexMessages";
 import { createIndexJobs } from "../src/sw/indexRegistry";
@@ -18,7 +20,7 @@ import { handleOptionsJob, isOptionsJobMessage } from "../src/sw/optionsJob";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
-import { createCloudRoute, isCloudMessage } from "../src/sw/swCloudRoute";
+import { createCloudDefinition, createCloudRoute, isCloudMessage } from "../src/sw/swCloudRoute";
 import { createTipCoalescer } from "../src/sw/tipReads";
 import { handleUsagesQuery } from "../src/sw/usagesQuery";
 import { handleMessage } from "../src/swHandler";
@@ -77,6 +79,15 @@ export default defineBackground(() => {
           optionsUrl: browser.runtime.getURL("/options.html"),
           permissions: browser.permissions,
         });
+  // CIB-228: the signed-in definition lookup, same condition: no origin in the build, no lookup.
+  const cloudDef =
+    CLOUD_HOST_PATTERN === null
+      ? null
+      : createCloudDefinition(CLOUD_HOST_PATTERN, {
+          runtimeId: browser.runtime.id,
+          optionsUrl: browser.runtime.getURL("/options.html"),
+          permissions: browser.permissions,
+        });
   browser.tabs?.onRemoved?.addListener((tabId: number) => {
     bound.forgetTab(tabId);
     budget.forgetTab(tabBucket(tabId));
@@ -102,7 +113,9 @@ export default defineBackground(() => {
     }
     // Store-only queries (shard, usages) never load or analyse (their deps have no load or analyze); the index messages are the one
     // branch that does, and only for an `index` request that passed the identity checks (sw/indexJobs.ts).
-    if (isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
+    // The Cloud definition query (CIB-228) shares the store-only deps below; like the sign-in channel it exists only behind the build constant.
+    const viaCloud = CLOUD_HOST_PATTERN !== null && cloudDef !== null && isCloudDefQuery(message);
+    if (viaCloud || isShardQuery(message) || isUsagesQuery(message) || isIndexMessage(message)) {
       const deps = {
         createApi: () => createGithubApi({ onRateSignal: budget.observe }),
         openStore: () => openConfiguredShardStore(),
@@ -116,7 +129,9 @@ export default defineBackground(() => {
         // Build-time switch, default off (CIB-97, ADR-0016 section 6.2): only a developer-preview build serves a Tier A hit from a partial index.
         servePartialTierA: SERVE_PARTIAL_TIER_A,
       };
-      if (isShardQuery(message)) void handleShardQuery(deps, message, sender).then(sendResponse, () => undefined);
+      if (viaCloud && cloudDef !== null)
+        void handleCloudDef({ ...deps, cloud: cloudDef }, message, sender).then(sendResponse, () => undefined);
+      else if (isShardQuery(message)) void handleShardQuery(deps, message, sender).then(sendResponse, () => undefined);
       else if (isUsagesQuery(message))
         void handleUsagesQuery(deps, message, sender).then(sendResponse, () => undefined);
       else

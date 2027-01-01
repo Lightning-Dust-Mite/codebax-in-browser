@@ -14,7 +14,7 @@ import { isSafeReplyPath } from "./messages";
 import { type BlobRoute, parseGithubUrl, SHA40 } from "./route";
 
 /**
- * Line and column base of the Cloud wire AND of the local definition target (a 1-based line, a 0-based UTF-16 column: definitionController.ts
+ * Line and column base of the Cloud wire AND of the local definition target (a 1-based line, a 0-based UTF-16 column: the lazy controller
  * accepts token.line >= 1 and token.start >= 0). NOT_VERIFIED against the server, whose base is undocumented (its fixture query line=2 col=19
  * answers line 1 column 13, which fits either). If the server turns out to differ, this is the one place to change, with the mapping.
  */
