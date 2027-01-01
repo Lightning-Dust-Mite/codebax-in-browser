@@ -37,7 +37,7 @@ export const OPTIONS_SEND_ALLOWANCE = 1;
  * The browser is the real control: it grants only origins listed in `optional_host_permissions`, which the manifest lint pins to the one origin pattern.
  * With no origin configured the allowance is zero and the default build is as strict as before.
  */
-const PERMISSION_CALLS: readonly RegExp[] = ["contains", "request", "remove"].map(
+export const PERMISSION_CALLS: readonly RegExp[] = ["contains", "request", "remove"].map(
   (m) => new RegExp(String.raw`(?<![\w$])(?<!\.\s*)chrome\.permissions\.${m}\(([A-Za-z_$][\w$]*)\)`, "g"),
 );
 
