@@ -10,13 +10,13 @@ import os from "node:os";
 import path from "node:path";
 import { Cdp } from "../cdp.mjs";
 import { cardsFromTree } from "../partialFixture.mjs";
-import { KY } from "./scenarios.mjs";
+import { driveJourneyTail } from "./pyLiveDrive.mjs";
+import { KY, PY_LIVE } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const FORBIDDEN_PORTS = new Set([9333, 9339, 9340, 3333, 9350]); // other sessions' browsers: never touched
 export const MIN_RATE_LIMIT_PER_FLOW = 8; // unauthenticated core calls one flow may use (measured: 4 per flow, a lookup of an unseen commit and one index job; cancel-retry runs two jobs)
 const FLOW_BUDGET_MS = 4 * 60_000;
-const START_URL = `https://github.com/${KY.repo}/blob/${KY.sha}/${KY.startPath}`;
 export const MARKER = "golden-no-reload-marker";
 const META = 4;
 
@@ -64,6 +64,9 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
   if (FORBIDDEN_PORTS.has(port)) throw new Error(`port ${port} belongs to another session`);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), `golden-g2-${mode}-`));
   const shots = [];
+  // the "journey" mode is the Python live subject (GJ-PY-JOURNEY-001, CIB-45); every other mode is the TypeScript subject
+  const subject = mode === "journey" ? PY_LIVE : KY;
+  const startUrl = `https://github.com/${subject.repo}/blob/${subject.sha}/${subject.startPath}`;
   const chrome = spawn(
     chromeBin,
     [
@@ -143,7 +146,7 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       if (
         msg.method === "Network.responseReceived" &&
         msg.params.type === "Document" &&
-        msg.params.response.url.split("#")[0] === START_URL
+        msg.params.response.url.split("#")[0] === startUrl
       )
         mainStatus = msg.params.response.status;
     };
@@ -158,13 +161,13 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       return r.result.value;
     };
     let n = 0;
-    const shot = async (name) => {
-      const r = await P("Page.captureScreenshot", { format: "png" });
+    const saveShot = async (name, base64) => {
       const rel = path.join("screens", `g2-${mode}-${String(++n).padStart(2, "0")}-${name}.png`);
       fs.mkdirSync(path.join(outDir, "screens"), { recursive: true });
-      fs.writeFileSync(path.join(outDir, rel), Buffer.from(r.data, "base64"));
+      fs.writeFileSync(path.join(outDir, rel), Buffer.from(base64, "base64"));
       shots.push(rel);
     };
+    const shot = async (name) => saveShot(name, (await P("Page.captureScreenshot", { format: "png" })).data);
     const mouse = (type, x, y, extra = {}) => P("Input.dispatchMouseEvent", { type, x, y, ...extra });
     const click = async (x, y, modifiers = 0) => {
       await mouse("mouseMoved", x, y, { modifiers });
@@ -207,11 +210,11 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     let col = -1;
     const metaClick = async () => {
       await ev("window.scrollTo(0,0)");
-      const p0 = await ev(tokenPoint(KY.startLine, col, KY.startToken.length));
+      const p0 = await ev(tokenPoint(subject.startLine, col, subject.startToken.length));
       if (p0 === null) return false;
       await mouse("mouseMoved", p0.x, p0.y);
       await sleep(700);
-      const p = (await ev(tokenPoint(KY.startLine, col, KY.startToken.length))) ?? p0;
+      const p = (await ev(tokenPoint(subject.startLine, col, subject.startToken.length))) ?? p0;
       await P("Input.dispatchKeyEvent", {
         type: "rawKeyDown",
         key: "Meta",
@@ -230,8 +233,8 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       return true;
     };
 
-    await P("Page.navigate", { url: START_URL });
-    const loaded = await waitFor(() => ev(`!!document.getElementById('LC${KY.startLine}')`), 45_000, 500);
+    await P("Page.navigate", { url: startUrl });
+    const loaded = await waitFor(() => ev(`!!document.getElementById('LC${subject.startLine}')`), 45_000, 500);
     if (!loaded) {
       if (mainStatus !== null && mainStatus !== 200)
         return { blocked: `github.com answered HTTP ${mainStatus} for the pinned page`, retryable: mainStatus >= 500 };
@@ -240,19 +243,19 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
         flow,
         shots,
         browser,
-        error: `the pinned page loaded (HTTP 200) but line ${KY.startLine} was not found: live DOM drift`,
+        error: `the pinned page loaded (HTTP 200) but line ${subject.startLine} was not found: live DOM drift`,
       };
     }
     await sleep(2500);
     await ev(`window.__goldenMarker = ${JSON.stringify(MARKER)}`);
-    const line = await ev(`document.getElementById('LC${KY.startLine}')?.textContent`);
-    col = String(line).indexOf(KY.startToken);
+    const line = await ev(`document.getElementById('LC${subject.startLine}')?.textContent`);
+    col = String(line).indexOf(subject.startToken);
     if (col < 0)
       return {
         flow,
         shots,
         browser,
-        error: `token ${KY.startToken} not on line ${KY.startLine}: ${JSON.stringify(line)}`,
+        error: `token ${subject.startToken} not on line ${subject.startLine}: ${JSON.stringify(line)}`,
       };
 
     // 1. unindexed
@@ -320,6 +323,27 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       const after = await preflight(1);
       if (!after.ok) return { blocked: `the index job did not finish and then: ${after.reason}`, retryable: false };
     }
+    if (mode === "journey") {
+      await driveJourneyTail({
+        P,
+        ev,
+        cdp,
+        flow,
+        cards,
+        press,
+        mouse,
+        click,
+        shot,
+        saveShot,
+        waitFor,
+        sleep,
+        startUrl,
+        subject,
+        metaClick,
+        tokenPoint,
+      });
+      return { flow, shots, browser };
+    }
     // 3. dismiss / escape / direct, then the very next lookup on the same document
     if (mode === "dismiss") {
       await press("Dismiss");
@@ -344,7 +368,7 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
     await shot("next-lookup-label");
     // 4. Open
     if (await press("Open")) {
-      await waitFor(async () => (await ev("location.href")) !== START_URL, 15_000);
+      await waitFor(async () => (await ev("location.href")) !== startUrl, 15_000);
       await sleep(1500);
       flow.openUrl = await ev("location.href");
       await shot("opened-definition");
