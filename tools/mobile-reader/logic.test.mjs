@@ -22,7 +22,10 @@ test("a result for the displayed revision is accepted", () => {
 
 test("symbolAt finds the token covering a column and nothing between tokens", () => {
   const segs = segmentLine("export default function mitt() {", [7, 14, 24, 28]);
-  assert.deepEqual(segs.map((s) => s.text), ["export ", "default", " function ", "mitt", "() {"]);
+  assert.deepEqual(
+    segs.map((s) => s.text),
+    ["export ", "default", " function ", "mitt", "() {"],
+  );
   assert.equal(symbolAt(segs, 24)?.text, "mitt");
   assert.equal(symbolAt(segs, 27)?.text, "mitt");
   assert.equal(symbolAt(segs, 28), null);
@@ -31,7 +34,10 @@ test("symbolAt finds the token covering a column and nothing between tokens", ()
 
 test("segmentLine skips overlapping or empty ranges and clips to the line", () => {
   const segs = segmentLine("abc", [0, 2, 1, 3, 2, 2, 2, 9]);
-  assert.deepEqual(segs.map((s) => s.text), ["ab", "c"]);
+  assert.deepEqual(
+    segs.map((s) => s.text),
+    ["ab", "c"],
+  );
 });
 
 test("usages are ordered current file first, then path, line, column, without duplicates", () => {

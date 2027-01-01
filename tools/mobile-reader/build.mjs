@@ -45,8 +45,15 @@ fs.mkdirSync(out, { recursive: true });
 const indexerFile = path.join(cache, "indexer.mjs");
 await bundle(path.join(here, "indexerEntry.ts"), indexerFile, { format: "es", node: true });
 const { analyze } = await import(pathToFileURL(indexerFile).href);
-const tsDir = path.dirname(createRequire(path.join(here, "..", "..", "apps", "extension", "package.json")).resolve("typescript"));
-const libFiles = new Map(fs.readdirSync(tsDir).filter((n) => /^lib\..*\.d\.ts$/.test(n)).map((n) => [n, fs.readFileSync(path.join(tsDir, n), "utf8")]));
+const tsDir = path.dirname(
+  createRequire(path.join(here, "..", "..", "apps", "extension", "package.json")).resolve("typescript"),
+);
+const libFiles = new Map(
+  fs
+    .readdirSync(tsDir)
+    .filter((n) => /^lib\..*\.d\.ts$/.test(n))
+    .map((n) => [n, fs.readFileSync(path.join(tsDir, n), "utf8")]),
+);
 const files = new Map([...sources].filter(([p]) => p === "tsconfig.json" || p === "package.json" || p.endsWith(".ts")));
 const verdict = analyze({ language: "typescript", files, inputComplete: true, libFiles });
 if (verdict.status !== "complete" || verdict.refs === undefined) {
@@ -67,6 +74,11 @@ const data = {
 };
 fs.writeFileSync(path.join(out, "data.json"), JSON.stringify(data));
 await bundle(path.join(here, "reader.mjs"), path.join(out, "reader.js"), { format: "iife", node: false });
-fs.writeFileSync(path.join(out, "index.html"), fs.readFileSync(path.join(here, "index.template.html"), "utf8").replace("__REVISION__", REVISION));
+fs.writeFileSync(
+  path.join(out, "index.html"),
+  fs.readFileSync(path.join(here, "index.template.html"), "utf8").replace("__REVISION__", REVISION),
+);
 fs.rmSync(work, { recursive: true, force: true });
-console.log(`built ${REPO}@${REVISION.slice(0, 12)}: ${Object.keys(data.files).length} files, ${Object.keys(data.refs).length} ref shards -> ${out}`);
+console.log(
+  `built ${REPO}@${REVISION.slice(0, 12)}: ${Object.keys(data.files).length} files, ${Object.keys(data.refs).length} ref shards -> ${out}`,
+);

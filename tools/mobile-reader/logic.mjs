@@ -46,8 +46,13 @@ export function orderUsages(rows, paths, currentFile) {
     list.push({ path: paths[rows[i]], line: rows[i + 1], start: rows[i + 2], end: rows[i + 3] });
   }
   const rank = (u) => (u.path === currentFile ? 0 : 1);
-  list.sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line || a.start - b.start);
-  return list.filter((u, i) => i === 0 || u.path !== list[i - 1].path || u.line !== list[i - 1].line || u.start !== list[i - 1].start);
+  list.sort(
+    (a, b) =>
+      rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line || a.start - b.start,
+  );
+  return list.filter(
+    (u, i) => i === 0 || u.path !== list[i - 1].path || u.line !== list[i - 1].line || u.start !== list[i - 1].start,
+  );
 }
 
 /** Back stack of where the reader was: file, scroll offset and the tapped token, so Back returns to the original location. */

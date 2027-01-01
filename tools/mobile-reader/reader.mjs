@@ -39,7 +39,13 @@ const definitionAt = (file, line, col) => {
 const usagesFor = (file, line, start) => {
   const s = refShard(file);
   const u = s === null ? null : usagesOf(s, line, start);
-  return { revision: data.revision, rows: u?.rows ?? new Uint32Array(0), paths: s?.paths ?? [], partial: u?.partial ?? false, known: u !== null };
+  return {
+    revision: data.revision,
+    rows: u?.rows ?? new Uint32Array(0),
+    paths: s?.paths ?? [],
+    partial: u?.partial ?? false,
+    known: u !== null,
+  };
 };
 
 function refuse(message) {
@@ -68,7 +74,8 @@ function showFile(file) {
     code.className = "src";
     const occsOfLine = [];
     if (shard !== null) {
-      for (let k = 0; k < shard.flags.length; k++) if (shard.occ[3 * k] === i + 1) occsOfLine.push(shard.occ[3 * k + 1], shard.occ[3 * k + 2]);
+      for (let k = 0; k < shard.flags.length; k++)
+        if (shard.occ[3 * k] === i + 1) occsOfLine.push(shard.occ[3 * k + 1], shard.occ[3 * k + 2]);
     }
     for (const seg of segmentLine(text, occsOfLine)) {
       if (seg.start === undefined) code.append(seg.text);
@@ -115,6 +122,7 @@ function back() {
 
 function button(label, onClick, id) {
   const b = document.createElement("button");
+  b.type = "button";
   b.textContent = label;
   if (id) b.id = id;
   b.addEventListener("click", onClick);
@@ -165,7 +173,9 @@ function showUsages(list) {
   const box = document.createElement("div");
   box.id = "usages";
   for (const u of list) {
-    const row = button(`${u.path}:${u.line}  ${(linesOf(u.path)[u.line - 1] ?? "").trim()}`, () => goTo(u.path, u.line, u.start));
+    const row = button(`${u.path}:${u.line}  ${(linesOf(u.path)[u.line - 1] ?? "").trim()}`, () =>
+      goTo(u.path, u.line, u.start),
+    );
     row.className = "usage";
     box.append(row);
   }
@@ -177,7 +187,9 @@ async function main() {
   data = await (await fetch("data.json", { cache: "no-store" })).json();
   const files = Object.keys(data.files);
   $("repo").textContent = `${data.repo} @ ${shown.slice(0, 12)}`;
-  $("file").replaceChildren(...files.map((f) => Object.assign(document.createElement("option"), { value: f, textContent: f })));
+  $("file").replaceChildren(
+    ...files.map((f) => Object.assign(document.createElement("option"), { value: f, textContent: f })),
+  );
   $("file").addEventListener("change", () => {
     nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY });
     showFile($("file").value);
