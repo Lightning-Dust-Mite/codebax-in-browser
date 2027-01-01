@@ -98,12 +98,20 @@ const emptyDef = () => ({
   noAnswer: { abstain: 0, external: 0, notListed: 0 },
 });
 const emptyUse = () => ({ tp: 0, fp: 0, fn: 0 });
+/** `o[k]`, created with `make()` on first use. */
+const slot = (o, k, make) => {
+  if (o[k] === undefined) o[k] = make();
+  return o[k];
+};
 const bump = (o, k, n = 1) => {
   o[k] = (o[k] ?? 0) + n;
 };
 const bucket = (root, a, b) => {
-  const lvl = (root[a] ??= {});
-  return (lvl[b] ??= emptyUse());
+  return slot(
+    slot(root, a, () => ({})),
+    b,
+    emptyUse,
+  );
 };
 
 function siteMapOf(symbols) {
@@ -141,7 +149,7 @@ export function measureSubject({ subject, gt, ext, policy }) {
   for (const { o, kind, symbol } of population) {
     populationKeys.add(posKey(o.path, o.line, o.start));
     const a = ext.defs[posKey(o.path, o.line, o.start)];
-    const groups = [def.overall, (def.byKind[kind] ??= emptyDef()), (def.byRole[o.role] ??= emptyDef())];
+    const groups = [def.overall, slot(def.byKind, kind, emptyDef), slot(def.byRole, o.role, emptyDef)];
     for (const g of groups) g.population++;
     const where = `${o.path}:${o.line}:${o.start + 1} ${o.name}`;
     if (a === undefined) {
@@ -156,7 +164,10 @@ export function measureSubject({ subject, gt, ext, policy }) {
       if (landed === symbol) for (const g of groups) g.correct++;
       else {
         for (const g of groups) g.wrong++;
-        push(examples.definitionWrong, `${where} (${kind}): extension -> ${a[1]}:${a[2]}:${a[3] + 1}, ground truth ${symbol}`);
+        push(
+          examples.definitionWrong,
+          `${where} (${kind}): extension -> ${a[1]}:${a[2]}:${a[3] + 1}, ground truth ${symbol}`,
+        );
       }
     }
   }
@@ -217,7 +228,12 @@ export function measureSubject({ subject, gt, ext, policy }) {
     const area = (path) => ({ sameFile: path === sym.path ? "sameFile" : "crossFile", area: areaOf(path) });
     const count = (ev, path) => {
       const a = area(path);
-      for (const b of [use.overall, (use.byKind[sym.kind] ??= emptyUse()), bucket(use.bySplit, "file", a.sameFile), bucket(use.bySplit, "area", a.area)]) {
+      for (const b of [
+        use.overall,
+        slot(use.byKind, sym.kind, emptyUse),
+        bucket(use.bySplit, "file", a.sameFile),
+        bucket(use.bySplit, "area", a.area),
+      ]) {
         b[ev]++;
       }
     };
@@ -301,7 +317,12 @@ function deepSum(items) {
 /** Sums subject results (counts add, lists concatenate; `perSymbol` and `examples` stay per subject). */
 export function aggregate(results) {
   const strip = (r) => ({
-    occurrences: { total: r.occurrences.total, population: r.occurrences.population, excluded: r.occurrences.excluded, extensionOnly: r.occurrences.extensionOnly },
+    occurrences: {
+      total: r.occurrences.total,
+      population: r.occurrences.population,
+      excluded: r.occurrences.excluded,
+      extensionOnly: r.occurrences.extensionOnly,
+    },
     definitions: r.definitions,
     outsidePopulationAnswers: r.outsidePopulationAnswers,
     usages: { ...r.usages, perSymbol: [] },

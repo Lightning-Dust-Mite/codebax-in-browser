@@ -127,7 +127,8 @@ for (const subj of SUBJECTS) {
   });
   const gt = JSON.parse(fs.readFileSync(gtFile, "utf8"));
   tool = gt.tool;
-  if (data.files[subj.subjectFile] === undefined) throw new Error(`${subj.id}: ${subj.subjectFile} is not in the snapshot`);
+  if (data.files[subj.subjectFile] === undefined)
+    throw new Error(`${subj.id}: ${subj.subjectFile} is not in the snapshot`);
   const ext = { defs: readDefs(data), usages: usagesFor(data, gt.symbols) };
   const refs = data.coverage.refs;
   const labels = {};
@@ -154,14 +155,19 @@ for (const subj of SUBJECTS) {
       jediErrors: gt.stats.jedi_errors,
     },
   });
-  for (const policy of POLICIES) results.push(measureSubject({ subject: { id: subj.id, file: subj.subjectFile }, gt, ext, policy }));
+  for (const policy of POLICIES)
+    results.push(measureSubject({ subject: { id: subj.id, file: subj.subjectFile }, gt, ext, policy }));
 }
 
 const report = buildReport({
   meta: {
     ticket: "CIB-45",
     label: "EXPERIMENTAL / LOCAL measurement, not a gate, not a support claim",
-    engine: { id: "pyright-codebax", pyright: JSON.parse(fs.readFileSync(path.join(root, "apps", "extension", "py-engine.lock.json"), "utf8")).pyright.version },
+    engine: {
+      id: "pyright-codebax",
+      pyright: JSON.parse(fs.readFileSync(path.join(root, "apps", "extension", "py-engine.lock.json"), "utf8")).pyright
+        .version,
+    },
     groundTruthTool: tool,
     policies: {
       agreed: "ground truth = occurrences on which Jedi and the AST resolver name the same symbol",

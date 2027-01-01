@@ -204,7 +204,10 @@ test("a complete claim with no missing and no wrong row is not critical", () => 
   const clean = measureSubject({
     subject,
     gt: { symbols: { S1: gt.symbols.S1 }, occurrences: [gt.occurrences[0], gt.occurrences[4]] },
-    ext: { defs: { "a.py:1:4": ["definition", "a.py", 1, 4], "a.py:10:0": ["definition", "a.py", 1, 4] }, usages: { S1: { state: "usages", rows: [["a.py", 10, 0, 1]] } } },
+    ext: {
+      defs: { "a.py:1:4": ["definition", "a.py", 1, 4], "a.py:10:0": ["definition", "a.py", 1, 4] },
+      usages: { S1: { state: "usages", rows: [["a.py", 10, 0, 1]] } },
+    },
     policy: "agreed",
   });
   assert.deepEqual(clean.usages.critical, []);
