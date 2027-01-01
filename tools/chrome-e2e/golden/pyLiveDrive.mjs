@@ -41,6 +41,59 @@ export async function scrollLineIntoView(ev, sleep, line) {
   return false;
 }
 
+const lineView = (line) =>
+  `(() => { const el = document.getElementById('LC${line}'); if (!el) return { rendered: false, inView: false }; const r = el.getBoundingClientRect(); return { rendered: true, inView: r.top >= 0 && r.bottom <= innerHeight, top: Math.round(r.top) }; })()`;
+const CHIP_TEXT = /^Back to line \d+$/;
+
+/**
+ * Step 3b: press the usages row of the SECOND use (a same-file jump: a scroll, no navigation) with a real trusted mouse press at the row's
+ * box-model point, then press the product's own Back chip it leaves. Records observations only (flow.rowPress, flow.backChip); pyLive.mjs
+ * judges them. `panel` is the settled panel of the last DOM.getDocument (node ids are only valid until the next one), `rows` their texts.
+ */
+export async function pressRowAndChip(c, panel, rows) {
+  const { P, ev, flow, cards, press, click, shot, waitFor, sleep, expect } = c;
+  const chipOf = async () => (await cards()).find((x) => CHIP_TEXT.test(x.text))?.text ?? null;
+  const idx = rows.indexOf(expect.rowPress.row);
+  flow.rowPress = { found: idx >= 0, pressed: false };
+  if (idx < 0) return;
+  await ev("window.__rowMarker = 1");
+  const state = async () => ({
+    href: await ev("location.href"),
+    reloaded: (await ev("window.__rowMarker")) !== 1,
+  });
+  const box = await P("DOM.scrollIntoViewIfNeeded", { nodeId: panel.rowIds[idx] })
+    .then(() => P("DOM.getBoxModel", { nodeId: panel.rowIds[idx] }))
+    .catch(() => null);
+  if (box === null) return;
+  const q = box.model.content;
+  await click((q[0] + q[4]) / 2, (q[1] + q[5]) / 2);
+  await waitFor(async () => (await ev(lineView(expect.rowPress.line))).inView, 6_000, 400);
+  await sleep(800);
+  flow.rowPress = {
+    found: true,
+    pressed: true,
+    row: rows[idx],
+    ...(await state()),
+    line: await ev(lineView(expect.rowPress.line)),
+    chipText: await chipOf(),
+  };
+  await shot("row-press");
+  if (flow.rowPress.chipText === null) {
+    flow.backChip = { present: false, pressed: false };
+    return;
+  }
+  const pressed = await press("Back");
+  flow.backChip = { present: true, text: flow.rowPress.chipText, pressed };
+  if (!pressed) return;
+  await waitFor(async () => (await ev(lineView(expect.backChip.line))).inView, 6_000, 400);
+  await sleep(800);
+  Object.assign(flow.backChip, await state(), {
+    line: await ev(lineView(expect.backChip.line)),
+    chipAfter: (await chipOf()) !== null,
+  });
+  await shot("chip-back");
+}
+
 /** @param c the closures and facts of liveFlow (see g2.mjs). Mutates c.flow; never throws for a missing observation. */
 export async function driveJourneyTail(c) {
   const { P, ev, cdp, flow, cards, press, mouse, click, shot, waitFor, sleep, startUrl, subject, metaClick } = c;
@@ -115,6 +168,7 @@ export async function driveJourneyTail(c) {
       flow.usages = { state: settled.state, rows };
     }
     await shot("usages");
+    if (settled !== null) await pressRowAndChip(c, settled, flow.usages.rows);
     for (const type of ["rawKeyDown", "keyUp"])
       await P("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   }
