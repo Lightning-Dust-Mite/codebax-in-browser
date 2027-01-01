@@ -234,3 +234,12 @@ test("lineSpans cuts multi-line tokens at each line and uses line-local columns"
   const lineText = text.split("\n");
   for (const [i, spans] of lines.entries()) for (const s of spans) assert.ok(s.end <= lineText[i].length);
 });
+
+test("TypeScript: a hostile line of unclosed regex classes stays linear (no quadratic rescans)", () => {
+  const src = "(/[[[[".repeat(35000); // ~200 KB on one line
+  const t0 = Date.now();
+  const tokens = tokenize("typescript", src);
+  const ms = Date.now() - t0;
+  assert.ok(tokens.map((t) => src.slice(t.start, t.end)).join("") === src, "tokens must reproduce the source");
+  assert.ok(ms < 500, `took ${ms} ms`);
+});
