@@ -340,3 +340,40 @@ describe("sign-out while a poll is in flight", () => {
     expect(await s.pending.get()).toBeUndefined();
   });
 });
+
+describe("sign-out racing the token write of a poll", () => {
+  it("does not report signed-in when the token lands between the sign-out's two clears", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    s.server.poll.reply = "approved";
+    let releasePoll = () => {};
+    s.server.pollGate = new Promise<void>((r) => {
+      releasePoll = r;
+    });
+    let releaseClear = () => {};
+    const clearGate = new Promise<void>((r) => {
+      releaseClear = r;
+    });
+    const clearToken = s.tokenStore.clear.bind(s.tokenStore);
+    let first = true;
+    s.tokenStore.clear = async () => {
+      if (first) {
+        first = false;
+        await clearGate;
+      }
+      await clearToken();
+    };
+    const inFlight = s.signIn.check();
+    for (let i = 0; i < 50 && calls(s, "/auth/device/token") === 0; i++) await new Promise((r) => setTimeout(r, 0));
+    const out = s.signIn.signOut(false);
+    await new Promise((r) => setTimeout(r, 0));
+    releasePoll();
+    const view = await inFlight;
+    releaseClear();
+    await out;
+    expect(view).toEqual({ state: "signed-out" });
+    expect(await s.tokenStore.get()).toBeUndefined();
+    expect(await s.pending.get()).toBeUndefined();
+  });
+});
