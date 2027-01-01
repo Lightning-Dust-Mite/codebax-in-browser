@@ -86,3 +86,12 @@ Not changed: ADR-0021 and the page line "does not work with private repositories
 
 - Opens implementing tasks: provider seam type and `managed-cloud` stub (off by default); options-page opt-in, consent text and request log; optional-host manifest, CSP and lint changes; website page update; contract module and headless entry for the SHA pin; offline and bundle-isolation gates.
 - Risk: an optional host and a network provider enlarge the attack surface; mitigated by default-off, per-repository opt-in, one host, public repositories only, data-only verified responses and the review items in section 5.
+
+## 9. Implemented subset (CIB-228 PR2, signed-in definition lookup)
+
+Status: NOT_VERIFIED against a deployed Cloud; the server contract is taken from the Cloud record as relayed.
+
+- Done: a signed-in definition lookup for one click, asked only in a build with the Cloud origin, with Cloud on (flag and host permission) and a token. Sequence: session (exactly one workspace), provider (`cloud`, pinned at the commit the page shows), one `definition` query whose reply must echo that commit and the file. The answer is offer-only ("not checked on this device"), never cached, never auto-followed. Any failure ends in the local `unindexed` reply; no retry, no timer but a 5 s abort per request.
+- Deviation from section 3.5: the order is local-first. Cloud is asked only when no local snapshot of the commit exists; a local index of any kind, a stale or unverifiable commit, a private or unavailable repository and an unsupported language never reach Cloud. The ADR's cloud-first order is not implemented.
+- Deferred: the per-repository opt-in (3.2), the request log (3.4) and the consent trail, usages, hover, several workspaces (no query unless exactly one), and any cached Cloud answer.
+- Unverified wire details, each fail-closed by an exact parser: the line and column base (the local convention is used, see `CLOUD_POSITION_BASE`), the `keyDigest` and `disclosureVersion` formats, and the unit of the column.
