@@ -52,7 +52,8 @@ describe("with GitHub's sticky scope header present (live 2026-12-07)", () => {
     const { d, calls } = page();
     const sticky = d.createElement("div");
     sticky.id = "repos-sticky-header";
-    sticky.innerHTML = '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
+    sticky.innerHTML =
+      '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
     d.body.prepend(sticky);
     return { d, calls };
   }

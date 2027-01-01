@@ -154,7 +154,8 @@ describe("fails closed on an unknown DOM", () => {
     const main = d.querySelector(".react-code-lines") as Element;
     const sticky = d.createElement("div");
     sticky.id = "repos-sticky-header";
-    sticky.innerHTML = '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
+    sticky.innerHTML =
+      '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
     d.body.prepend(sticky);
     expect(d.querySelectorAll(".react-code-lines").length).toBe(2);
     expect(mainRegion(d)).toBe(main);
