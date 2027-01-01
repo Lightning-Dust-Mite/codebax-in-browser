@@ -244,6 +244,21 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
   // In memory only: concurrent calls share one instance's start; a restarted service worker has none in flight to share.
   let starting: Promise<SignInView> | undefined;
 
+  async function checkOnce(): Promise<SignInView> {
+    if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
+    const r = await opts.pending.get();
+    if (r === undefined) return { state: "signed-out" };
+    const now = opts.now();
+    if (now >= r.expiresAt) {
+      await opts.pending.clear();
+      return { state: "expired" };
+    }
+    return now - r.lastPollAt < r.intervalSec * 1000 ? pendingView(r) : poll(r);
+  }
+
+  // Concurrent checks (two options tabs) would both pass the interval test before either stamps it and redeem the same request twice.
+  let checking: Promise<SignInView> | undefined;
+
   return {
     start() {
       starting ??= startOnce().finally(() => {
@@ -252,22 +267,18 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
       return starting;
     },
 
-    async check() {
-      if ((await opts.tokenStore.get()) !== undefined) return { state: "signed-in" };
-      const r = await opts.pending.get();
-      if (r === undefined) return { state: "signed-out" };
-      const now = opts.now();
-      if (now >= r.expiresAt) {
-        await opts.pending.clear();
-        return { state: "expired" };
-      }
-      return now - r.lastPollAt < r.intervalSec * 1000 ? pendingView(r) : poll(r);
+    check() {
+      checking ??= checkOnce().finally(() => {
+        checking = undefined;
+      });
+      return checking;
     },
 
     async signOut(revoke) {
       // Pending first: a poll that lands its token between the two steps then finds no record and drops the session itself.
+      // One retry: a record that survives could later be redeemed and sign the user back in.
       try {
-        await opts.pending.clear();
+        await opts.pending.clear().catch(() => opts.pending.clear());
       } finally {
         if (revoke) await client.signOut();
         else await opts.tokenStore.clear();
