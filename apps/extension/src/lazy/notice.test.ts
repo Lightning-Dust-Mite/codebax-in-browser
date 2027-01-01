@@ -175,11 +175,11 @@ describe("cloud notice", () => {
       follow,
     });
     const host = document.body.lastElementChild as Element;
-    const labels = [...(host.shadowRoot?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+    const labels = [...(rootOf(host)?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
     expect(labels).toEqual(["Open", NOTICE_DISMISS]);
-    (host.shadowRoot?.querySelector("button") as HTMLButtonElement).click();
+    (rootOf(host)?.querySelector("button") as HTMLButtonElement).click();
     expect(follow).not.toHaveBeenCalled();
-    userClick(host.shadowRoot?.querySelector("button") as HTMLButtonElement);
+    userClick(rootOf(host)?.querySelector("button") as HTMLButtonElement);
     expect(follow).toHaveBeenCalledTimes(1);
     expect(document.body.children).toHaveLength(0);
   });
