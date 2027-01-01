@@ -121,15 +121,48 @@ export async function driveJourneyTail(c) {
 
   // 4. dashboard and Clear: the extension's own options page, a second tab of the same browser and profile
   const { targetInfos } = await cdp.send("Target.getTargets");
-  const sw = targetInfos.find((t) => t.type === "service_worker" && t.url.startsWith("chrome-extension://"));
-  if (sw === undefined) {
-    flow.error ??= "the extension service worker target was not found (no extension id)";
+  // Chrome for Testing carries component extensions with their own workers, so the extension id is found by asking each worker's origin
+  // for options.html and keeping the one that renders this product's page (anything else stays blank and is closed again).
+  const origins = [
+    ...new Set(
+      targetInfos
+        .filter((t) => t.type === "service_worker" && t.url.startsWith("chrome-extension://"))
+        .map((t) => new URL(t.url).origin),
+    ),
+  ];
+  let targetId = null;
+  let sessionId = null;
+  for (const origin of origins) {
+    const created = await cdp.send("Target.createTarget", { url: `${origin}/options.html` });
+    const attached = await cdp.send("Target.attachToTarget", { targetId: created.targetId, flatten: true });
+    await cdp.send("Runtime.enable", {}, attached.sessionId);
+    const isOurs = await waitFor(
+      async () =>
+        (
+          await cdp.send(
+            "Runtime.evaluate",
+            {
+              expression: `document.querySelector("h1")?.textContent === "RefWing index storage"`,
+              returnByValue: true,
+            },
+            attached.sessionId,
+          )
+        ).result.value,
+      6_000,
+      500,
+    );
+    if (isOurs) {
+      targetId = created.targetId;
+      sessionId = attached.sessionId;
+      break;
+    }
+    await cdp.send("Target.closeTarget", { targetId: created.targetId }).catch(() => null);
+  }
+  if (targetId === null) {
+    flow.error ??= `no extension origin rendered the options page (${origins.length} candidate(s))`;
     return;
   }
-  const optionsUrl = `${new URL(sw.url).origin}/options.html`;
-  const { targetId } = await cdp.send("Target.createTarget", { url: optionsUrl });
   try {
-    const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
     await cdp.send("Target.activateTarget", { targetId });
     const O = (m, p = {}) => cdp.send(m, p, sessionId);
     const oev = async (expression) =>
@@ -138,7 +171,6 @@ export async function driveJourneyTail(c) {
       const r = await O("Page.captureScreenshot", { format: "png" });
       await c.saveShot(`options-${name}`, r.data);
     };
-    await O("Runtime.enable");
     await waitFor(() => oev(SETTLED), 20_000, 500);
     await sleep(500);
     flow.dashboard = await oev(SNAPSHOT);

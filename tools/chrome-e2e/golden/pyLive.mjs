@@ -28,8 +28,11 @@ export function judgePyLive(flow, e) {
   if (u === null || u === undefined) reasons.push("usages: the panel was never observed");
   else if (u.state !== "usages" && u.state !== "partial") reasons.push(`usages: panel state ${u.state}`);
   else if (u.rows.length === 0) reasons.push("usages: the panel has no rows");
-  else if (!u.rows.some((r) => r.includes(e.usageFile)))
-    reasons.push(`usages: no row names a call site in ${e.usageFile}: ${JSON.stringify(u.rows)}`);
+  else {
+    const missing = e.usageRows.filter((want) => !u.rows.includes(want));
+    if (missing.length > 0)
+      reasons.push(`usages: missing row(s) ${JSON.stringify(missing)}; got ${JSON.stringify(u.rows)}`);
+  }
 
   // dashboard (options page) and revision
   const sec = flow.dashboard?.sections?.find((s) => s.heading === `Repository ${e.repoId}`);

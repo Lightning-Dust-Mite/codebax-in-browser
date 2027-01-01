@@ -111,7 +111,8 @@ export const PY_EXPECT = Object.freeze({
     openUrl: `https://github.com/${PY_LIVE.repo}/blob/${PY_LIVE.sha}/${PY_LIVE.defPath}#L${PY_LIVE.defLine}`,
     repoId: PY_LIVE.repoId,
     shaShort: PY_LIVE.sha.slice(0, 7),
-    usageFile: "_parser.py",
+    // the two uses of match_to_datetime in the file text at the pinned commit: the import and the call
+    usageRows: Object.freeze(["src/tomli/_parser.py line 16", "src/tomli/_parser.py line 626"]),
   }),
 });
 
