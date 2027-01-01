@@ -31,6 +31,7 @@ import {
   judgeConfirmAll,
   judgeInventory,
   judgeJobPanel,
+  judgeBuildRevision,
   judgeOpened,
   judgeProofKeyPersists,
   judgeQuiet,
@@ -144,6 +145,7 @@ const SNAPSHOT = `(() => {
   return {
     title: document.title,
     h1: document.querySelector("h1")?.textContent ?? null,
+    build: document.getElementById("build-revision")?.textContent ?? null,
     sections: [...document.querySelectorAll("section")].map((s) => ({
       heading: s.querySelector("h2")?.textContent ?? null,
       latest: [...s.querySelectorAll(":scope > p")].map(text).find((t) => t.startsWith("Latest indexed:")) ?? null,
@@ -490,6 +492,7 @@ async function main() {
     requests.push(...collect(L));
 
     rows.push(judgeOpened(snaps));
+    rows.push(judgeBuildRevision(snaps));
     rows.push(...judgeQuiet({ requests, launches: 2, opens }));
     informational.requests = { total: requests.length, nonLocal: requests.filter((r) => !r.local).length };
     informational.enabledContexts = L.session.enabledContexts();
