@@ -302,6 +302,17 @@ describe("idbPendingStore", () => {
     expect(await store.get()).toBeUndefined();
   });
 
+  it("touch stamps the poll time of the matching record only", async () => {
+    const store = idbPendingStore(new IDBFactory());
+    expect(await store.touch("d", 9)).toBe(false);
+    expect(await store.get()).toBeUndefined();
+    await store.set(record);
+    expect(await store.touch("other", 9)).toBe(false);
+    expect(await store.get()).toEqual(record);
+    expect(await store.touch("d", 9)).toBe(true);
+    expect(await store.get()).toEqual({ ...record, lastPollAt: 9 });
+  });
+
   it("ignores a stored value that is not a well-formed record", async () => {
     const factory = new IDBFactory();
     const store = idbPendingStore(factory);
@@ -338,5 +349,70 @@ describe("sign-out while a poll is in flight", () => {
     expect(await inFlight).toEqual({ state: "signed-out" });
     expect(await s.tokenStore.get()).toBeUndefined();
     expect(await s.pending.get()).toBeUndefined();
+  });
+});
+
+describe("sign-out racing the token write of a poll", () => {
+  it("does not report signed-in when the token lands between the sign-out's two clears", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    s.server.poll.reply = "approved";
+    let releasePoll = () => {};
+    s.server.pollGate = new Promise<void>((r) => {
+      releasePoll = r;
+    });
+    let releaseClear = () => {};
+    const clearGate = new Promise<void>((r) => {
+      releaseClear = r;
+    });
+    const clearToken = s.tokenStore.clear.bind(s.tokenStore);
+    let first = true;
+    s.tokenStore.clear = async () => {
+      if (first) {
+        first = false;
+        await clearGate;
+      }
+      await clearToken();
+    };
+    const inFlight = s.signIn.check();
+    for (let i = 0; i < 50 && calls(s, "/auth/device/token") === 0; i++) await new Promise((r) => setTimeout(r, 0));
+    const out = s.signIn.signOut(false);
+    await new Promise((r) => setTimeout(r, 0));
+    releasePoll();
+    const view = await inFlight;
+    releaseClear();
+    await out;
+    expect(view).toEqual({ state: "signed-out" });
+    expect(await s.tokenStore.get()).toBeUndefined();
+    expect(await s.pending.get()).toBeUndefined();
+  });
+});
+
+describe("sign-out between reading the pending record and stamping its poll time", () => {
+  it("does not bring the record back and makes no token request", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    const get = s.pending.get.bind(s.pending);
+    s.pending.get = async () => {
+      const r = await get();
+      await s.pending.clear();
+      return r;
+    };
+    expect(await s.signIn.check()).toEqual({ state: "signed-out" });
+    s.pending.get = get;
+    expect(await s.pending.get()).toBeUndefined();
+    expect(calls(s, "/auth/device/token")).toBe(0);
+  });
+});
+
+describe("concurrent start", () => {
+  it("sends one start request and gives both callers the same view", async () => {
+    const s = setup();
+    const [a, b] = await Promise.all([s.signIn.start(), s.signIn.start()]);
+    expect(calls(s, "/auth/device/start")).toBe(1);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ state: "pending", userCode: "ABCD2345" });
   });
 });
