@@ -69,22 +69,33 @@ describe("the shard client with a cloud source", () => {
   });
 
   it("a cloud miss stays `unindexed`, never `no-symbol`", async () => {
-    const c = createShardClient(unindexed, () => HINT, async () => null);
+    const c = createShardClient(
+      unindexed,
+      () => HINT,
+      async () => null,
+    );
     expect(await ask(c)).toEqual({ ok: true, status: "unindexed" });
   });
 
   it("a cloud source that throws stays `unindexed`", async () => {
-    const c = createShardClient(unindexed, () => HINT, async () => Promise.reject(new Error("x")));
+    const c = createShardClient(
+      unindexed,
+      () => HINT,
+      async () => Promise.reject(new Error("x")),
+    );
     expect(await ask(c)).toEqual({ ok: true, status: "unindexed" });
   });
 
-  it.each(["stale", "unavailable", "incomplete"] as const)("is never asked when the local answer is %s", async (status) => {
-    const cloud = vi.fn(async () => hit);
-    const src = async () => (status === "incomplete" ? { status, identity: HINT } : { status });
-    const c = createShardClient(src as never, () => HINT, cloud);
-    await ask(c);
-    expect(cloud).not.toHaveBeenCalled();
-  });
+  it.each(["stale", "unavailable", "incomplete"] as const)(
+    "is never asked when the local answer is %s",
+    async (status) => {
+      const cloud = vi.fn(async () => hit);
+      const src = async () => (status === "incomplete" ? { status, identity: HINT } : { status });
+      const c = createShardClient(src as never, () => HINT, cloud);
+      await ask(c);
+      expect(cloud).not.toHaveBeenCalled();
+    },
+  );
 
   it("is not asked when the page has no hint", async () => {
     const cloud = vi.fn(async () => hit);
@@ -103,7 +114,11 @@ describe("the shard client with a cloud source", () => {
     const slow = new Promise<typeof hit>((r) => {
       release = r;
     });
-    const c = createShardClient(unindexed, () => HINT, () => slow);
+    const c = createShardClient(
+      unindexed,
+      () => HINT,
+      () => slow,
+    );
     const pending = ask(c);
     await Promise.resolve();
     c.drop();
