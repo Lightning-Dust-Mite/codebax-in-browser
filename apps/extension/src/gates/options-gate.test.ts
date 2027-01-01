@@ -112,6 +112,18 @@ describe("lintOptionsBundle", () => {
   });
 });
 
+describe("lintOptionsBundle: extension API access outside chrome.<api> (ADR-0011 options gate)", () => {
+  it.each([
+    ["an aliased global", "const c=chrome;c.permissions.getAll();"],
+    ["optional chaining", "chrome?.permissions.getAll();"],
+    ["a bracketed global", 'globalThis["chrome"].permissions.getAll();'],
+    ["a browser alias", "const b=browser;b.permissions.getAll();"],
+    ["a permissions property on any receiver", "x.permissions.getAll();"],
+  ])("rejects %s", (_name, snippet) => {
+    expect(lintOptionsBundle(`${GOOD_JS}${snippet}`).join("\n")).toContain("extension APIs");
+  });
+});
+
 describe("lintOptionsBundle: the one approved send (CIB-227)", () => {
   const SEND = "const s=e=>chrome.runtime.sendMessage(e);";
   it("accepts exactly one chrome.runtime.sendMessage(<identifier>)", () => {
