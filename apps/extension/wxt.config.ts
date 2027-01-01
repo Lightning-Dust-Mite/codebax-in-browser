@@ -59,6 +59,10 @@ export default defineConfig({
         [PY_FLAG_DEFINE]: JSON.stringify(pyFlag),
         [SERVE_PARTIAL_DEFINE]: JSON.stringify(servePartial),
         [PUT_PHASE_HOOK_DEFINE]: JSON.stringify(putPhaseHookFlagFromEnv(process.env)),
+        // CIB-228: the one optional host pattern for the options page's Cloud opt-in, or null (Cloud off: nothing is mounted).
+        __CODEBAX_CLOUD_HOST_PATTERN__: JSON.stringify(
+          CLOUD_ORIGIN === null ? null : cloudOptionalHostPattern(CLOUD_ORIGIN),
+        ),
       },
       plugins: [
         offscreenLibsPlugin(),
