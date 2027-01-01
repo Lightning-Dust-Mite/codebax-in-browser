@@ -100,8 +100,9 @@ function showFile(file) {
       for (let k = 0; k < shard.flags.length; k++)
         if (shard.occ[3 * k] === i + 1) occsOfLine.push(shard.occ[3 * k + 1], shard.occ[3 * k + 2]);
     }
-    const indent = /^[ \t]*/.exec(text)[0].replaceAll("\t", "    ").length; // hanging indent for wrapped lines
-    code.style.setProperty("--ind", String(indent));
+    // Hanging indent for wrapped lines: a multiple of the tab size (4), so a leading tab keeps its width once the line is shifted left.
+    const indent = /^[ \t]*/.exec(text)[0].replaceAll("\t", "    ").length;
+    code.style.setProperty("--hang", String(Math.ceil((indent + 2) / 4) * 4));
     const span = (cls, str) => {
       const t = document.createElement("span");
       if (cls !== "plain") t.className = `t-${cls}`;
@@ -138,8 +139,15 @@ function mark(line, start) {
   document.querySelector(`.tok[data-line="${line}"][data-start="${start}"]`)?.classList.add("sel");
 }
 
+const isWrapped = () => $("code").classList.contains("wrap");
+function setWrap(on) {
+  $("code").classList.toggle("wrap", on);
+  $("wrap").setAttribute("aria-pressed", String(on));
+  $("wrap").textContent = on ? "Wrap: on" : "Wrap: off";
+}
+
 function goTo(file, line, start) {
-  nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, ...current });
+  nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, wrap: isWrapped(), ...current });
   showFile(file);
   mark(line, start);
   $(`L${line}`)?.scrollIntoView({ block: "center" });
@@ -150,6 +158,7 @@ function goTo(file, line, start) {
 function back() {
   const s = nav.pop();
   if (s === null) return;
+  setWrap(s.wrap ?? isWrapped()); // the scroll offset belongs to the layout it was taken in
   showFile(s.file);
   if (s.line !== undefined) mark(s.line, s.start);
   window.scrollTo(0, s.scrollTop);
@@ -256,16 +265,12 @@ async function main() {
     ...files.map((f) => Object.assign(document.createElement("option"), { value: f, textContent: f })),
   );
   $("file").addEventListener("change", () => {
-    nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY });
+    nav.push({ file: $("code").dataset.file, scrollTop: window.scrollY, wrap: isWrapped() });
     showFile($("file").value);
     $("sheet").hidden = true;
   });
   $("back").addEventListener("click", back);
-  $("wrap").addEventListener("click", () => {
-    const on = $("code").classList.toggle("wrap");
-    $("wrap").setAttribute("aria-pressed", String(on));
-    $("wrap").textContent = on ? "Wrap: on" : "Wrap: off";
-  });
+  $("wrap").addEventListener("click", () => setWrap(!isWrapped()));
   $("code").addEventListener("click", (e) => {
     const tok = e.target.closest?.(".tok");
     if (tok === null || tok === undefined) return;

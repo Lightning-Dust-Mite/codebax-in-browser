@@ -46,7 +46,7 @@
   .wrap .ln { white-space: pre-wrap; overflow-wrap: break-word; }
   .no { flex: none; box-sizing: border-box; width: 3.6em; position: sticky; left: 0; padding-right: 8px; margin-right: 8px; text-align: right; color: var(--muted); background: var(--bg); border-right: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
   .src { flex: 1 0 auto; }
-  .wrap .src { flex: 1 1 0; min-width: 0; padding-left: calc((var(--ind, 0) + 2) * 1ch); text-indent: calc((var(--ind, 0) + 2) * -1ch); }
+  .wrap .src { flex: 1 1 0; min-width: 0; padding-left: calc(var(--hang, 4) * 1ch); text-indent: calc(var(--hang, 4) * -1ch); }
   .ln.target, .ln.target .no { background: var(--tgt); }
   .ln.target .no { box-shadow: inset 4px 0 0 var(--tgt-bar); }
   .t-kw { color: var(--kw); } .t-str { color: var(--str); } .t-com { color: var(--com); font-style: italic; } .t-num { color: var(--num); }
