@@ -22,6 +22,7 @@ function setup() {
   const server = {
     start: { status: 200, body: {} as Record<string, unknown> },
     poll: { status: 200, reply: "pending" as string },
+    pollGate: null as Promise<void> | null,
   };
   let ms = START_AT;
   const json = (status: number, v: unknown) =>
@@ -39,13 +40,15 @@ function setup() {
         intervalSec: 5,
         ...server.start.body,
       });
-    if (url.pathname === "/auth/device/token")
+    if (url.pathname === "/auth/device/token") {
+      if (server.pollGate !== null) await server.pollGate;
       return json(
         server.poll.status,
         server.poll.reply === "approved"
           ? { status: "approved", sessionToken: TOKEN, userId: "u1" }
           : { status: server.poll.reply },
       );
+    }
     return json(200, {});
   }) as typeof fetch;
   let pair: ProofKeyPair | undefined;
@@ -314,5 +317,26 @@ describe("views", () => {
     s.advance(5);
     views.push(await s.signIn.check());
     for (const v of views) expect(Object.keys(v).sort()).toEqual(["expiresAtSec", "state", "userCode", "verifyUrl"]);
+  });
+});
+
+describe("sign-out while a poll is in flight", () => {
+  it("does not keep the session the late approved reply delivers", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    s.server.poll.reply = "approved";
+    let release = () => {};
+    s.server.pollGate = new Promise<void>((r) => {
+      release = r;
+    });
+    const inFlight = s.signIn.check();
+    for (let i = 0; i < 50 && calls(s, "/auth/device/token") === 0; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(calls(s, "/auth/device/token")).toBe(1);
+    await s.signIn.signOut(false);
+    release();
+    expect(await inFlight).toEqual({ state: "signed-out" });
+    expect(await s.tokenStore.get()).toBeUndefined();
+    expect(await s.pending.get()).toBeUndefined();
   });
 });
