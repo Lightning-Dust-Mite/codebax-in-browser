@@ -75,6 +75,10 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
       "--no-first-run",
       "--no-default-browser-check",
       "--window-size=1200,900",
+      // Optional egress evidence (eval-build verify): Chrome's own net log lists every request of the browser, the extension included.
+      ...(process.env.CBX_GOLDEN_NETLOG_DIR
+        ? [`--log-net-log=${path.join(process.env.CBX_GOLDEN_NETLOG_DIR, `${mode}.netlog.json`)}`]
+        : []),
       "about:blank",
     ],
     { stdio: "ignore" },
