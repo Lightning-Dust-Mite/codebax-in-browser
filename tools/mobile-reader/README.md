@@ -31,6 +31,25 @@ with a red banner. The Python set says it is experimental (banner + sheet footno
 - Colours follow `prefers-color-scheme`; every text colour is at least 4.5:1 (WCAG AA) on the page, target-line and symbol backgrounds
   (asserted in e2e for both schemes).
 
+### Build footer (verify which build is deployed)
+
+The last line of the page is `Reader build <12 hex> · mitt <12 hex> · tomli <12 hex>`: the commit of this repository the page was built
+from (`git rev-parse HEAD`, 12 lower-case hex, stamped into `index.html` by `build.mjs`) and the two pinned data revisions. Text only, no extra
+request. Rules (same 12-hex convention as the extension's options-page `Build <12hex>` line):
+
+- **Clean stamp = clean committed checkout.** If tracked files differ from HEAD the footer reads `Reader build <12 hex> +dirty`; build from
+  a clean checkout to get a clean stamp (untracked files do not count).
+- `CBX_BUILD_REVISION=<12 or 40 lower-case hex>` overrides the stamp (for a build without a git checkout); an invalid value fails the build.
+  It cannot know whether the tree was dirty, so it never adds `+dirty`.
+- A missing or malformed stamp renders `Reader build unknown`, never a made-up value.
+
+Verify a deployment (`https://p-dev-4.horo.run/`):
+
+1. `preview verify p-dev-4` (owner tool, not available to the build agent; its output was not checked here): confirm the slot serves the files you published.
+2. Open the page and read the footer: the first hash must equal `git rev-parse --short=12 HEAD` of the merged tip the build was made from.
+3. Files, from the checkout you built: `cd tools/mobile-reader/dist && shasum -a 256 index.html reader.js data.json data-tomli.json`; the
+   the same digests for the served files (`curl -s https://p-dev-4.horo.run/<file> | shasum -a 256`, behind the Access login) show the deployed bytes are that build; the stamp is inside `index.html`.
+
 ### Python engine input
 
 The Python build needs the pinned Pyright engine files `codebaxEngine.js` and `typeshed-stdlib.js` (built by `tools/pyright-browser`, see
@@ -50,7 +69,7 @@ The build downloads each pinned tarball once (unauthenticated, codeload.github.c
 ## Tests
 
 ```
-node --test tools/mobile-reader/*.test.mjs                           # unit (logic, tokenizer)
+node --test tools/mobile-reader/*.test.mjs                           # unit (logic, tokenizer, build stamp)
 node tools/mobile-reader/e2e.mjs [--engine chrome|webkit|all]        # needs dist/; Chrome for Testing + cached Playwright WebKit
 ```
 E2E labels: CHROME-EMULATED (viewport + touch emulation in desktop Chrome), WEBKIT-SIMULATED (Playwright WebKit on macOS). Neither is a
