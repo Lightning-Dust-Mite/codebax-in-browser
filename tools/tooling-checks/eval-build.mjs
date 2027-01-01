@@ -1,6 +1,6 @@
 // One rerunnable command for the private Chrome EVALUATION build (FOUNDER-20270101-TRIAL-01 item A, CIB-45).
 //   node tools/tooling-checks/eval-build.mjs all|build|package|verify [--out DIR] [--allow-dirty] [--py-engine-dir DIR]
-//        [--chrome BIN] [--port N]
+//        [--chrome BIN] [--port N (1024-65535)]   Needs Node >= 22.2 (zlib.crc32).
 // build   production build with the Cloud origin UNSET (cloud off), incl. check-built; fails loudly otherwise.
 // package zip + unpacked copy + eval-manifest.json + INSTALL.md under --out (default ~/.cache/codebax-eval/<shortsha>/).
 // verify  real-Chrome local-only proof (isolated throw-away profiles, Chrome for Testing) through the existing golden journeys, with the
@@ -18,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..", "..");
 const EXT = path.join(REPO, "apps", "extension");
 const BUILT = path.join(EXT, ".output", "chrome-mv3");
+const STAMP = path.join(EXT, ".output", "eval-build-stamp.json"); // beside the build output, never inside the shipped folder
 const E2E = path.join(REPO, "tools", "chrome-e2e", "golden");
 const DEFAULT_CHROME = path.join(
   os.homedir(),
@@ -45,11 +46,15 @@ function filesUnder(dir) {
 }
 
 /** SHA-256 over "<path>\0<file sha256>\n" lines in sorted path order: independent of mtimes, modes and creation order. */
-export function treeSha256(dir) {
+const hashEntries = (entries) => {
   const h = createHash("sha256");
-  for (const rel of filesUnder(dir)) h.update(`${rel}\0${sha256(fs.readFileSync(path.join(dir, rel)))}\n`);
+  for (const [rel, data] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    h.update(`${rel}\0${sha256(data)}\n`);
   return h.digest("hex");
-}
+};
+
+export const treeSha256 = (dir) =>
+  hashEntries(filesUnder(dir).map((rel) => [rel, fs.readFileSync(path.join(dir, rel))]));
 
 /** Deterministic zip (sorted entries, fixed 1980-01-01 timestamp, mode 0644, no extra fields). Byte-stable for one Node/zlib version. */
 export function zipDirectory(dir, zipPath) {
@@ -94,6 +99,49 @@ export function zipDirectory(dir, zipPath) {
   fs.writeFileSync(zipPath, Buffer.concat([...local, ...central, end]));
 }
 
+/** Entries of a zip as Map(path -> bytes), read via the central directory (stored or deflated); a CRC or size mismatch throws. */
+export function readZipEntries(zipPath) {
+  const z = fs.readFileSync(zipPath);
+  let eocd = z.length - 22;
+  while (eocd >= 0 && z.readUInt32LE(eocd) !== 0x06054b50) eocd--;
+  if (eocd < 0) throw new Error(`${zipPath}: no end-of-central-directory record`);
+  const entries = new Map();
+  let p = z.readUInt32LE(eocd + 16);
+  for (let i = z.readUInt16LE(eocd + 10); i > 0; i--) {
+    if (z.readUInt32LE(p) !== 0x02014b50) throw new Error(`${zipPath}: bad central directory entry`);
+    const method = z.readUInt16LE(p + 10);
+    const crc = z.readUInt32LE(p + 16);
+    const csize = z.readUInt32LE(p + 20);
+    const usize = z.readUInt32LE(p + 24);
+    const nlen = z.readUInt16LE(p + 28);
+    const next = p + 46 + nlen + z.readUInt16LE(p + 30) + z.readUInt16LE(p + 32);
+    const name = z.toString("utf8", p + 46, p + 46 + nlen);
+    const lho = z.readUInt32LE(p + 42);
+    const start = lho + 30 + z.readUInt16LE(lho + 26) + z.readUInt16LE(lho + 28);
+    const raw = z.subarray(start, start + csize);
+    if (method !== 0 && method !== 8) throw new Error(`${zipPath}: ${name} uses unsupported method ${method}`);
+    const data = method === 8 ? zlib.inflateRawSync(raw) : raw;
+    if (data.length !== usize || zlib.crc32(data) !== crc)
+      throw new Error(`${zipPath}: ${name} fails its CRC or size check`);
+    entries.set(name, data);
+    p = next;
+  }
+  return entries;
+}
+
+/** Re-reads the shipped zip: its entries must hash to the recorded treeSha256 and its bytes to zipSha256. */
+export function checkZip(m) {
+  try {
+    if (hashEntries(readZipEntries(m.zip)) !== m.treeSha256)
+      return { status: "FAIL", reason: "the entries of the zip do not hash to the recorded treeSha256" };
+    if (sha256(fs.readFileSync(m.zip)) !== m.zipSha256)
+      return { status: "FAIL", reason: "the zip bytes do not match the recorded zipSha256" };
+    return { status: "PASS" };
+  } catch (e) {
+    return { status: "FAIL", reason: `the shipped zip cannot be re-read: ${e.message}` };
+  }
+}
+
 const connectSrcOf = (csp) => {
   const m = /(?:^|;)\s*connect-src\s+([^;]*)/.exec(csp ?? "");
   return m ? m[1].trim().split(/\s+/).sort() : [];
@@ -131,26 +179,33 @@ export function dirtyFromPorcelain(text) {
     .some((l) => !/^\?\? (?:.*\/)?node_modules\/?$/.test(l));
 }
 
-/** Requests of a Chrome --log-net-log file (URL_REQUEST_START_JOB) as { host, initiator }. A log cut short by a killed browser is repaired. */
-export function requestsFromNetlog(text) {
+/**
+ * Requests of a Chrome --log-net-log file (URL_REQUEST_START_JOB) as { host, initiator }. A log cut short by a killed browser is repaired
+ * by dropping everything after its last "}"; `repaired` says so, because events in the dropped tail are unseen.
+ */
+export function parseNetlog(text) {
   let log;
+  let repaired = false;
   try {
     log = JSON.parse(text);
   } catch {
+    repaired = true;
     log = JSON.parse(`${text.slice(0, text.lastIndexOf("}") + 1)}]}`);
   }
   const startJob = log?.constants?.logEventTypes?.URL_REQUEST_START_JOB;
-  const out = [];
+  const requests = [];
   for (const e of log?.events ?? []) {
     if (e.type !== startJob) continue;
     try {
       const u = new URL(String(e.params?.url));
       if (/^(?:https?|wss?):$/.test(u.protocol))
-        out.push({ host: u.hostname, initiator: String(e.params?.initiator ?? "") });
+        requests.push({ host: u.hostname, initiator: String(e.params?.initiator ?? "") });
     } catch {}
   }
-  return out;
+  return { requests, repaired };
 }
+
+export const requestsFromNetlog = (text) => parseNetlog(text).requests;
 
 export const hostsFromNetlog = (text) => [...new Set(requestsFromNetlog(text).map((r) => r.host))].sort();
 
@@ -158,6 +213,9 @@ const EXTENSION_HOSTS = new Set(["api.github.com", "codeload.github.com"]);
 const GITHUB_FAMILY = /(?:^|\.)(?:github\.com|githubassets\.com|githubusercontent\.com)$/;
 // Chrome's own background traffic seen in a run (sign-in, component and update checks): allowed by name, never by "no initiator".
 const BROWSER_INFRA = /(?:^|\.)(?:google\.com|googleapis\.com|gstatic\.com)$/;
+/** Human wording of the two name-based allowances above; keep in step with GITHUB_FAMILY and BROWSER_INFRA. */
+const EGRESS_ALLOWANCE =
+  "Egress allowance is by host name and is broad: browser-infrastructure requests (Chrome's own process) may go to *.google.com, *.googleapis.com and *.gstatic.com; requests the github.com page starts may go to the GitHub family *.github.com, *.githubassets.com and *.githubusercontent.com. Extension-started requests may only go to api.github.com and codeload.github.com.";
 const uniq = (a) => [...new Set(a)].sort();
 
 /**
@@ -190,9 +248,13 @@ export function judgeRequests(reqs) {
 export function egressPart(netlogDir) {
   const logs = fs.existsSync(netlogDir) ? fs.readdirSync(netlogDir).filter((f) => f.endsWith(".json")) : [];
   if (logs.length === 0) return { status: "NOT_VERIFIED", reason: "the live run wrote no net log" };
-  const reqs = logs.flatMap((f) => requestsFromNetlog(fs.readFileSync(path.join(netlogDir, f), "utf8")));
+  const parsed = logs.map((f) => parseNetlog(fs.readFileSync(path.join(netlogDir, f), "utf8")));
+  const reqs = parsed.flatMap((p) => p.requests);
+  const repaired = parsed.some((p) => p.repaired);
   const { verdict, ...j } = judgeRequests(reqs);
-  return { status: verdict, requests: reqs.length, ...j, netlogs: logs.map((f) => path.join(netlogDir, f)) };
+  // A repaired log lost its tail, so the absence of a violation proves nothing; a violation already seen still fails.
+  const status = repaired && verdict !== "FAIL" ? "NOT_VERIFIED" : verdict;
+  return { status, repaired, requests: reqs.length, ...j, netlogs: logs.map((f) => path.join(netlogDir, f)) };
 }
 
 const RANK = { PASS: 0, NOT_VERIFIED: 1, NOT_RUN: 2, BLOCKED: 3, FAIL: 4 };
@@ -213,7 +275,22 @@ function revision() {
 
 const defaultOut = () => path.join(os.homedir(), ".cache", "codebax-eval", git("rev-parse", "--short", "HEAD"));
 
+export const readStamp = (file) => readJson(file);
+
+/** The stamp written by build() must describe the tree that is being packaged now, or the manifest would label a different revision. */
+export function assertStampMatches(stamp, rev) {
+  if (stamp === null) throw new Error("no build stamp: run build first (package refuses an unstamped build)");
+  if (stamp.cloudOriginUnset !== true)
+    throw new Error("build stamp does not confirm CBX_CLOUD_API_ORIGIN was unset: rebuild");
+  if (stamp.sha !== rev.sha)
+    throw new Error(`build stamp revision ${stamp.sha} differs from the current revision ${rev.sha}: rebuild`);
+  if (stamp.dirty !== rev.dirty)
+    throw new Error(`build stamp dirty=${stamp.dirty} differs from the current tree dirty=${rev.dirty}: rebuild`);
+}
+
 export function build({ pyEngineDir = null } = {}) {
+  const rev = revision();
+  fs.rmSync(STAMP, { force: true }); // a failed build must leave no stamp behind
   const env = { ...process.env, PATH: `${path.join(EXT, "node_modules", ".bin")}${path.delimiter}${process.env.PATH}` };
   delete env.CBX_CLOUD_API_ORIGIN; // cloud off
   delete env.CODEBAX_REQUIRE_PY_ENGINE;
@@ -225,22 +302,34 @@ export function build({ pyEngineDir = null } = {}) {
   if (r.status !== 0) throw new Error(`extension build failed (exit ${r.status}); no package produced`);
   const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(BUILT, "manifest.json"), "utf8")));
   assertCloudOff(summary);
+  fs.writeFileSync(
+    STAMP,
+    `${JSON.stringify({ sha: rev.sha, dirty: rev.dirty, cloudOriginUnset: !("CBX_CLOUD_API_ORIGIN" in env) })}\n`,
+  );
   return summary;
 }
 
-export function packageBuild({ out, allowDirty = false, pyEngine = false }) {
-  const rev = revision();
+export function packageBuild({
+  out,
+  allowDirty = false,
+  pyEngine = false,
+  built = BUILT,
+  stampFile = STAMP,
+  rev = revision(),
+}) {
   if (rev.dirty && !allowDirty)
     throw new Error(
       "working tree is dirty: commit first, or pass --allow-dirty (the manifest then records dirty:true)",
     );
-  const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(BUILT, "manifest.json"), "utf8")));
+  const stamp = readStamp(stampFile);
+  assertStampMatches(stamp, rev);
+  const summary = summarizeManifest(JSON.parse(fs.readFileSync(path.join(built, "manifest.json"), "utf8")));
   assertCloudOff(summary);
   const short = rev.sha.slice(0, 9);
   const unpacked = path.join(out, "unpacked");
   fs.rmSync(unpacked, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  fs.cpSync(BUILT, unpacked, { recursive: true });
+  fs.cpSync(built, unpacked, { recursive: true });
   const zip = path.join(out, `codebax-eval-${short}.zip`);
   zipDirectory(unpacked, zip);
   const evalManifest = {
@@ -253,6 +342,7 @@ export function packageBuild({ out, allowDirty = false, pyEngine = false }) {
     unpacked,
     treeSha256: treeSha256(unpacked),
     pyEngine,
+    buildStamp: stamp,
     manifest: summary,
     cloudOrigin: null,
   };
@@ -261,13 +351,14 @@ export function packageBuild({ out, allowDirty = false, pyEngine = false }) {
   return evalManifest;
 }
 
-const installText = (m) => `# CodeBax evaluation build (private, not a store release)
+export const installText = (m) => `# CodeBax evaluation build (private, not a store release)
 
 - Revision: \`${m.revision}\` (branch \`${m.branch}\`${m.dirty ? ", **built from a dirty tree**" : ""})
 - Built: ${m.builtAt}
 - Zip: \`${m.zip}\` (SHA-256 \`${m.zipSha256}\`)
 - Unpacked folder to load: \`${m.unpacked}\` (tree SHA-256 \`${m.treeSha256}\`)
 - Network: the Cloud is off in this build. The extension may only talk to ${m.manifest.connectSrc.filter((o) => o.startsWith("https://")).join(", ")}.
+- ${EGRESS_ALLOWANCE}
 
 ## Install
 1. Open \`chrome://extensions\` and switch **Developer mode** on (top right).
@@ -331,6 +422,11 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
   fs.mkdirSync(dir, { recursive: true });
   const parts = [];
   const add = (id, status, extra = {}) => parts.push({ id, status, ...extra });
+  const zipCheck = checkZip(m);
+  add("zip-matches-manifest", zipCheck.status, {
+    ...(zipCheck.reason ? { reason: zipCheck.reason } : {}),
+    note: "the zip re-read from disk, not the unpacked folder the browser journeys load",
+  });
   const blocked = (why) => add("environment", "BLOCKED", { reason: why });
   if (treeSha256(m.unpacked) !== m.treeSha256)
     blocked("the unpacked folder no longer matches eval-manifest.json treeSha256");
@@ -469,10 +565,14 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
     `zip sha256 ${m.zipSha256}`,
     `tree sha256 ${m.treeSha256}`,
     "",
+    EGRESS_ALLOWANCE,
+    "",
+    "Overall can be at best NOT_RUN while python-live-github is NOT_RUN (no G2 Python scenario exists), so it is never PASS in this build.",
+    "",
   ];
   for (const p of parts)
     md.push(
-      `- **${p.status}** ${p.id}${p.exitCode === undefined ? "" : ` (exit ${p.exitCode}: \`${p.command}\`)`}${p.reason ? ` — ${p.reason}` : ""}${p.hosts ? ` — hosts: ${p.hosts.join(", ")}` : ""}`,
+      `- **${p.status}** ${p.id}${p.exitCode === undefined ? "" : ` (exit ${p.exitCode}: \`${p.command}\`)`}${p.reason ? ` — ${p.reason}` : ""}${p.hosts ? ` — hosts: ${p.hosts.join(", ")}` : ""}${p.repaired ? " — net log was truncated and repaired; its tail is unseen" : ""}`,
     );
   md.push("", `screenshots: ${summary.screenshots.length}`, ...summary.screenshots.map((s) => `- ${s}`));
   fs.writeFileSync(path.join(dir, "SUMMARY.md"), `${md.join("\n")}\n`);
@@ -480,6 +580,13 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
 }
 
 // ---- cli -----------------------------------------------------------------------------------------------------------------------------
+
+/** zlib.crc32 (used by the zip writer and reader) arrived in Node 22.2. */
+export function assertNodeVersion(version = process.versions.node) {
+  const [major, minor] = version.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 2))
+    throw new Error(`Node >= 22.2 is required (zlib.crc32); this is Node ${version}`);
+}
 
 export function parseArgs(argv) {
   const a = {
@@ -501,8 +608,12 @@ export function parseArgs(argv) {
     else if (k === "--allow-dirty") a.allowDirty = true;
     else if (k === "--py-engine-dir") a.pyEngineDir = path.resolve(v());
     else if (k === "--chrome") a.chrome = v();
-    else if (k === "--port") a.port = Number(v());
-    else if (k === "--verify") a.verify = true;
+    else if (k === "--port") {
+      const raw = v();
+      a.port = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+      if (!(a.port >= 1024 && a.port <= 65535))
+        throw new Error(`--port must be an integer from 1024 to 65535, got "${raw}"`);
+    } else if (k === "--verify") a.verify = true;
     else throw new Error(`unknown argument ${k}`);
   }
   if (!["all", "build", "package", "verify"].includes(a.cmd))
@@ -512,6 +623,7 @@ export function parseArgs(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
+    assertNodeVersion();
     const a = parseArgs(process.argv.slice(2));
     const out = a.out ?? defaultOut();
     let code = 0;

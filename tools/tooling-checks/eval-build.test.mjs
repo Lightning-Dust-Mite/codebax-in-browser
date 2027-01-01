@@ -1,17 +1,28 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
   assertCloudOff,
+  assertNodeVersion,
+  checkZip,
   dirtyFromPorcelain,
+  egressPart,
   hostsFromNetlog,
+  installText,
   judgeRequests,
+  packageBuild,
+  parseArgs,
+  parseNetlog,
+  readStamp,
+  readZipEntries,
   requestsFromNetlog,
   summarizeManifest,
   treeSha256,
+  verify,
   zipDirectory,
 } from "./eval-build.mjs";
 
@@ -166,4 +177,206 @@ test("judgeRequests fails an unattributed browser request to a host outside the 
   assert.deepEqual(j.unexpected, ["api.cloud.example (browser process)"]);
   for (const host of ["accounts.google.com", "update.googleapis.com", "clients2.google.com", "github.com"])
     assert.equal(judgeRequests([req("api.github.com", EXT), req(host, "")]).verdict, "PASS", host);
+});
+
+const netlogText = (events, cut = false) => {
+  const text = JSON.stringify({ constants: { logEventTypes: { URL_REQUEST_START_JOB: 7 } }, events });
+  return cut ? text.replace(/\]\}$/, ",") : text;
+};
+const startJob = (url, initiator) => ({ type: 7, params: { url, initiator } });
+const egressOf = (...texts) => {
+  const dir = tmp();
+  for (const [i, t] of texts.entries()) fs.writeFileSync(path.join(dir, `n${i}.json`), t);
+  return egressPart(dir);
+};
+
+test("parseNetlog flags a repaired (truncated) log and not an intact one", () => {
+  const events = [startJob("https://api.github.com/x", EXT)];
+  assert.equal(parseNetlog(netlogText(events)).repaired, false);
+  const cut = parseNetlog(netlogText(events, true));
+  assert.equal(cut.repaired, true);
+  assert.equal(cut.requests.length, 1);
+});
+
+test("egressPart is NOT_VERIFIED, not PASS, when a net log was repaired and no violation was found", () => {
+  const events = [startJob("https://api.github.com/x", EXT)];
+  assert.equal(egressOf(netlogText(events)).status, "PASS");
+  const e = egressOf(netlogText(events, true));
+  assert.equal(e.status, "NOT_VERIFIED");
+  assert.equal(e.repaired, true);
+  assert.equal(egressOf(netlogText(events), netlogText(events, true)).status, "NOT_VERIFIED");
+});
+
+test("egressPart keeps FAIL for a violation found in a repaired log", () => {
+  const e = egressOf(netlogText([startJob("https://cloud.example/x", EXT)], true));
+  assert.equal(e.status, "FAIL");
+  assert.equal(e.repaired, true);
+});
+
+const SHA = "a".repeat(40);
+const fakeBuild = (stamp) => {
+  const root = tmp();
+  seed(path.join(root, "chrome-mv3"), { "manifest.json": JSON.stringify(MANIFEST), "bg.js": "1" });
+  const stampFile = path.join(root, "stamp.json");
+  if (stamp !== undefined) fs.writeFileSync(stampFile, JSON.stringify(stamp));
+  return { built: path.join(root, "chrome-mv3"), stampFile, out: path.join(root, "out") };
+};
+const STAMP = { sha: SHA, dirty: false, cloudOriginUnset: true };
+const revOf = (o = {}) => ({ sha: SHA, branch: "b", dirty: false, ...o });
+
+test("readStamp returns null for a missing or unreadable stamp", () => {
+  assert.equal(readStamp(path.join(tmp(), "none.json")), null);
+});
+
+test("packageBuild refuses a missing build stamp", () => {
+  const f = fakeBuild();
+  assert.throws(() => packageBuild({ ...f, rev: revOf() }), /stamp/i);
+  assert.equal(fs.existsSync(f.out), false);
+});
+
+test("packageBuild refuses a stamp whose revision or dirty flag differs from the current tree", () => {
+  const f = fakeBuild(STAMP);
+  assert.throws(() => packageBuild({ ...f, rev: revOf({ sha: "b".repeat(40) }) }), /stamp.*revision|revision.*stamp/i);
+  assert.throws(
+    () => packageBuild({ ...f, rev: revOf({ dirty: true }), allowDirty: true }),
+    /stamp.*dirty|dirty.*stamp/i,
+  );
+  assert.equal(fs.existsSync(f.out), false);
+});
+
+test("packageBuild refuses a stamp that does not confirm the Cloud origin was unset", () => {
+  const f = fakeBuild({ ...STAMP, cloudOriginUnset: false });
+  assert.throws(() => packageBuild({ ...f, rev: revOf() }), /cloud/i);
+});
+
+test("packageBuild with a matching stamp records the stamp values in eval-manifest.json", () => {
+  const f = fakeBuild(STAMP);
+  const m = packageBuild({ ...f, rev: revOf() });
+  assert.deepEqual(m.buildStamp, STAMP);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(f.out, "eval-manifest.json"), "utf8")).buildStamp, STAMP);
+});
+
+const shipped = () => {
+  const dir = tmp();
+  seed(dir, { "manifest.json": "{}", "a/b.js": "hello hello hello" });
+  const out = tmp();
+  const zip = path.join(out, "x.zip");
+  zipDirectory(dir, zip);
+  const m = {
+    unpacked: dir,
+    treeSha256: treeSha256(dir),
+    zip,
+    zipSha256: createHash("sha256").update(fs.readFileSync(zip)).digest("hex"),
+  };
+  return { dir, out, zip, m };
+};
+
+test("readZipEntries returns the path and bytes of every entry of a zip this tool wrote", () => {
+  const { zip } = shipped();
+  const e = readZipEntries(zip);
+  assert.deepEqual([...e.keys()], ["a/b.js", "manifest.json"]);
+  assert.equal(e.get("a/b.js").toString(), "hello hello hello");
+});
+
+test("checkZip passes when the zip re-read matches the recorded tree and zip hashes", () => {
+  assert.deepEqual(checkZip(shipped().m), { status: "PASS" });
+});
+
+test("checkZip fails a zip whose entries differ from the recorded tree, or whose bytes differ, or that is missing", () => {
+  const a = shipped();
+  const other = tmp();
+  seed(other, { "manifest.json": "{}", "a/b.js": "changed" });
+  zipDirectory(other, a.zip);
+  assert.equal(
+    checkZip({ ...a.m, zipSha256: createHash("sha256").update(fs.readFileSync(a.zip)).digest("hex") }).status,
+    "FAIL",
+  );
+  const b = shipped();
+  const bytes = fs.readFileSync(b.zip);
+  bytes[12] ^= 1; // a header timestamp: same entries, different zip bytes
+  fs.writeFileSync(b.zip, bytes);
+  assert.equal(checkZip(b.m).status, "FAIL");
+  fs.rmSync(b.zip);
+  assert.equal(checkZip(b.m).status, "FAIL");
+});
+
+test("verify makes the overall result FAIL when the shipped zip does not match the manifest, even without a browser", () => {
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  const ok = verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  assert.equal(ok.parts.find((p) => p.id === "zip-matches-manifest").status, "PASS");
+  assert.notEqual(ok.overall, "FAIL");
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, zipSha256: "0".repeat(64) }));
+  assert.equal(verify({ out: a.out, chrome: path.join(a.out, "no-chrome") }).overall, "FAIL");
+});
+
+test("judgeRequests fails host-suffix tricks for page and browser-process initiators", () => {
+  const tricks = [
+    "evilgithub.com",
+    "github.com.evil.example",
+    "google.com.evil.example",
+    "notgoogle.com",
+    "github.com.",
+  ];
+  for (const host of tricks) {
+    assert.equal(
+      judgeRequests([req("api.github.com", EXT), req(host, "https://github.com")]).verdict,
+      "FAIL",
+      `page ${host}`,
+    );
+    assert.equal(judgeRequests([req("api.github.com", EXT), req(host, "")]).verdict, "FAIL", `browser ${host}`);
+  }
+});
+
+const ALLOWANCE = [
+  "*.google.com",
+  "*.googleapis.com",
+  "*.gstatic.com",
+  "*.github.com",
+  "githubassets.com",
+  "githubusercontent.com",
+];
+
+test("INSTALL.md and SUMMARY.md disclose the breadth of the browser-infrastructure and GitHub-family allowance", () => {
+  const install = installText({
+    revision: SHA,
+    branch: "b",
+    dirty: false,
+    builtAt: "t",
+    zip: "z",
+    zipSha256: "s",
+    unpacked: "u",
+    treeSha256: "t",
+    pyEngine: false,
+    manifest: summarizeManifest(MANIFEST),
+  });
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  const summary = fs.readFileSync(path.join(a.out, "verify", "SUMMARY.md"), "utf8");
+  for (const host of ALLOWANCE) {
+    assert.ok(install.includes(host), `INSTALL.md lacks ${host}`);
+    assert.ok(summary.includes(host), `SUMMARY.md lacks ${host}`);
+  }
+});
+
+test("SUMMARY.md says overall cannot exceed NOT_RUN while python-live-github is NOT_RUN", () => {
+  const a = shipped();
+  fs.writeFileSync(path.join(a.out, "eval-manifest.json"), JSON.stringify({ ...a.m, revision: "r", dirty: false }));
+  verify({ out: a.out, chrome: path.join(a.out, "no-chrome") });
+  const summary = fs.readFileSync(path.join(a.out, "verify", "SUMMARY.md"), "utf8");
+  assert.match(summary, /overall can be at best NOT_RUN while python-live-github is NOT_RUN/i);
+});
+
+test("parseArgs accepts an integer port in 1024-65535 and rejects anything else", () => {
+  assert.equal(parseArgs(["verify", "--port", "9360"]).port, 9360);
+  assert.equal(parseArgs(["verify", "--port", "1024"]).port, 1024);
+  assert.equal(parseArgs(["verify", "--port", "65535"]).port, 65535);
+  for (const bad of ["1023", "65536", "abc", "9360.5", "-1", "", "1e4"])
+    assert.throws(() => parseArgs(["verify", "--port", bad]), /--port/, bad);
+});
+
+test("assertNodeVersion needs Node 22.2 or newer (zlib.crc32)", () => {
+  for (const ok of ["22.2.0", "22.12.1", "23.0.0", "24.22.0"]) assertNodeVersion(ok);
+  for (const old of ["20.19.0", "22.1.0", "18.0.0"]) assert.throws(() => assertNodeVersion(old), /Node.*22\.2/, old);
 });
