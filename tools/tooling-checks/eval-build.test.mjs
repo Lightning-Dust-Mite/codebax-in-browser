@@ -8,7 +8,8 @@ import {
   assertCloudOff,
   dirtyFromPorcelain,
   hostsFromNetlog,
-  judgeEgress,
+  judgeRequests,
+  requestsFromNetlog,
   summarizeManifest,
   treeSha256,
   zipDirectory,
@@ -114,13 +115,42 @@ test("hostsFromNetlog lists request hosts, tolerates a truncated log, and ignore
   assert.deepEqual(hostsFromNetlog(cut), want);
 });
 
-test("judgeEgress passes GitHub hosts and fails any other host, naming it", () => {
-  assert.equal(judgeEgress(["api.github.com", "codeload.github.com", "github.com"]).verdict, "PASS");
-  const page = judgeEgress(["github.com", "github.githubassets.com", "avatars.githubusercontent.com"]);
-  assert.equal(page.verdict, "PASS");
-  assert.deepEqual(page.pageAssetHosts, ["avatars.githubusercontent.com", "github.githubassets.com"]);
-  const bad = judgeEgress(["api.github.com", "cloud.example"]);
-  assert.equal(bad.verdict, "FAIL");
-  assert.deepEqual(bad.unexpected, ["cloud.example"]);
-  assert.equal(judgeEgress([]).verdict, "NOT_VERIFIED");
+test("requestsFromNetlog keeps the initiator of each request", () => {
+  const log = {
+    constants: { logEventTypes: { URL_REQUEST_START_JOB: 7 } },
+    events: [
+      { type: 7, params: { url: "https://api.github.com/x", initiator: "chrome-extension://abc" } },
+      { type: 7 },
+    ],
+  };
+  assert.deepEqual(requestsFromNetlog(JSON.stringify(log)), [
+    { host: "api.github.com", initiator: "chrome-extension://abc" },
+  ]);
+});
+
+const req = (host, initiator) => ({ host, initiator });
+const EXT = "chrome-extension://abc";
+
+test("judgeRequests passes declared extension hosts, GitHub page assets and unattributed browser traffic", () => {
+  const j = judgeRequests([
+    req("api.github.com", EXT),
+    req("codeload.github.com", EXT),
+    req("github.githubassets.com", "https://github.com"),
+    req("www.google.com", "not an origin"),
+  ]);
+  assert.equal(j.verdict, "PASS");
+  assert.deepEqual(j.extensionHosts, ["api.github.com", "codeload.github.com"]);
+  assert.deepEqual(j.pageHosts, ["github.githubassets.com"]);
+  assert.deepEqual(j.browserProcessHosts, ["www.google.com"]);
+});
+
+test("judgeRequests fails an extension request to any other host, a non-GitHub page request, or a foreign initiator", () => {
+  assert.deepEqual(judgeRequests([req("cloud.example", EXT)]).unexpected, ["cloud.example"]);
+  assert.equal(judgeRequests([req("api.github.com", EXT), req("cloud.example", "https://github.com")]).verdict, "FAIL");
+  assert.equal(judgeRequests([req("api.github.com", EXT), req("x.example", "https://evil.example")]).verdict, "FAIL");
+});
+
+test("judgeRequests cannot verify without any extension-initiated request", () => {
+  assert.equal(judgeRequests([]).verdict, "NOT_VERIFIED");
+  assert.equal(judgeRequests([req("github.com", "https://github.com")]).verdict, "NOT_VERIFIED");
 });
