@@ -184,6 +184,16 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
     // Recorded before the request: a second caller arriving while this one is in flight is inside the interval and makes no request.
     await opts.pending.set({ ...r, lastPollAt: opts.now() });
     const res = await client.pollDeviceToken(r.deviceCode, r.verifier);
+    // Sign-out (or a newer request) during the poll clears the record: whatever token arrived late belongs to a session the user ended.
+    const current = await opts.pending.get();
+    if (current === undefined || current.deviceCode !== r.deviceCode) {
+      try {
+        await client.signOut();
+      } finally {
+        await opts.tokenStore.clear();
+      }
+      return { state: "signed-out" };
+    }
     if (res.kind === "try-later") return { state: "try-later" };
     const status =
       res.kind === "ok" && typeof res.body === "object" && res.body !== null
