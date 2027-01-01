@@ -1,4 +1,5 @@
-// The cloud opt-in module stays out of the default OSS bundle until the founder-held wiring: no entrypoint or other shipped file may import it.
+// The cloud opt-in module has exactly one shipped importer, the options entry (CIB-228, ADR-0011 options gate). It is mounted only when the build has a
+// Cloud API origin; no other entrypoint or shipped file may import it.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,8 +27,10 @@ describe("cloudOptIn is not imported by any entrypoint or shipped file", () => {
     expect(files.length).toBeGreaterThan(50);
   });
 
-  it("finds no importer", () => {
-    expect(files.filter((f) => importsCloudOptIn(fs.readFileSync(path.join(pkg, f), "utf8")))).toEqual([]);
+  it("is imported only by the options entry", () => {
+    expect(files.filter((f) => importsCloudOptIn(fs.readFileSync(path.join(pkg, f), "utf8")))).toEqual([
+      "entrypoints/options/main.ts",
+    ]);
   });
 
   it("FAILING CONTROL: the scan flags static, dynamic and re-export forms", () => {
