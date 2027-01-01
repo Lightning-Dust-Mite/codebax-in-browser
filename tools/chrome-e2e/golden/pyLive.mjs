@@ -1,12 +1,15 @@
 // Pure judge of the live Python journey (GJ-PY-JOURNEY-001, CIB-45) on a real public repository at a pinned commit. EXPERIMENTAL Python:
 // a PASS here is one observed journey on one repository, never an accuracy or support claim. Input is the flow g2.mjs recorded in a real
 // Chrome for Testing; `e` is PY_EXPECT.g2 (literals written from the repository text at the pinned commit). Like judge.mjs: { ok, reasons,
-// observed }; a null field was not observed and a mandatory null is a FAIL.
+// observed }; a null field was not observed and a mandatory null is a FAIL, except the two steps that follow the usages panel (the
+// same-file row press and the product Back chip it leaves): a step the run never got to observe is NOT_VERIFIED (`notVerified`, never PASS,
+// and not a FAIL either, because nothing contradicted the product); a step that ran and contradicted the product is a FAIL.
 
 const sameCard = (c) => ({ text: c.text, shown: c.shown });
 
 export function judgePyLive(flow, e) {
   const reasons = [];
+  const notVerified = [];
   if (flow.error !== null && flow.error !== undefined) reasons.push(`the flow stopped: ${flow.error}`);
 
   // offer and a finished index job
@@ -34,6 +37,39 @@ export function judgePyLive(flow, e) {
       reasons.push(`usages: missing row(s) ${JSON.stringify(missing)}; got ${JSON.stringify(u.rows)}`);
   }
 
+  // the same-file row press (a scroll on the same page: no navigation, no reload, no #L in the URL) and the Back chip it leaves behind
+  const rp = flow.rowPress;
+  if (rp === null || rp === undefined) notVerified.push("row press: the usages row press was not observed");
+  else if (rp.found !== true) reasons.push(`row press: the row "${e.rowPress.row}" was not found in the panel`);
+  else if (rp.pressed !== true) notVerified.push("row press: the press was not delivered, so its effect is unknown");
+  else {
+    if (rp.reloaded !== false || rp.href !== e.startUrl)
+      reasons.push(
+        `row press: a same-file row must scroll, not navigate: URL ${rp.href ?? "not observed"}${rp.reloaded === false ? "" : " (the page reloaded)"}, expected ${e.startUrl}`,
+      );
+    if (rp.line?.rendered !== true) reasons.push(`row press: line ${e.rowPress.line} is not rendered after the press`);
+    else if (rp.line.inView !== true)
+      reasons.push(`row press: line ${e.rowPress.line} is not on screen after the press`);
+    // a successful same-file jump pushes a position: no chip after a jump that scrolled is a product FAIL, not an unknown
+    if (rp.chipText !== e.rowPress.chipText)
+      reasons.push(
+        `row press: the Back chip says ${JSON.stringify(rp.chipText ?? null)}, expected ${JSON.stringify(e.rowPress.chipText)} (line ${e.backChip.line})`,
+      );
+  }
+  const bc = flow.backChip;
+  if (bc === null || bc === undefined) notVerified.push("Back chip: the chip step was not observed");
+  else if (bc.present !== true) reasons.push("Back chip: the chip was absent after a same-file row jump");
+  else if (bc.pressed !== true) notVerified.push("Back chip: the press was not delivered, so its effect is unknown");
+  else {
+    if (bc.reloaded !== false || bc.href !== e.startUrl)
+      reasons.push(
+        `Back chip: the page URL after Back was ${bc.href ?? "not observed"}, expected ${e.startUrl}${bc.reloaded === false ? "" : " (the page reloaded)"}`,
+      );
+    if (bc.line?.rendered !== true || bc.line.inView !== true)
+      reasons.push(`Back chip: line ${e.backChip.line} is not back on screen after Back`);
+    if (bc.chipAfter !== false) reasons.push("Back chip: the chip still stays after it was used");
+  }
+
   // dashboard (options page) and revision
   const sec = flow.dashboard?.sections?.find((s) => s.heading === `Repository ${e.repoId}`);
   if (flow.dashboard === null || flow.dashboard === undefined)
@@ -59,8 +95,9 @@ export function judgePyLive(flow, e) {
   }
 
   return {
-    ok: reasons.length === 0,
+    ok: reasons.length === 0 && notVerified.length === 0,
     reasons,
+    notVerified,
     observed: {
       offer: flow.offer?.map(sameCard) ?? null,
       jobEnded: flow.jobEnded?.map(sameCard) ?? null,
@@ -68,6 +105,8 @@ export function judgePyLive(flow, e) {
       openUrl: flow.openUrl ?? null,
       backUrl: flow.backUrl ?? null,
       usages: flow.usages ?? null,
+      rowPress: flow.rowPress ?? null,
+      backChip: flow.backChip ?? null,
       dashboard: flow.dashboard ?? null,
       afterClear: flow.afterClear ?? null,
     },

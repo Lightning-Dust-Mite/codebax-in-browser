@@ -80,9 +80,13 @@ export function evaluate(layer, flows, opts = {}) {
         perFlow.push({ flow: key, status: "BLOCKED", observed: null });
       } else {
         const v = JUDGES[s.id](flow, s.language === "python" ? pyExpect : expect, key);
-        status = worst(status, v.ok ? "PASS" : "FAIL");
+        // NOT_VERIFIED (a judge's `notVerified`): nothing contradicted the product, but a step was never observed. NOT_RUN, never PASS.
+        const unverified = v.notVerified ?? [];
+        const flowStatus = v.ok ? "PASS" : v.reasons.length === 0 && unverified.length > 0 ? "NOT_RUN" : "FAIL";
+        status = worst(status, flowStatus);
         for (const r of v.reasons) reasons.push(`${key}: ${r}`);
-        perFlow.push({ flow: key, status: v.ok ? "PASS" : "FAIL", observed: v.observed });
+        for (const r of unverified) reasons.push(`${key}: NOT_VERIFIED: ${r}`);
+        perFlow.push({ flow: key, status: flowStatus, observed: v.observed });
       }
     }
     out.push({
