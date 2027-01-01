@@ -22,6 +22,8 @@
     "test:e2e:golden:live": "node tools/chrome-e2e/golden/cli.mjs --layer g2",
     "test:e2e:golden:mobile": "node tools/chrome-e2e/golden/cli.mjs --layer g3",
     "test:e2e:golden:chromium-lane": "node tools/chrome-e2e/golden/chromiumLane.mjs",
+    "eval-build": "node tools/tooling-checks/eval-build.mjs",
+    "test:eval-build": "node --test tools/tooling-checks/eval-build.test.mjs",
     "test:e2e:golden:unit": "node --test tools/chrome-e2e/golden/*.test.mjs"
   },
   "devDependencies": {
