@@ -131,26 +131,33 @@ export function dirtyFromPorcelain(text) {
     .some((l) => !/^\?\? (?:.*\/)?node_modules\/?$/.test(l));
 }
 
-/** Requests of a Chrome --log-net-log file (URL_REQUEST_START_JOB) as { host, initiator }. A log cut short by a killed browser is repaired. */
-export function requestsFromNetlog(text) {
+/**
+ * Requests of a Chrome --log-net-log file (URL_REQUEST_START_JOB) as { host, initiator }. A log cut short by a killed browser is repaired
+ * by dropping everything after its last "}"; `repaired` says so, because events in the dropped tail are unseen.
+ */
+export function parseNetlog(text) {
   let log;
+  let repaired = false;
   try {
     log = JSON.parse(text);
   } catch {
+    repaired = true;
     log = JSON.parse(`${text.slice(0, text.lastIndexOf("}") + 1)}]}`);
   }
   const startJob = log?.constants?.logEventTypes?.URL_REQUEST_START_JOB;
-  const out = [];
+  const requests = [];
   for (const e of log?.events ?? []) {
     if (e.type !== startJob) continue;
     try {
       const u = new URL(String(e.params?.url));
       if (/^(?:https?|wss?):$/.test(u.protocol))
-        out.push({ host: u.hostname, initiator: String(e.params?.initiator ?? "") });
+        requests.push({ host: u.hostname, initiator: String(e.params?.initiator ?? "") });
     } catch {}
   }
-  return out;
+  return { requests, repaired };
 }
+
+export const requestsFromNetlog = (text) => parseNetlog(text).requests;
 
 export const hostsFromNetlog = (text) => [...new Set(requestsFromNetlog(text).map((r) => r.host))].sort();
 
@@ -190,9 +197,13 @@ export function judgeRequests(reqs) {
 export function egressPart(netlogDir) {
   const logs = fs.existsSync(netlogDir) ? fs.readdirSync(netlogDir).filter((f) => f.endsWith(".json")) : [];
   if (logs.length === 0) return { status: "NOT_VERIFIED", reason: "the live run wrote no net log" };
-  const reqs = logs.flatMap((f) => requestsFromNetlog(fs.readFileSync(path.join(netlogDir, f), "utf8")));
+  const parsed = logs.map((f) => parseNetlog(fs.readFileSync(path.join(netlogDir, f), "utf8")));
+  const reqs = parsed.flatMap((p) => p.requests);
+  const repaired = parsed.some((p) => p.repaired);
   const { verdict, ...j } = judgeRequests(reqs);
-  return { status: verdict, requests: reqs.length, ...j, netlogs: logs.map((f) => path.join(netlogDir, f)) };
+  // A repaired log lost its tail, so the absence of a violation proves nothing; a violation already seen still fails.
+  const status = repaired && verdict !== "FAIL" ? "NOT_VERIFIED" : verdict;
+  return { status, repaired, requests: reqs.length, ...j, netlogs: logs.map((f) => path.join(netlogDir, f)) };
 }
 
 const RANK = { PASS: 0, NOT_VERIFIED: 1, NOT_RUN: 2, BLOCKED: 3, FAIL: 4 };
@@ -472,7 +483,7 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
   ];
   for (const p of parts)
     md.push(
-      `- **${p.status}** ${p.id}${p.exitCode === undefined ? "" : ` (exit ${p.exitCode}: \`${p.command}\`)`}${p.reason ? ` — ${p.reason}` : ""}${p.hosts ? ` — hosts: ${p.hosts.join(", ")}` : ""}`,
+      `- **${p.status}** ${p.id}${p.exitCode === undefined ? "" : ` (exit ${p.exitCode}: \`${p.command}\`)`}${p.reason ? ` — ${p.reason}` : ""}${p.hosts ? ` — hosts: ${p.hosts.join(", ")}` : ""}${p.repaired ? " — net log was truncated and repaired; its tail is unseen" : ""}`,
     );
   md.push("", `screenshots: ${summary.screenshots.length}`, ...summary.screenshots.map((s) => `- ${s}`));
   fs.writeFileSync(path.join(dir, "SUMMARY.md"), `${md.join("\n")}\n`);
