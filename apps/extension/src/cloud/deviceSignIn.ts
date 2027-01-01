@@ -180,20 +180,26 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
     return pendingView(record);
   }
 
+  async function stillPending(r: PendingRecord): Promise<boolean> {
+    const current = await opts.pending.get();
+    return current !== undefined && current.deviceCode === r.deviceCode;
+  }
+
+  async function dropLateSession(): Promise<SignInView> {
+    try {
+      await client.signOut();
+    } finally {
+      await opts.tokenStore.clear();
+    }
+    return { state: "signed-out" };
+  }
+
   async function poll(r: PendingRecord): Promise<SignInView> {
     // Recorded before the request: a second caller arriving while this one is in flight is inside the interval and makes no request.
     await opts.pending.set({ ...r, lastPollAt: opts.now() });
     const res = await client.pollDeviceToken(r.deviceCode, r.verifier);
     // Sign-out (or a newer request) during the poll clears the record: whatever token arrived late belongs to a session the user ended.
-    const current = await opts.pending.get();
-    if (current === undefined || current.deviceCode !== r.deviceCode) {
-      try {
-        await client.signOut();
-      } finally {
-        await opts.tokenStore.clear();
-      }
-      return { state: "signed-out" };
-    }
+    if (!(await stillPending(r))) return dropLateSession();
     if (res.kind === "try-later") return { state: "try-later" };
     const status =
       res.kind === "ok" && typeof res.body === "object" && res.body !== null
@@ -229,11 +235,12 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
     },
 
     async signOut(revoke) {
+      // Pending first: a poll that lands its token between the two steps then finds no record and drops the session itself.
       try {
+        await opts.pending.clear();
+      } finally {
         if (revoke) await client.signOut();
         else await opts.tokenStore.clear();
-      } finally {
-        await opts.pending.clear();
       }
     },
   };
