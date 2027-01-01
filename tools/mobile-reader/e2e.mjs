@@ -420,7 +420,7 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
       `innerWidth === ${w} && matchMedia('(prefers-color-scheme: dark)').matches === ${scheme === "dark"} && document.documentElement.scrollWidth <= innerWidth`,
     ),
     await ev(
-      "`${innerWidth}px dark=${matchMedia('(prefers-color-scheme: dark)').matches} pageScrollW=${document.documentElement.scrollWidth}`",
+      "[innerWidth + 'px', 'dark=' + matchMedia('(prefers-color-scheme: dark)').matches, 'pageScrollW=' + document.documentElement.scrollWidth].join(' ')",
     ),
   );
 
