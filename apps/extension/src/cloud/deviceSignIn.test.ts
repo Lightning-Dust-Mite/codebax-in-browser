@@ -416,3 +416,63 @@ describe("concurrent start", () => {
     expect(a).toMatchObject({ state: "pending", userCode: "ABCD2345" });
   });
 });
+
+describe("concurrent check", () => {
+  it("sends one token request for two callers and ends signed in", async () => {
+    const s = setup();
+    await s.signIn.start();
+    s.advance(5);
+    s.server.poll.reply = "approved";
+    let release = () => {};
+    s.server.pollGate = new Promise<void>((r) => {
+      release = r;
+    });
+    const both = Promise.all([s.signIn.check(), s.signIn.check()]);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+    release();
+    const [a, b] = await both;
+    expect(calls(s, "/auth/device/token")).toBe(1);
+    expect(a).toEqual({ state: "signed-in" });
+    expect(b).toEqual(a);
+    expect(await s.tokenStore.get()).toBe(TOKEN);
+  });
+});
+
+describe("start after a failed begin", () => {
+  it("clears the in-flight promise so the next start retries and succeeds", async () => {
+    const s = setup();
+    const set = s.pending.set.bind(s.pending);
+    let fail = true;
+    s.pending.set = async (r) => {
+      if (fail) {
+        fail = false;
+        throw new Error("store unavailable");
+      }
+      await set(r);
+    };
+    await expect(s.signIn.start()).rejects.toThrow("store unavailable");
+    expect(await s.signIn.start()).toMatchObject({ state: "pending", userCode: "ABCD2345" });
+    expect(calls(s, "/auth/device/start")).toBe(2);
+  });
+});
+
+describe("sign-out when clearing the pending request fails once", () => {
+  it("does not let a later check sign the user back in", async () => {
+    const s = setup();
+    await s.signIn.start();
+    const clear = s.pending.clear.bind(s.pending);
+    let fail = true;
+    s.pending.clear = async () => {
+      if (fail) {
+        fail = false;
+        throw new Error("store unavailable");
+      }
+      await clear();
+    };
+    await s.signIn.signOut(false).catch(() => undefined);
+    s.advance(5);
+    s.server.poll.reply = "approved";
+    expect((await s.signIn.check()).state).not.toBe("signed-in");
+    expect(await s.tokenStore.get()).toBeUndefined();
+  });
+});
