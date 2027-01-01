@@ -45,11 +45,10 @@ function githubApi(repoId: ApiResult<number> = { ok: true, value: 42 }): GithubA
   return self;
 }
 
-function fakeCloud(over: Partial<CloudDefDeps["cloud"]> = {}) {
+function fakeCloud() {
   return {
     ready: vi.fn(async () => true),
     find: vi.fn(async (_q: unknown) => TARGET as typeof TARGET | null),
-    ...over,
   };
 }
 

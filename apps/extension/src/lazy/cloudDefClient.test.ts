@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createShardClient } from "./lookup";
 import { requestCloudDef } from "./cloudDefClient";
+import { createShardClient } from "./lookup";
 
 const SHA = "a".repeat(40);
 const PATH = "src/a.ts";

@@ -177,9 +177,10 @@ describe("cloud notice", () => {
     const host = document.body.lastElementChild as Element;
     const labels = [...(rootOf(host)?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
     expect(labels).toEqual(["Open", NOTICE_DISMISS]);
-    (rootOf(host)?.querySelector("button") as HTMLButtonElement).click();
+    const open = rootOf(host)?.querySelector("button") as HTMLButtonElement;
+    open.click();
     expect(follow).not.toHaveBeenCalled();
-    userClick(rootOf(host)?.querySelector("button") as HTMLButtonElement);
+    userClick(open);
     expect(follow).toHaveBeenCalledTimes(1);
     expect(document.body.children).toHaveLength(0);
   });
