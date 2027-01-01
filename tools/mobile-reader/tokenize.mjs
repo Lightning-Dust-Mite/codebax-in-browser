@@ -116,7 +116,9 @@ function tokenizeTypescript(src) {
   };
   const regexEnd = (from) => {
     let inClass = false;
-    for (let j = from + 1; j < n; j++) {
+    // Bounded: an unclosed class would otherwise rescan to the end of the line at every `/`.
+    const limit = Math.min(n, from + 1 + MAX_REGEX_LENGTH);
+    for (let j = from + 1; j < limit; j++) {
       const c = src[j];
       if (c === "\n") return -1;
       if (c === "\\") j++;
@@ -285,6 +287,9 @@ function tokenizePython(src) {
 }
 
 /** Contiguous tokens covering `text`. `language` is "python" or (anything else) "typescript". */
+/** A regex literal longer than this is treated as plain text (keeps a hostile line linear). */
+const MAX_REGEX_LENGTH = 1000;
+
 export function tokenize(language, text) {
   return language === "python" ? tokenizePython(text) : tokenizeTypescript(text);
 }
