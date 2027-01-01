@@ -10,6 +10,7 @@ import {
 } from "./scripts/servePartialFlag.ts";
 import { reportDirName, type TargetBrowser } from "./scripts/targetBrowser.ts";
 import { typescriptSourceReportPlugin } from "./scripts/typescriptSourceReport.ts";
+import { BUILD_REVISION_DEFINE, buildRevisionFromEnv } from "./src/gates/buildRevision.ts";
 import { cloudApiOriginFromEnv, cloudOptionalHostPattern } from "./src/gates/cloudApiOrigin.ts";
 import { extensionPagesCspFor } from "./src/gates/extensionPagesCsp.ts";
 
@@ -19,6 +20,10 @@ import { extensionPagesCspFor } from "./src/gates/extensionPagesCsp.ts";
 // means Cloud off and a manifest byte-identical to a build without this code; set adds that origin to connect-src and
 // `optional_host_permissions` (runtime-requested, never `host_permissions`). An invalid value throws, so the build fails.
 const CLOUD_ORIGIN = cloudApiOriginFromEnv(process.env);
+
+// CIB-45: the evaluation build's revision (12 hex), build time only. Unset means null: nothing is rendered and every built file is byte-identical
+// to a build without this code. An invalid value throws, so the build fails.
+const BUILD_REVISION = buildRevisionFromEnv(process.env);
 
 const CHROMIUM_MANIFEST = {
   name: "RefWing",
@@ -63,6 +68,7 @@ export default defineConfig({
         __CODEBAX_CLOUD_HOST_PATTERN__: JSON.stringify(
           CLOUD_ORIGIN === null ? null : cloudOptionalHostPattern(CLOUD_ORIGIN),
         ),
+        [BUILD_REVISION_DEFINE]: JSON.stringify(BUILD_REVISION),
       },
       plugins: [
         offscreenLibsPlugin(),
