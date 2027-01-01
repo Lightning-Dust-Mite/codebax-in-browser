@@ -32,6 +32,8 @@ export interface PendingRecord {
 export interface PendingStore {
   get(): Promise<PendingRecord | undefined>;
   set(record: PendingRecord): Promise<void>;
+  /** Stamps `lastPollAt` only if a record with this device code still exists; false when it was cleared or replaced meanwhile. */
+  touch(deviceCode: string, lastPollAt: number): Promise<boolean>;
   clear(): Promise<void>;
 }
 
@@ -65,6 +67,11 @@ export function memoryPendingStore(): PendingStore {
     get: async () => record,
     set: async (r) => {
       record = r;
+    },
+    touch: async (deviceCode, lastPollAt) => {
+      if (record?.deviceCode !== deviceCode) return false;
+      record = { ...record, lastPollAt };
+      return true;
     },
     clear: async () => {
       record = undefined;
@@ -102,6 +109,18 @@ export function idbPendingStore(factory: IDBFactory = indexedDB): PendingStore {
     },
     async set(record) {
       await run("readwrite", (s) => s.put(record, PENDING_RECORD));
+    },
+    async touch(deviceCode, lastPollAt) {
+      // Read and write in one transaction, so a clear cannot land between them.
+      const v = await run("readwrite", (s) => {
+        const req = s.get(PENDING_RECORD);
+        req.onsuccess = () => {
+          if (isPendingRecord(req.result) && req.result.deviceCode === deviceCode)
+            s.put({ ...req.result, lastPollAt }, PENDING_RECORD);
+        };
+        return req;
+      });
+      return isPendingRecord(v) && v.deviceCode === deviceCode;
     },
     async clear() {
       await run("readwrite", (s) => s.delete(PENDING_RECORD));
@@ -196,7 +215,8 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
 
   async function poll(r: PendingRecord): Promise<SignInView> {
     // Recorded before the request: a second caller arriving while this one is in flight is inside the interval and makes no request.
-    await opts.pending.set({ ...r, lastPollAt: opts.now() });
+    // Conditional, so a sign-out since the caller read the record is not undone; nothing is sent then.
+    if (!(await opts.pending.touch(r.deviceCode, opts.now()))) return { state: "signed-out" };
     const res = await client.pollDeviceToken(r.deviceCode, r.verifier);
     // Sign-out (or a newer request) during the poll clears the record: whatever token arrived late belongs to a session the user ended.
     if (!(await stillPending(r))) return dropLateSession();
