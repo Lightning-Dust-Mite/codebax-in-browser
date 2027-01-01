@@ -91,7 +91,7 @@ export function parseRequest(x: unknown): ParsedRequest | null {
 const MAX_REPLY_PATH = 4096;
 
 /** A displayed-file path a reply may name: non-empty, bounded, and free of C0 control characters and DEL. */
-function isSafeReplyPath(path: string): boolean {
+export function isSafeReplyPath(path: string): boolean {
   if (path === "" || path.length > MAX_REPLY_PATH) return false;
   for (let i = 0; i < path.length; i++) {
     const c = path.charCodeAt(i);
