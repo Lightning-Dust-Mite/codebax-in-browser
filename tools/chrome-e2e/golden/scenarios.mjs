@@ -15,6 +15,23 @@ export const KY = Object.freeze({
   startToken: "KyError",
 });
 
+/**
+ * The pinned live Python subject (G2, CIB-45): hukkin/tomli at tag 2.0.1 = commit 36ef51d6 (github repo id 370616797), pure Python, four
+ * source files, no third-party dependency. The gesture is on the call `match_to_datetime(datetime_match)` in src/tomli/_parser.py line 626;
+ * the function is defined in src/tomli/_re.py line 52 (`def match_to_datetime(match: re.Match) -> datetime | date:`), another file. Its
+ * other use in the same commit is the import on _parser.py line 16. Written from the file text at that commit, before any run.
+ */
+export const PY_LIVE = Object.freeze({
+  repo: "hukkin/tomli",
+  sha: "36ef51d6a5a55e0eca077b58695390d041061bd4",
+  repoId: 370616797,
+  startPath: "src/tomli/_parser.py",
+  startLine: 626,
+  startToken: "match_to_datetime",
+  defPath: "src/tomli/_re.py",
+  defLine: 52,
+});
+
 export const PARTIAL_SENTENCE = "Partial index: definitions are shown only where verified.";
 export const CANCELLED_SENTENCE = "Indexing was cancelled.";
 export const OFFER_SENTENCE = "This version is not indexed yet.";
@@ -85,6 +102,14 @@ export const PY_EXPECT = Object.freeze({
       py2: "https://github.com/fixture-owner/fixture-repo/blob/9999999999999999999999999999999999999999/pkg/core.py#L9",
     }),
     minProgressStates: 2,
+  }),
+  // GJ-PY-JOURNEY-001 (CIB-45): the live journey on PY_LIVE. The options-page repository heading is the GitHub repository id.
+  g2: Object.freeze({
+    startUrl: `https://github.com/${PY_LIVE.repo}/blob/${PY_LIVE.sha}/${PY_LIVE.startPath}`,
+    openUrl: `https://github.com/${PY_LIVE.repo}/blob/${PY_LIVE.sha}/${PY_LIVE.defPath}#L${PY_LIVE.defLine}`,
+    repoId: PY_LIVE.repoId,
+    shaShort: PY_LIVE.sha.slice(0, 7),
+    usageFile: "_parser.py",
   }),
 });
 
@@ -317,12 +342,11 @@ export const SCENARIOS = Object.freeze([
   {
     id: "GJ-PY-JOURNEY-001",
     language: "python",
-    title: "Python journey on live github.com",
-    expect: "not defined yet",
+    title: "Python journey on live github.com (hukkin/tomli@36ef51d)",
+    expect:
+      "offer and a finished index job; Open lands on _re.py#L52 of the same commit; history back returns to the start page; the usages panel shows rows naming _parser.py; the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
     layers: {
-      g2: {
-        gap: "no pinned live Python subject (repository, commit, expected label and URL): a product decision (B2); fixture evidence never substitutes for it",
-      },
+      g2: { flows: ["journey"], needs: "python-build" },
     },
   },
   {
