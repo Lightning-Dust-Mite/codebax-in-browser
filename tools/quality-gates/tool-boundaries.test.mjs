@@ -207,6 +207,8 @@ test("real tree: every allow-list file exists and the exceptions are the documen
     "tools/mobile-reader/indexerEntry.ts",
     "tools/mobile-reader/reader.mjs",
     "tools/panel-driver/run.mjs",
+    "tools/py-usages-accuracy/extEntry.mjs",
+    "tools/py-usages-accuracy/measure.mjs",
   ]);
 });
 
