@@ -18,10 +18,16 @@ import { handleOptionsJob, isOptionsJobMessage } from "../src/sw/optionsJob";
 import { createRefMemo } from "../src/sw/refMemo";
 import { createRouteBound } from "../src/sw/routeBound";
 import { handleShardQuery } from "../src/sw/shardQuery";
+import { createCloudRoute, isCloudMessage } from "../src/sw/swCloudRoute";
 import { createTipCoalescer } from "../src/sw/tipReads";
 import { handleUsagesQuery } from "../src/sw/usagesQuery";
 import { handleMessage } from "../src/swHandler";
 import { isUsagesQuery } from "../src/usagesMessages";
+
+/** Replaced by the bundler (wxt.config.ts `define`): the one optional host pattern, or null when the build has no Cloud API origin. Not defined in unit tests. */
+declare const __CODEBAX_CLOUD_HOST_PATTERN__: string | null | undefined;
+const CLOUD_HOST_PATTERN =
+  typeof __CODEBAX_CLOUD_HOST_PATTERN__ === "undefined" ? null : __CODEBAX_CLOUD_HOST_PATTERN__;
 
 // Stateless control plane (ADR-0002 decision 3): the service worker holds no state and tolerates a cold start on every message.
 // Listeners are registered synchronously at top level so a cold-started worker receives the message that woke it.
@@ -61,6 +67,16 @@ export default defineBackground(() => {
   const budget = createCallBudget();
   // One index job at a time, per worker lifetime; after a worker restart its status answers `unknown` (the UI shows "interrupted").
   const indexJobs = createIndexJobs();
+  // CIB-228: the Cloud sign-in channel exists only in a build with a Cloud API origin; without one there is no handler, no stores and no network call.
+  // (The route file is named to sort after sw/optionsJob: module order shapes the minifier's names, and the default bundle must stay byte-identical.)
+  const cloud =
+    CLOUD_HOST_PATTERN === null
+      ? null
+      : createCloudRoute(CLOUD_HOST_PATTERN, {
+          runtimeId: browser.runtime.id,
+          optionsUrl: browser.runtime.getURL("/options.html"),
+          permissions: browser.permissions,
+        });
   browser.tabs?.onRemoved?.addListener((tabId: number) => {
     bound.forgetTab(tabId);
     budget.forgetTab(tabBucket(tabId));
@@ -69,6 +85,12 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     // Analyzer traffic (offscreen replies) is not the control plane's: no parse, no reply, the port stays unclaimed.
     if (isAnalyzerTraffic(message)) return false;
+    // The Options page's Cloud sign-in channel (CIB-228): the handler itself answers any sender but the options page `forbidden`. The first test
+    // is the build constant on purpose: the bundler can fold that one, so the default build keeps none of this branch (byte-identical to one without it).
+    if (CLOUD_HOST_PATTERN !== null && cloud !== null && isCloudMessage(message)) {
+      void cloud(message, sender).then(sendResponse, () => undefined);
+      return true;
+    }
     // The Options page's job channel (CIB-227): routed before the index branch, so a foreign sender gets `forbidden` and nothing else.
     if (isOptionsJobMessage(message)) {
       void handleOptionsJob(

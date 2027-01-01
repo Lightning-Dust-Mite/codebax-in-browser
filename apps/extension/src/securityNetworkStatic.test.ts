@@ -49,9 +49,11 @@ describe("static egress review of shipped sources", () => {
     expect(shipped.length).toBeGreaterThan(20);
   });
 
-  it("calls the global fetch only from the two approved adapters, and uses no other network primitive", () => {
+  // CIB-228: src/sw/swCloudRoute.ts is a deliberate third entry. It hands the worker's global fetch to the Cloud sign-in client, and only in a build that
+  // has a Cloud API origin (the default build folds its call site away); the origin is then in connect-src and optional_host_permissions.
+  it("calls the global fetch only from the approved adapters, and uses no other network primitive", () => {
     const callers = shipped.filter((f) => FETCH_CALL.test(code(f))).sort();
-    expect(callers).toEqual(["src/fetcher.ts", "src/githubApi.ts"]);
+    expect(callers).toEqual(["src/fetcher.ts", "src/githubApi.ts", "src/sw/swCloudRoute.ts"]);
     expect(shipped.filter((f) => OTHER_NETWORK.test(code(f)))).toEqual([]);
   });
 
