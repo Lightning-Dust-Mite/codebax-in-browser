@@ -6,7 +6,7 @@
 // IndexedDB database, so a service worker that was stopped between two calls loses nothing. There is no timer: the caller asks, and a check made
 // inside the server's poll interval is answered from the record without a request.
 
-import { createCloudClient, type TokenStore } from "./cloudClient";
+import { type CloudResult, createCloudClient, type TokenStore } from "./cloudClient";
 import { base64urlEncode, type ProofKeyStore } from "./proofKey";
 
 const LABEL = "RefWing extension";
@@ -46,6 +46,8 @@ export interface DeviceSignIn {
   start(): Promise<SignInView>;
   /** Polls the pending request when the server's interval has passed; otherwise answers from the record. */
   check(): Promise<SignInView>;
+  /** One bearer GET of the session (bearer allowlist: GET /auth/device/session). A 401 has already dropped the token (`signed-out`); nothing else is lost. */
+  session(): Promise<CloudResult>;
   /** Drops the token and the pending request whatever happens. `revoke: false` skips the best-effort server revoke (Cloud is off). */
   signOut(revoke: boolean): Promise<void>;
 }
@@ -273,6 +275,8 @@ export function createDeviceSignIn(opts: DeviceSignInOptions): DeviceSignIn {
       });
       return checking;
     },
+
+    session: () => client.request("GET", "/auth/device/session"),
 
     async signOut(revoke) {
       // Pending first: a poll that lands its token between the two steps then finds no record and drops the session itself.
