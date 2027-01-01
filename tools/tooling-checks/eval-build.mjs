@@ -131,8 +131,8 @@ export function dirtyFromPorcelain(text) {
     .some((l) => !/^\?\? (?:.*\/)?node_modules\/?$/.test(l));
 }
 
-/** Request hosts of a Chrome --log-net-log file (URL_REQUEST_START_JOB). A log cut short by a killed browser is repaired, not rejected. */
-export function hostsFromNetlog(text) {
+/** Requests of a Chrome --log-net-log file (URL_REQUEST_START_JOB) as { host, initiator }. A log cut short by a killed browser is repaired. */
+export function requestsFromNetlog(text) {
   let log;
   try {
     log = JSON.parse(text);
@@ -140,28 +140,54 @@ export function hostsFromNetlog(text) {
     log = JSON.parse(`${text.slice(0, text.lastIndexOf("}") + 1)}]}`);
   }
   const startJob = log?.constants?.logEventTypes?.URL_REQUEST_START_JOB;
-  const hosts = new Set();
+  const out = [];
   for (const e of log?.events ?? []) {
     if (e.type !== startJob) continue;
     try {
       const u = new URL(String(e.params?.url));
-      if (/^(?:https?|wss?):$/.test(u.protocol)) hosts.add(u.hostname);
+      if (/^(?:https?|wss?):$/.test(u.protocol))
+        out.push({ host: u.hostname, initiator: String(e.params?.initiator ?? "") });
     } catch {}
   }
-  return [...hosts].sort();
+  return out;
 }
 
-const CORE_HOSTS = new Set(["github.com", "api.github.com", "codeload.github.com"]);
-const PAGE_ASSET = /(?:^|\.)(?:github\.com|githubassets\.com|githubusercontent\.com)$/;
+export const hostsFromNetlog = (text) => [...new Set(requestsFromNetlog(text).map((r) => r.host))].sort();
 
-/** Core = the hosts the extension declares; page assets = other GitHub-family hosts the github.com page itself loads; the rest fails. */
-export function judgeEgress(hosts) {
-  hosts = [...hosts].sort();
-  const core = hosts.filter((h) => CORE_HOSTS.has(h));
-  const pageAssetHosts = hosts.filter((h) => !CORE_HOSTS.has(h) && PAGE_ASSET.test(h));
-  const unexpected = hosts.filter((h) => !CORE_HOSTS.has(h) && !PAGE_ASSET.test(h));
-  const verdict = hosts.length === 0 ? "NOT_VERIFIED" : unexpected.length > 0 ? "FAIL" : "PASS";
-  return { verdict, core, pageAssetHosts, unexpected };
+const EXTENSION_HOSTS = new Set(["api.github.com", "codeload.github.com"]);
+const GITHUB_FAMILY = /(?:^|\.)(?:github\.com|githubassets\.com|githubusercontent\.com)$/;
+const uniq = (a) => [...new Set(a)].sort();
+
+/**
+ * Judged by who started the request. Extension-initiated (chrome-extension://) hosts must be the two declared GitHub hosts; requests the
+ * github.com page starts may go to GitHub-family hosts; requests with no origin are Chrome's own process (reported, not attributable to
+ * the extension). Any other initiator or host fails.
+ */
+export function judgeRequests(reqs) {
+  const by = (f) => uniq(reqs.filter(f).map((r) => r.host));
+  const fromExt = (r) => r.initiator.startsWith("chrome-extension://");
+  const fromPage = (r) => r.initiator === "https://github.com";
+  const fromBrowser = (r) => r.initiator === "" || r.initiator === "not an origin";
+  const extensionHosts = by(fromExt);
+  const pageHosts = by(fromPage);
+  const unexpected = uniq([
+    ...extensionHosts.filter((h) => !EXTENSION_HOSTS.has(h)),
+    ...pageHosts.filter((h) => !GITHUB_FAMILY.test(h)),
+    ...reqs
+      .filter((r) => !fromExt(r) && !fromPage(r) && !fromBrowser(r))
+      .map((r) => `${r.host} (initiator ${r.initiator})`),
+  ]);
+  const verdict = extensionHosts.length === 0 ? "NOT_VERIFIED" : unexpected.length > 0 ? "FAIL" : "PASS";
+  return { verdict, extensionHosts, pageHosts, browserProcessHosts: by(fromBrowser), unexpected };
+}
+
+/** The egress part of a verify run, judged from the net logs in netlogDir. */
+export function egressPart(netlogDir) {
+  const logs = fs.existsSync(netlogDir) ? fs.readdirSync(netlogDir).filter((f) => f.endsWith(".json")) : [];
+  if (logs.length === 0) return { status: "NOT_VERIFIED", reason: "the live run wrote no net log" };
+  const reqs = logs.flatMap((f) => requestsFromNetlog(fs.readFileSync(path.join(netlogDir, f), "utf8")));
+  const { verdict, ...j } = judgeRequests(reqs);
+  return { status: verdict, requests: reqs.length, ...j, netlogs: logs.map((f) => path.join(netlogDir, f)) };
 }
 
 const RANK = { PASS: 0, NOT_VERIFIED: 1, NOT_RUN: 2, BLOCKED: 3, FAIL: 4 };
@@ -387,15 +413,10 @@ export function verify({ out, chrome = DEFAULT_CHROME, port = null }) {
       if (r2.exitCode === 2 || logs.length === 0)
         add("egress", "NOT_VERIFIED", { reason: "the live run was BLOCKED or wrote no net log" });
       else {
-        const hosts = [
-          ...new Set(logs.flatMap((f) => hostsFromNetlog(fs.readFileSync(path.join(netlogs, f), "utf8")))),
-        ].sort();
-        const j = judgeEgress(hosts);
-        add("egress", j.verdict, {
-          hosts,
-          ...j,
-          netlogs: logs.map((f) => path.join(netlogs, f)),
-          note: "browser-wide net log: extension and github.com page requests are not told apart",
+        const { status, ...rest } = egressPart(netlogs);
+        add("egress", status, {
+          ...rest,
+          note: "judged by request initiator from Chrome's net log (extension / github.com page / browser process)",
         });
       }
     }
