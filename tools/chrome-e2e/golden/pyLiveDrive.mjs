@@ -127,15 +127,19 @@ export async function driveJourneyTail(c) {
     ...new Set(
       targetInfos
         .filter((t) => t.type === "service_worker" && t.url.startsWith("chrome-extension://"))
-        .map((t) => new URL(t.url).origin),
+        .map((t) => /^chrome-extension:\/\/[^/]+/.exec(t.url)[0]), // URL.origin is "null" for this scheme,
     ),
   ];
   let targetId = null;
   let sessionId = null;
+  const tried = [];
   for (const origin of origins) {
-    const created = await cdp.send("Target.createTarget", { url: `${origin}/options.html` });
+    // a blank tab navigated from its own session, as the harness does: a chrome-extension:// URL given to createTarget stays about:blank
+    const created = await cdp.send("Target.createTarget", { url: "about:blank" });
     const attached = await cdp.send("Target.attachToTarget", { targetId: created.targetId, flatten: true });
+    await cdp.send("Page.enable", {}, attached.sessionId);
     await cdp.send("Runtime.enable", {}, attached.sessionId);
+    await cdp.send("Page.navigate", { url: `${origin}/options.html` }, attached.sessionId);
     const isOurs = await waitFor(
       async () =>
         (
@@ -156,10 +160,21 @@ export async function driveJourneyTail(c) {
       sessionId = attached.sessionId;
       break;
     }
+    const seen = await cdp
+      .send(
+        "Runtime.evaluate",
+        {
+          expression: "JSON.stringify([location.href, document.title, document.body?.innerText.slice(0, 120)])",
+          returnByValue: true,
+        },
+        attached.sessionId,
+      )
+      .catch(() => null);
+    tried.push(seen?.result?.value ?? "not readable");
     await cdp.send("Target.closeTarget", { targetId: created.targetId }).catch(() => null);
   }
   if (targetId === null) {
-    flow.error ??= `no extension origin rendered the options page (${origins.length} candidate(s))`;
+    flow.error ??= `no extension origin rendered the options page (${origins.length} candidate(s)): ${tried.join(" ; ")}`;
     return;
   }
   try {
