@@ -1,7 +1,7 @@
 // Options-page Cloud opt-in panel (CIB-228, FLEET-RFR-01): local by default; Cloud is on only after an explicit click that is granted the
 // optional host permission. This module never names an extension global and performs no network request: the opt-in object and the
-// sign-out are injected. It renders every field with textContent only. NOT yet mounted by entrypoints/options/main.ts: mounting needs
-// an options-gate allowance and a deployment-confirmed origin, both still open.
+// sign-out are injected. It renders every field with textContent only. Mounted by entrypoints/options/main.ts only when the build has a
+// configured Cloud API origin (none is confirmed yet, so the default build mounts nothing).
 
 // The opt-in object is typed structurally on purpose: src/cloud/cloudOptIn.imports.test.ts bans every import of that module from shipped
 // files until the wiring decision, and createCloudOptIn() satisfies this shape.

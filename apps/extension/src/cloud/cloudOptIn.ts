@@ -1,5 +1,5 @@
 // Cloud opt-in (FLEET-RFR-01): local by default; Cloud is on only when the user opted in AND the optional host permission is granted.
-// UNWIRED until the founder-held wiring. Performs no network request; the origin match pattern is injected, never hardcoded.
+// Mounted only by the options entry, and only when the build has a Cloud API origin (CIB-228). Performs no network request; the origin match pattern is injected, never hardcoded.
 
 /** The slice of chrome.permissions this module needs (chrome.permissions satisfies it). */
 export interface PermissionsApi {
