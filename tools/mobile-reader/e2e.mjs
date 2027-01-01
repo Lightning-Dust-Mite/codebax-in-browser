@@ -48,7 +48,8 @@ async function chromeDriver() {
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   return {
-    label: "CHROME-EMULATED (Chrome for Testing 152, viewport 390x844 + touch emulation; not WebKit, not a phone)",
+    label:
+      "CHROME-EMULATED (Chrome for Testing 152, default viewport 390x844, UX runs 375x812 and 430x932, + touch emulation; not WebKit, not a phone)",
     viewport: (width, height) =>
       send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 3, mobile: true }),
     scheme: (value) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] }),
@@ -478,7 +479,20 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
     on.wrap && on.pressed === "true" && on.maxRows >= 2 && on.hscroll <= 1 && on.page <= 0,
     JSON.stringify(on),
   );
+  // Indentation is preserved in both modes: the first code glyph of every indented line sits at the same x with wrap on and off.
+  const glyphXs = () =>
+    ev(`(() => [...document.querySelectorAll('#lines .ln')].filter((l) => /^[ \\t]+\\S/.test(l.querySelector('.src').textContent)).slice(0, 12).map((l) => {
+      const src = l.querySelector('.src'); let pos = src.textContent.search(/\\S/); const w = document.createTreeWalker(src, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) { if (pos < n.length) { const r = document.createRange(); r.setStart(n, pos); r.setEnd(n, pos + 1); return Math.round(r.getBoundingClientRect().left * 10) / 10; } pos -= n.length; }
+      return -1; }))()`);
+  const xsOn = await glyphXs();
   const wrapBtn = await tap("#wrap");
+  const xsOff = await glyphXs();
+  check(
+    "indentation-identical-with-wrap-on-and-off",
+    xsOn.length > 0 && xsOn.every((x, i) => x > 0 && Math.abs(x - xsOff[i]) <= 1),
+    `on ${JSON.stringify(xsOn)} off ${JSON.stringify(xsOff)}`,
+  );
   const off = await wrapState();
   check("wrap-button-touch-size>=44", wrapBtn.h >= 44, `${Math.round(wrapBtn.h)}px`);
   check(
@@ -604,7 +618,17 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
     tgt.target && tgt.bg !== tgt.nextBg && tgt.bg !== tgt.sym && !tgt.bgIsAColour && tgt.bar && tgt.low === 0,
     JSON.stringify(tgt),
   );
+  // Back after toggling wrap still returns to the tapped symbol, in the layout it was left in.
+  await tap("#wrap");
   await tap("#back");
+  const back =
+    await ev(`(() => { const t = document.querySelector('#L${set.line} .tok.sel'); const r = t?.getBoundingClientRect();
+    return { found: !!t, inView: !!r && r.top >= 0 && r.bottom <= innerHeight, wrap: document.querySelector('#code').classList.contains('wrap') }; })()`);
+  check(
+    "back-after-wrap-toggle-restores-symbol-and-layout",
+    back.found && back.inView && back.wrap,
+    JSON.stringify(back),
+  );
 }
 
 async function staleScenario(d, base, results, tomli = false) {
