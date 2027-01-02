@@ -20,6 +20,14 @@ export const EXPERIMENTAL_NOTICE =
 
 export const EXPERIMENTAL_SHORT = "Experimental (Python): may be incomplete";
 
+/** Shown on an answered token when the index says some occurrences were bound to ONE of several declarations. Per-token flags are not in the shard, so the note is per data set. */
+export const MULTI_DECL_NOTE = "May be one of several declarations.";
+
+export function multiDeclNote(data) {
+  const n = data?.coverage?.index?.occurrences?.multiDeclaration;
+  return Number.isSafeInteger(n) && n > 0 ? MULTI_DECL_NOTE : null;
+}
+
 /** The data set the URL asks for (`?set=<id>`); the first (default) set when absent or unknown, so the bare URL never changes. */
 export function pickSet(search, sets) {
   const id = new URLSearchParams(search).get("set");

@@ -5,6 +5,8 @@ import {
   EXPERIMENTAL_NOTICE,
   EXPERIMENTAL_SHORT,
   layerLine,
+  MULTI_DECL_NOTE,
+  multiDeclNote,
   NavStack,
   orderUsages,
   pickSet,
@@ -156,4 +158,15 @@ test("the experimental caveat has a one-line form", () => {
     EXPERIMENTAL_SHORT.length < 50 && /Experimental/.test(EXPERIMENTAL_SHORT) && /incomplete/.test(EXPERIMENTAL_SHORT),
   );
   assert.ok(EXPERIMENTAL_NOTICE.startsWith("Experimental"));
+});
+
+test("multi-declaration note shows only when the index counted occurrences bound to one of several declarations", () => {
+  const cov = (n) => ({ coverage: { index: { occurrences: { multiDeclaration: n } } } });
+  assert.equal(multiDeclNote(cov(329)), MULTI_DECL_NOTE);
+  assert.equal(multiDeclNote(cov(0)), null);
+  // TypeScript data carries no such count (CBXS has no flag): no claim either way.
+  assert.equal(multiDeclNote({ coverage: { index: { status: "complete" } } }), null);
+  assert.equal(multiDeclNote({}), null);
+  assert.equal(multiDeclNote(cov("12")), null);
+  assert.ok(MULTI_DECL_NOTE.length <= 40 && /several/.test(MULTI_DECL_NOTE));
 });
