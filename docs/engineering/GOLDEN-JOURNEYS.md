@@ -419,8 +419,9 @@ and its test. CI wiring is a proposal only (protected path): `docs/engineering/p
   (no reload, no `#L`), bring `LC626` fully on screen and show `Back to line 16`; pressing the chip must keep the URL, bring `LC16` on
   screen and remove the chip. A step never observed is NOT_VERIFIED (scenario NOT_RUN via a judge `notVerified`, never PASS, not FAIL);
   a contradicted step is FAIL; a jump that scrolled but left no chip is FAIL.
-- Observed live (LOCAL, `docs/engineering/evidence/CIB-45/python-live-2027-01-02/`): row press PASS; Back chip **FAIL**: the chip is
-  removed but line 16 is not scrolled back to on the long file (product finding, not worked around, judge not weakened). The scenario
-  therefore reports FAIL until the product is fixed.
-- Still NOT_VERIFIED: chip success path on live, repeatability (one run), row press to another file for Python.
+- Observed live (LOCAL, `docs/engineering/evidence/CIB-45/python-live-2027-01-02/`): on the build before #1035 the Back chip FAILED (chip removed,
+  page not scrolled back; cause: the sticky scope header's second code region made `mainRegion` null). On the eval build of `222ee595`
+  (contains #1035) the scenario is PASS: row press PASS, Back chip PASS (`LC16` on screen, chip removed, URL unchanged). The judge was not
+  weakened between the runs.
+- Still NOT_VERIFIED: repeatability (one PASS run), row press to another file for Python.
 - No TypeScript literal, judge or exit rule changed; the registry gained the NOT_RUN-on-`notVerified` rule, used only by this judge.
