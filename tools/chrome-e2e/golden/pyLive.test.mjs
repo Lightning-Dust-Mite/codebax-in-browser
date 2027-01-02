@@ -183,6 +183,15 @@ test("registry: an unobserved chip or row step is NOT_RUN (NOT_VERIFIED), never 
   assert.equal(bad[0].status, "FAIL");
 });
 
+test("registry: an unobserved row press is NOT_RUN end to end (NOT_VERIFIED, exit 3), never PASS or FAIL", () => {
+  const f = good();
+  f.rowPress = null;
+  const r = evaluate("g2", { journey: f }, { language: "python", ids: ["GJ-PY-JOURNEY-001"], pythonBuild: true });
+  assert.equal(r[0].status, "NOT_RUN");
+  assert.match(r[0].reasons.join("\n"), /NOT_VERIFIED.*(row|press)/i);
+  assert.deepEqual(overall(r), { status: "NOT_RUN", exitCode: EXIT.NOT_RUN });
+});
+
 test("registry: judged mandatory only in a Python-routing build; otherwise a non-mandatory NOT_RUN", () => {
   const without = evaluate("g2", { journey: good() }, { language: "python", ids: ["GJ-PY-JOURNEY-001"] });
   assert.equal(without[0].status, "NOT_RUN");
