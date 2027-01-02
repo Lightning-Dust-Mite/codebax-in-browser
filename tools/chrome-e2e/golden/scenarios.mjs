@@ -113,6 +113,11 @@ export const PY_EXPECT = Object.freeze({
     shaShort: PY_LIVE.sha.slice(0, 7),
     // the two uses of match_to_datetime in the file text at the pinned commit: the import and the call
     usageRows: Object.freeze(["src/tomli/_parser.py line 16", "src/tomli/_parser.py line 626"]),
+    // pressing the row of the SECOND use is a same-file jump (the start page is _parser.py): a scroll, no navigation, and the product
+    // leaves a Back chip for the position it left (line 16, the gesture's line). A jump to ANOTHER file (the Open above) has no chip by design
+    // (backChip.ts): the page's own Back undoes it.
+    rowPress: Object.freeze({ row: "src/tomli/_parser.py line 626", line: 626, chipText: "Back to line 16" }),
+    backChip: Object.freeze({ line: 16 }),
   }),
 });
 
@@ -347,7 +352,7 @@ export const SCENARIOS = Object.freeze([
     language: "python",
     title: "Python journey on live github.com (hukkin/tomli@36ef51d)",
     expect:
-      "offer and a finished index job; Open lands on _re.py#L52 of the same commit; a scripted history back returns to the start page; the usages panel lists the two uses (_parser.py lines 16 and 626); the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
+      "offer and a finished index job; Open lands on _re.py#L52 of the same commit; a scripted history back (the page's own Back, the only undo of a cross-file jump) returns to the start page; the usages panel lists the two uses (_parser.py lines 16 and 626); pressing the row for line 626 scrolls the same page to line 626 without navigating and leaves the product's \"Back to line 16\" chip; pressing that chip returns line 16 to the screen on the same URL and removes the chip; the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
     layers: {
       g2: { flows: ["journey"], needs: "python-build" },
     },

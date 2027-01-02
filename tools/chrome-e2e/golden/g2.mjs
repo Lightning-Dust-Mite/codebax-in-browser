@@ -11,7 +11,7 @@ import path from "node:path";
 import { Cdp } from "../cdp.mjs";
 import { cardsFromTree } from "../partialFixture.mjs";
 import { driveJourneyTail, scrollLineIntoView } from "./pyLiveDrive.mjs";
-import { KY, PY_LIVE } from "./scenarios.mjs";
+import { KY, PY_EXPECT, PY_LIVE } from "./scenarios.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const FORBIDDEN_PORTS = new Set([9333, 9339, 9340, 3333, 9350]); // other sessions' browsers: never touched
@@ -344,6 +344,7 @@ async function liveFlow({ mode, chromeBin, extDir, outDir, port, log }) {
         subject,
         metaClick,
         tokenPoint,
+        expect: PY_EXPECT.g2,
       });
       return { flow, shots, browser };
     }

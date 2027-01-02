@@ -80,7 +80,7 @@ G2 expected Open URL: `https://github.com/sindresorhus/ky/blob/3541888878c4d303a
 | GJ-PY-OPEN-001 | Python: the tab URL is exactly `https://github.com/fixture-owner/fixture-repo/blob/<8888...8888 / 9999...9999>/pkg/core.py#L9` | py1, py2 | n/a |
 | GJ-PY-TEXT-001 | Python running and finished card texts | declared gap: NOT_VERIFIED, no product text specified | n/a |
 | GJ-PY-USAGES-001 | Python Alt-click usages | declared gap: no harness step, row contract not written | n/a |
-| GJ-PY-JOURNEY-001 | Python journey on live github.com: offer, real index, Open lands on `_re.py#L52` of the same commit, scripted history back (the product back chip is NOT_VERIFIED on live), usages rows, options-page dashboard and Clear | n/a | `cli.mjs --layer g2 --lang python` on a Python-routing build, subject `hukkin/tomli@36ef51d6` (CIB-45); judged only with the engine, otherwise a non-mandatory NOT_RUN. EXPERIMENTAL: one repository, no accuracy claim |
+| GJ-PY-JOURNEY-001 | Python journey on live github.com: offer, real index, Open lands on `_re.py#L52` of the same commit, scripted history back (the page's own Back: a cross-file jump has no product chip by design), usages rows, a same-file usages row press (line 626) and the product Back chip it leaves, options-page dashboard and Clear | n/a | `cli.mjs --layer g2 --lang python` on a Python-routing build, subject `hukkin/tomli@36ef51d6` (CIB-45); judged only with the engine, otherwise a non-mandatory NOT_RUN. EXPERIMENTAL: one repository, no accuracy claim |
 | GJ-DEV-JOURNEY-001 | Device journey (G3) | n/a | n/a (G3 placeholder, NOT_RUN) |
 
 The GJ-PY-* G1 scenarios are judged only with `--lang python` (a run of a Python-routing developer build, `needs: "python-build"` in
@@ -407,3 +407,21 @@ and its test. CI wiring is a proposal only (protected path): `docs/engineering/p
   on live github.com (NOT_VERIFIED). A usages row press is not driven (NOT_VERIFIED).
 - What the old expectation caught that the new one does not: nothing (a gap judged nothing). No TypeScript literal, judge, gap or exit
   rule changed.
+
+### Change-control record: GJ-PY-JOURNEY-001 row press and Back chip (CIB-45, 2027-01-02)
+
+- Old: "back" was a scripted `history.back()` only; the product Back chip and a usages row press were NOT_VERIFIED on live.
+- Design correction: the brief assumed the product chip appears after the cross-file Open. It does not, by design (`backChip.ts`: a jump to
+  another file is a page load undone by the page's own Back). The scripted `history.back()` therefore STAYS as the cross-file return step.
+  The chip and the row are exercised together on the only path that produces one: the row `_parser.py line 626` is a same-file jump (a
+  scroll, no navigation), which leaves `Back to line 16`.
+- New (judge `pyLive.mjs`, driver `pyLiveDrive.mjs`, literals `PY_EXPECT.g2.rowPress/backChip`): row press must keep the URL and the page
+  (no reload, no `#L`), bring `LC626` fully on screen and show `Back to line 16`; pressing the chip must keep the URL, bring `LC16` on
+  screen and remove the chip. A step never observed is NOT_VERIFIED (scenario NOT_RUN via a judge `notVerified`, never PASS, not FAIL);
+  a contradicted step is FAIL; a jump that scrolled but left no chip is FAIL.
+- Observed live (LOCAL, `docs/engineering/evidence/CIB-45/python-live-2027-01-02/`): on the build before #1035 the Back chip FAILED (chip removed,
+  page not scrolled back; cause: the sticky scope header's second code region made `mainRegion` null). On the eval build of `222ee595`
+  (contains #1035) the scenario is PASS: row press PASS, Back chip PASS (`LC16` on screen, chip removed, URL unchanged). The judge was not
+  weakened between the runs.
+- Still NOT_VERIFIED: repeatability (one PASS run), row press to another file for Python.
+- No TypeScript literal, judge or exit rule changed; the registry gained the NOT_RUN-on-`notVerified` rule, used only by this judge.

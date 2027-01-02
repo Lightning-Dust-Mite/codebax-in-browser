@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "kind": "golden-journey",
+  "layer": "g2",
+  "status": "PASS",
+  "exitCode": 0,
+  "evidenceSource": "fresh-run",
+  "startedAt": "2027-01-02T01:41:48.049Z",
+  "durationMs": 35378,
+  "gitSha": "3996fb532cdee60809b212062ebb92bffbc8c22f",
+  "build": {
+    "dir": "<HOME>/.cache/codebax-eval/222ee595/unpacked",
+    "files": 12,
+    "treeSha256": "3a4314f7801c6d71fbc39eaff3c3bc986edc5937838407249bfc8ee5220bce3f",
+    "backgroundJsSha256": "ddda75f3fa6c2849bc8aff03dc516e625240c711ba1ee2c5dd421a556b1a4afe",
+    "lazyJsSha256": "5515061f4b40444f4a8cc56e67713e06603175c971b62040141d1bde6915f39c"
+  },
+  "browser": {
+    "product": "Chrome/152.0.7977.75",
+    "protocol": "1.3"
+  },
+  "os": {
+    "platform": "darwin",
+    "release": "27.0.0",
+    "arch": "arm64",
+    "node": "v24.22.0"
+  },
+  "notes": [
+    "rate limit remaining before the run: 31"
+  ],
+  "screenshots": [
+    "screens/g2-journey-01-unindexed-offer.png",
+    "screens/g2-journey-02-index-view-idle.png",
+    "screens/g2-journey-03-finished.png",
+    "screens/g2-journey-04-definition.png",
+    "screens/g2-journey-05-back.png",
+    "screens/g2-journey-06-usages.png",
+    "screens/g2-journey-07-row-press.png",
+    "screens/g2-journey-08-chip-back.png",
+    "screens/g2-journey-09-options-dashboard.png",
+    "screens/g2-journey-10-options-after-clear.png"
+  ],
+  "counts": {
+    "PASS": 1,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "NOT_RUN": 0
+  },
+  "scenarios": [
+    {
+      "id": "GJ-PY-JOURNEY-001",
+      "title": "Python journey on live github.com (hukkin/tomli@36ef51d)",
+      "layer": "g2",
+      "language": "python",
+      "expected": "offer and a finished index job; Open lands on _re.py#L52 of the same commit; a scripted history back (the page's own Back, the only undo of a cross-file jump) returns to the start page; the usages panel lists the two uses (_parser.py lines 16 and 626); pressing the row for line 626 scrolls the same page to line 626 without navigating and leaves the product's \"Back to line 16\" chip; pressing that chip returns line 16 to the screen on the same URL and removes the chip; the options page lists Repository 370616797 at 36ef51d as python; Clear removes it",
+      "status": "PASS",
+      "mandatory": true,
+      "reasons": [],
+      "observed": [
+        {
+          "flow": "journey",
+          "status": "PASS",
+          "observed": {
+            "offer": [
+              {
+                "text": "This version is not indexed yet.",
+                "shown": [
+                  "Index this version",
+                  "Dismiss"
+                ]
+              }
+            ],
+            "jobEnded": [
+              {
+                "text": "Indexing complete | Indexing complete",
+                "shown": [
+                  "Dismiss"
+                ]
+              }
+            ],
+            "definitionCards": [],
+            "openUrl": "https://github.com/hukkin/tomli/blob/36ef51d6a5a55e0eca077b58695390d041061bd4/src/tomli/_re.py#L52",
+            "backUrl": "https://github.com/hukkin/tomli/blob/36ef51d6a5a55e0eca077b58695390d041061bd4/src/tomli/_parser.py",
+            "usages": {
+              "state": "partial",
+              "rows": [
+                "src/tomli/_parser.py line 16",
+                "src/tomli/_parser.py line 626"
+              ]
+            },
+            "rowPress": {
+              "found": true,
+              "pressed": true,
+              "row": "src/tomli/_parser.py line 626",
+              "href": "https://github.com/hukkin/tomli/blob/36ef51d6a5a55e0eca077b58695390d041061bd4/src/tomli/_parser.py",
+              "reloaded": false,
+              "line": {
+                "rendered": true,
+                "inView": true,
+                "top": 470
+              },
+              "chipText": "Back to line 16"
+            },
+            "backChip": {
+              "present": true,
+              "text": "Back to line 16",
+              "pressed": true,
+              "href": "https://github.com/hukkin/tomli/blob/36ef51d6a5a55e0eca077b58695390d041061bd4/src/tomli/_parser.py",
+              "reloaded": false,
+              "line": {
+                "rendered": true,
+                "inView": true,
+                "top": 470
+              },
+              "chipAfter": false
+            },
+            "dashboard": {
+              "h1": "RefWing index storage",
+              "sections": [
+                {
+                  "heading": "Index job",
+                  "latest": null,
+                  "clearLabel": null
+                },
+                {
+                  "heading": "Cache diagnostics",
+                  "latest": null,
+                  "clearLabel": null
+                },
+                {
+                  "heading": "Repository 370616797",
+                  "latest": "Latest indexed: 36ef51d · Python · indexed 2027-01-02 · last used 2027-01-02",
+                  "clearLabel": "Clear Repository 370616797"
+                }
+              ],
+              "empty": false
+            },
+            "afterClear": {
+              "h1": "RefWing index storage",
+              "sections": [
+                {
+                  "heading": "Index job",
+                  "latest": null,
+                  "clearLabel": null
+                },
+                {
+                  "heading": "Cache diagnostics",
+                  "latest": null,
+                  "clearLabel": null
+                }
+              ],
+              "empty": true
+            }
+          }
+        }
+      ],
+      "screenshots": [
+        "screens/g2-journey-01-unindexed-offer.png",
+        "screens/g2-journey-02-index-view-idle.png",
+        "screens/g2-journey-03-finished.png",
+        "screens/g2-journey-04-definition.png",
+        "screens/g2-journey-05-back.png",
+        "screens/g2-journey-06-usages.png",
+        "screens/g2-journey-07-row-press.png",
+        "screens/g2-journey-08-chip-back.png",
+        "screens/g2-journey-09-options-dashboard.png",
+        "screens/g2-journey-10-options-after-clear.png"
+      ]
+    }
+  ],
+  "experimental": "Tier A partial behaviour is experimental; no accuracy claim is made."
+}
