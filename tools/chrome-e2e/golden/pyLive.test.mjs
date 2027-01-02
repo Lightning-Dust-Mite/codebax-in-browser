@@ -183,7 +183,7 @@ test("registry: an unobserved chip or row step is NOT_RUN (NOT_VERIFIED), never 
   assert.equal(bad[0].status, "FAIL");
 });
 
-test("registry: an unobserved row press is NOT_RUN end to end, and a chip with no row press stays NOT_VERIFIED", () => {
+test("registry: an unobserved row press is NOT_RUN end to end (NOT_VERIFIED, exit 3), never PASS or FAIL", () => {
   const f = good();
   f.rowPress = null;
   const r = evaluate("g2", { journey: f }, { language: "python", ids: ["GJ-PY-JOURNEY-001"], pythonBuild: true });
