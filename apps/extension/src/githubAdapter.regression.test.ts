@@ -147,6 +147,19 @@ describe("fails closed on an unknown DOM", () => {
       reason: "no-code-view",
     });
   });
+  it("GitHub's sticky scope header (an unnumbered one-row copy of the enclosing `def`) is not a second code region", () => {
+    // Observed live 2027-01-02 (tomli _parser.py): scrolled inside a function, GitHub adds `#repos-sticky-header` holding its own
+    // `.react-code-lines` with a single row that has no `LC<n>` id and no line number. It is a copy of a line, not another file.
+    const d = loadFixture("blob-python.html");
+    const main = d.querySelector(".react-code-lines") as Element;
+    const sticky = d.createElement("div");
+    sticky.id = "repos-sticky-header";
+    sticky.innerHTML =
+      '<div class="react-code-lines"><div class="react-code-text react-file-line">def total(items):</div></div>';
+    d.body.prepend(sticky);
+    expect(d.querySelectorAll(".react-code-lines").length).toBe(2);
+    expect(mainRegion(d)).toBe(main);
+  });
   it("the captured server-rendered page has no cursor textarea yet, so it is not a usable code view", () => {
     const d = loadFixture("blob-live-ssr.html");
     expect(mainRegion(d)).not.toBeNull();

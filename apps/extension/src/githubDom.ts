@@ -40,12 +40,18 @@ export function lineNumberOf(row: Element): number | null {
 }
 
 /**
- * THE code region of the displayed file: the one and only `.react-code-lines` in the document. A second region (a side panel, a
- * reference snippet of ANOTHER file) makes the page ambiguous, so the answer is null and every caller treats the page as having no
- * usable code view: a line number must never be resolved against a region that may show a different file.
+ * THE code region of the displayed file: the one and only `.react-code-lines` that holds a numbered row. A second such region (a side
+ * panel, a reference snippet of ANOTHER file) makes the page ambiguous, so the answer is null and every caller treats the page as
+ * having no usable code view: a line number must never be resolved against a region that may show a different file.
+ *
+ * A region with no numbered row is not a file view: while the viewport is inside a function GitHub adds a sticky header whose own
+ * `.react-code-lines` holds a copy of the enclosing `def` line with no `LC<n>` id and no line number (observed 2027-01-02). Counting it
+ * made every such page "ambiguous", so Back could not reach line 16 from line 626.
  */
 export function mainRegion(root: ParentNode): Element | null {
-  const all = root.querySelectorAll(SEL.region);
+  const all = Array.from(root.querySelectorAll(SEL.region)).filter((r) =>
+    Array.from(r.querySelectorAll(SEL.row)).some((row) => lineNumberOf(row) !== null),
+  );
   return all.length === 1 ? (all[0] ?? null) : null;
 }
 
