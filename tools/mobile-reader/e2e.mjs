@@ -231,6 +231,11 @@ async function pythonScenario(d, base, results) {
     await text("#sheet-note"),
   );
   check(
+    "py-sheet-says-several-declarations",
+    (await text("#sheet-multi")) === "May be one of several declarations.",
+    await text("#sheet-multi"),
+  );
+  check(
     "py-sheet-says-experimental",
     await ev("/Experimental/.test(document.querySelector('#sheet-experimental')?.textContent ?? '')"),
     "sheet footnote",
@@ -580,7 +585,7 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
   );
   check("sheet-close-button>=44px", close.w >= 44 && close.h >= 44 && close.label === "Close", JSON.stringify(close));
   const sheetRatios = await ev(`(() => { const out = {};
-    for (const s of ['#sheet-title', '#sheet-note', '#go-def', '#show-usages', '#sheet-close', '#sheet-experimental', '.tok.sel'])
+    for (const s of ['#sheet-title', '#sheet-note', '#go-def', '#show-usages', '#sheet-close', '#sheet-multi', '#sheet-experimental', '.tok.sel'])
       { const e = document.querySelector(s); if (e) out[s] = window.__ratio(e); } return out; })()`);
   const lowSheet = Object.entries(sheetRatios).filter(([, v]) => !(v >= 4.5));
   check(
@@ -590,6 +595,8 @@ async function uxScenario(d, base, results, set, [w, h], scheme) {
   );
   const exp = set.id === "tomli" ? await text("#sheet-experimental") : null;
   check("sheet-caveat-one-short-line", set.id === "tomli" ? exp.length <= 40 : exp === null, String(exp));
+  if (set.id !== "tomli")
+    check("ts-sheet-has-no-multi-note", !(await ev("!!document.querySelector('#sheet-multi')")), "absent");
   await tap("#sheet-close");
   check("sheet-closes-with-button", await ev("document.querySelector('#sheet').hidden"), "hidden");
   await open();

@@ -8,6 +8,7 @@ import {
   EXPERIMENTAL_NOTICE,
   EXPERIMENTAL_SHORT,
   layerLine,
+  multiDeclNote,
   NavStack,
   orderUsages,
   pickSet,
@@ -218,6 +219,13 @@ function openSheet(tok) {
     const okU = acceptResult(shown, u);
     if (!okU.ok) return refuse(okU.message);
     note(`${self ? "Declaration" : "Definition"}: ${where}`);
+    const multi = self ? null : multiDeclNote(data);
+    if (multi) {
+      const m = document.createElement("p");
+      m.id = "sheet-multi";
+      m.textContent = multi;
+      sheet.append(m);
+    }
     if (!self) sheet.append(button("Go to definition", () => goTo(hit.path, hit.line, hit.start), "go-def"));
     const list = orderUsages(u.rows, u.paths, file);
     const label = usagesLabel(list.length, { known: u.known, partial: u.partial, experimental });
